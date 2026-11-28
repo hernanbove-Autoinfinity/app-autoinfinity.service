@@ -246,7 +246,8 @@ function home() {
   });
   h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
     <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
-    <div class="pie"><button class="s" onclick="verHistorial()">Historial</button><button class="s" onclick="menuPerfil()">Perfil</button></div>`;
+    <div class="pie"><button class="s" onclick="verHistorial()">Historial</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
+    ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
   view(h);
 }
 function menuAuto(id) {
@@ -476,11 +477,12 @@ function elegirModo(id) {
     <div class="err" id="me"></div>`);
 }
 function pedir(id, modo, b) { run('pedirCotizaciones', [id, modo], c => { cerrar(); pintarCaso(c); }, 'me', b); }
-function abrirCaso(id) { cerrar(); cargando(); ABIERTA = null; FILTRO = 'todos'; ORDEN = 'precio'; run('verCaso', [id], pintarCaso); }
+let DESDE_PANEL = false;
+function abrirCaso(id, panel) { DESDE_PANEL = !!panel; cerrar(); cargando(); ABIERTA = null; FILTRO = 'todos'; ORDEN = 'precio'; run('verCaso', [id], pintarCaso); }
 
 function pintarCaso(c) {
   CASO = c;
-  let h = `<div class="top">${volver()}</div><div class="mu">${esc(c.auto)} · ${c.fecha}</div><h2>${esc(c.titulo)}</h2>`;
+  let h = `<div class="top">${DESDE_PANEL ? volver('Panel', 'mostrarPanel()') : volver()}</div><div class="mu">${esc(c.auto)} · ${c.fecha}</div><h2>${esc(c.titulo)}</h2>`;
 
   if (c.estado === 'nuevo') {
     h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>
@@ -672,16 +674,116 @@ function kmEntre(a, b) {
 function verAdmin() {
   cerrar(); cargando();
   let listo = false;
-  const seguir = () => { if (listo) return; listo = true; run('panelAdmin', [], pintarAdmin); };
+  const seguir = () => {
+    if (listo) return; listo = true;
+    Promise.all([llamar('panelAdmin'), llamar('panelDatos')]).then(([a, x]) => { PA = a; PX = x; mostrarPanel(); })
+      .catch(e => view(`<div class="top">${volver()}</div><p class="err">${esc(e.message)}</p>`));
+  };
   try {
     navigator.geolocation.getCurrentPosition(p => { AQUI = { lat: p.coords.latitude, lng: p.coords.longitude }; seguir(); },
       () => seguir(), { timeout: 6000, maximumAge: 300000 });
     setTimeout(seguir, 7000);
   } catch (e) { seguir(); }
 }
+// ================= PANEL DE ADMINISTRADOR =================
+let PA = null, PX = null, PTAB = 'resumen', PBUS = '', PFIL = 'todos', PRUB = '', PVER = 60, PABIERTO = '';
+// Las acciones del panel devuelven lo pendiente; los demás datos se refrescan atrás
 function pintarAdmin(d) {
+  PA = d; mostrarPanel();
+  llamar('panelDatos').then(x => { PX = x; if (PTAB !== 'pend') mostrarPanel(true); }).catch(() => {});
+}
+const PTABS = [['resumen', 'Resumen'], ['pend', 'Pendientes'], ['pedidos', 'Pedidos'], ['talleres', 'Talleres'], ['usuarios', 'Usuarios'], ['mensajes', 'Mensajes']];
+function tabPanel(t) { PTAB = t; PVER = 60; PABIERTO = ''; mostrarPanel(); }
+function mostrarPanel(quieto) {
   cerrar();
-  let h = `<div class="top">${volver()}<button class="mini" onclick="verAdmin()">Actualizar</button></div><h2>Panel Autoinfinity</h2>`;
+  const y = window.scrollY;
+  const n = PX ? PX.numeros : {};
+  const pend = PA ? PA.pedidos.length + PA.cierres.length : 0;
+  let h = `<div class="top">${volver()}<button class="mini" onclick="verAdmin()">Actualizar</button></div><h2>Panel de administrador</h2>
+    <div class="chips" style="margin-top:0">` + PTABS.map(([k, t]) => `<button class="chip mini2${PTAB === k ? ' on' : ''}" onclick="tabPanel('${k}')">${t}${k === 'pend' && pend ? ' · ' + pend : ''}${k === 'mensajes' && PX && PX.contactos.length ? ' · ' + PX.contactos.length : ''}</button>`).join('') + `</div>`;
+  if (PTAB === 'pend') return pintarPendientes(PA, h);
+  if (!PX) return view(h + '<p class="mu">Cargando…</p>');
+  h += ({ resumen: panelResumen, pedidos: panelPedidos, talleres: panelTalleres, usuarios: panelUsuarios, mensajes: panelMensajes })[PTAB]();
+  view(h);
+  if (quieto) window.scrollTo(0, y);
+}
+const cuadro = (num, txt, sub) => `<div class="card" style="margin:0;padding:12px"><div style="font-size:24px;font-weight:700">${num}</div><div class="mu" style="font-size:13px">${txt}${sub ? '<br>' + sub : ''}</div></div>`;
+function panelResumen() {
+  const n = PX.numeros;
+  let h = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">` +
+    cuadro(n.usuarios, 'Usuarios') + cuadro(n.autos, 'Autos') + cuadro(n.zonas, 'Zonas') +
+    cuadro(n.pedidos, 'Pedidos', n.cotizando ? n.cotizando + ' cotizando' : '') + cuadro(n.cotizaciones, 'Respuestas de talleres') + cuadro(n.calificaciones, 'Calificaciones') +
+    cuadro(n.talleres, 'Talleres en la base') + cuadro(n.enLista, 'Anotados', n.negra ? n.negra + ' lista negra' : '') + cuadro(n.iaHoy, 'Usos de Infi hoy') +
+    `</div><p class="mu" style="font-size:13px">Talleres con mail: ${n.conMail} · con celular: ${n.celular} · Consultas a Infi sin pedir presupuesto: ${n.consultas}<br>
+    Invitaciones a talleres: <b>${n.invitar ? 'prendidas' : 'apagadas'}</b>${n.invitar ? '' : ' (la base crece sin contactar a nadie)'}</p>
+    <h3 style="margin:18px 0 6px">Actividad</h3>`;
+  if (!PX.actividad.length) h += '<p class="mu">Todavía no pasó nada.</p>';
+  h += PX.actividad.map(a => `<div class="env fila${a.caso ? ' tap' : ''}" ${a.caso ? `onclick="abrirCaso('${a.caso}',true)"` : ''}>
+    <span>${a.i} ${esc(a.x)}</span><span class="mu" style="white-space:nowrap;font-size:13px">${a.cuando}</span></div>`).join('');
+  return h;
+}
+const ESTADOS_PED = { nuevo: 'Solo consulta a Infi', cotizando: 'Cotizando', listo: 'Informe listo', elegido: 'Eligió taller', cerrado: 'Cerrado' };
+function panelPedidos() {
+  const fil = [['todos', 'Todos'], ['cotizando', 'Cotizando'], ['listo', 'Informe listo'], ['elegido', 'Eligió taller'], ['nuevo', 'Solo consultas'], ['cerrado', 'Cerrados']];
+  let lista = PX.pedidos.filter(p => PFIL === 'todos' || p.estado === PFIL || !fil.some(f => f[0] === PFIL));
+  let h = `<div class="chips">` + fil.map(([k, t]) => `<button class="chip mini2${PFIL === k ? ' on' : ''}" onclick="PFIL='${k}';mostrarPanel(true)">${t}</button>`).join('') + `</div>`;
+  if (!lista.length) return h + '<p class="mu">No hay pedidos.</p>';
+  return h + lista.map(p => `<div class="card tap" onclick="abrirCaso('${p.id}',true)" style="padding:12px 14px">
+    <div class="mu" style="font-size:13px">${p.fecha} · ${esc(p.usuario)} · ${esc(p.auto)}</div>
+    <div class="fila"><b>${p.modo === 'urgente' ? '<span style="color:var(--rojo)">URGENTE · </span>' : ''}${esc(p.titulo)}</b><span class="mu" style="font-size:13px;white-space:nowrap">${ESTADOS_PED[p.estado] || p.estado}</span></div>
+    <div class="mu" style="font-size:13px">${esc(p.rubro)}${p.talleres ? ' · ' + p.talleres + ' talleres · ' + p.enviados + ' enviados · <b>' + p.respuestas + ' respuestas</b>' : ''}${p.estado === 'cotizando' ? ' · vence ' + p.vence : ''}</div>
+    ${p.elegido ? `<div style="font-size:14px;margin-top:4px">✓ Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
+    ${p.comentario ? `<div class="mu" style="font-size:13px">“${esc(p.comentario)}”</div>` : ''}</div>`).join('');
+}
+function panelTalleres() {
+  const fil = [['todos', 'Todos'], ['si', 'Anotados'], ['resp', 'Respondieron'], ['calif', 'Con calificación'], ['mail', 'Con mail'], ['cel', 'Con celular'], ['no', 'Lista negra']];
+  const rubros = [...new Set(PX.talleres.map(t => t.tipo))].sort();
+  const b = PBUS.toLowerCase();
+  const pasa = t => (PFIL === 'todos' || !fil.some(f => f[0] === PFIL)) ? true : PFIL === 'si' ? t.lista === 'si' : PFIL === 'no' ? t.lista === 'no' :
+    PFIL === 'resp' ? t.respuestas > 0 : PFIL === 'calif' ? t.califN > 0 : PFIL === 'mail' ? !!t.email : PFIL === 'cel' ? !!t.wa : true;
+  const lista = PX.talleres.filter(t => pasa(t) && (!PRUB || t.tipo === PRUB) &&
+    (!b || (t.nombre + ' ' + t.direccion + ' ' + t.telefono + ' ' + t.email).toLowerCase().includes(b)));
+  let h = `<input id="pb" placeholder="Buscar por nombre, dirección o teléfono" value="${esc(PBUS)}" oninput="PBUS=this.value;PVER=60;clearTimeout(window._pb);window._pb=setTimeout(()=>{mostrarPanel(true);const i=$('pb');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)" style="margin-bottom:0">
+    <div class="chips">` + fil.map(([k, t]) => `<button class="chip mini2${PFIL === k ? ' on' : ''}" onclick="PFIL='${k}';PVER=60;mostrarPanel(true)">${t}</button>`).join('') + `</div>
+    <select onchange="PRUB=this.value;PVER=60;mostrarPanel(true)" style="margin-top:0"><option value="">Todos los rubros</option>` +
+    rubros.map(r => `<option${r === PRUB ? ' selected' : ''}>${esc(r)}</option>`).join('') + `</select>
+    <p class="mu" style="font-size:13px">${lista.length} talleres</p>`;
+  h += lista.slice(0, PVER).map(t => {
+    const ab = PABIERTO === t.id;
+    let x = `<div class="env"><div class="fila tap" onclick="PABIERTO=PABIERTO==='${t.id}'?'':'${t.id}';mostrarPanel(true)">
+      <span><b>${esc(t.nombre)}</b> ${t.lista === 'si' ? '<span class="badge" style="background:var(--ac);font-size:11px;padding:2px 8px">Anotado</span>' : t.lista === 'no' ? '<span class="badge" style="background:var(--mu);font-size:11px;padding:2px 8px">Lista negra</span>' : ''}<br>
+      <span class="mu" style="font-size:13px">${esc(t.tipo)}${t.rating ? ' · ⭐ ' + t.rating + ' (' + t.resenas + ')' : ''}${t.pedidos ? ' · ' + t.pedidos + ' pedidos · ' + t.respuestas + ' resp.' : ''}${t.califN ? ' · <b>' + t.calif + '★ nuestras (' + t.califN + ')</b>' : ''}</span></span>
+      <span class="mu">${ab ? '▴' : '▾'}</span></div>`;
+    if (ab) {
+      x += `<div class="mu" style="font-size:14px;margin-top:6px">${t.direccion ? '📍 ' + esc(t.direccion) + '<br>' : ''}${t.telefono ? (t.wa ? '📱 ' : '☎️ ') + esc(t.telefono) + '<br>' : ''}${t.email ? '✉️ ' + esc(t.email) + '<br>' : ''}${t.contacto ? '👤 ' + esc(t.contacto) + '<br>' : ''}
+        En la base desde ${t.alta}${t.invitado ? ' · invitado: ' + esc(t.invitado) : ''}${t.elegido ? ' · elegido ' + t.elegido + ' veces' : ''}</div>` +
+        t.opiniones.map(o => `<div style="font-size:14px;margin-top:6px">${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)} <span class="mu">${esc(o.quien)} · ${o.fecha}</span>${o.texto ? '<br>' + esc(o.texto) : ''}</div>`).join('') +
+        `<div class="row">${t.wa ? `<a class="btn s" href="${t.wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.telefono ? `<a class="btn s" href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
+          <a class="btn s" href="${fichaGoogle(t)}" target="_blank" rel="noopener">Google Maps</a></div>
+        <div class="row">${t.lista !== 'si' ? `<button class="s" onclick="run('marcarLista',['${t.id}','si'],pintarAdmin,null,this)">✓ Anotado</button>` : ''}
+          ${t.lista !== 'no' ? `<button class="s" onclick="if(confirm('¿Lista negra? No le vamos a escribir más.'))run('marcarLista',['${t.id}','no'],pintarAdmin,null,this)">✕ Lista negra</button>` : ''}
+          ${t.lista ? `<button class="s" onclick="run('marcarLista',['${t.id}',''],pintarAdmin,null,this)">Sin marcar</button>` : ''}</div>`;
+    }
+    return x + '</div>';
+  }).join('');
+  if (lista.length > PVER) h += `<button class="s" onclick="PVER+=100;mostrarPanel(true)">Ver más (${lista.length - PVER})</button>`;
+  return h;
+}
+function panelUsuarios() {
+  if (!PX.usuarios.length) return '<p class="mu">Todavía no hay usuarios.</p>';
+  return PX.usuarios.map(u => `<div class="card" style="padding:12px 14px"><div class="fila"><b>${esc(u.nombre || '(sin nombre)')}</b><span class="mu" style="font-size:13px">desde ${u.alta}</span></div>
+    <div class="mu" style="font-size:13px">${esc(u.email)}${u.pedidos ? ' · ' + u.pedidos + ' consultas/pedidos' : ''}</div>` +
+    u.autos.map(a => `<div style="font-size:14px;margin-top:6px">🚗 <b>${esc(a.nombre)}</b> · ${a.km} km <span class="mu">(cargado ${a.actualizado})</span><br><span class="mu" style="font-size:13px">📍 ${esc(a.direccion)}</span></div>`).join('') + `</div>`).join('');
+}
+function panelMensajes() {
+  if (!PX.contactos.length) return '<p class="mu">No hay mensajes de clientes.</p>';
+  return '<p class="mu" style="font-size:13px">También te llegan por mail: respondés el mail y le llega al cliente.</p>' +
+    PX.contactos.map(c => `<div class="card" style="padding:12px 14px"><div class="fila"><b>${esc(c.tipo)} · ${esc(c.nombre)}</b><span class="mu" style="font-size:13px">${c.fecha}</span></div>
+    <div style="white-space:pre-wrap;margin-top:4px">${esc(c.texto)}</div>
+    <a href="mailto:${esc(c.email)}" style="color:var(--ac);font-weight:600;font-size:14px">Responder por mail</a></div>`).join('');
+}
+function pintarPendientes(d, h) {
+  d = d || { pedidos: [], cierres: [], base: null, whatsapp: {} };
   const w = d.whatsapp || {};
   h += `<p class="mu">WhatsApp automático: ${w.configurado ? (w.prueba ? '<b>modo prueba</b> (los mensajes te llegan a vos)' : '<b>activo</b>') : 'sin configurar (se mandan a mano)'}</p>`;
   if (!AQUI) h += `<p class="mu">No pude saber dónde estás (permiso de ubicación). Las distancias son desde donde duerme el auto.</p>`;
@@ -777,7 +879,8 @@ function formTaller(casoId) {
       setD(d);
       if (!d.perfil.nombre) pedirNombre();
       else if (kmAuto && d.autos.some(a => a.id === kmAuto)) formKm(kmAuto);
-      if (kmAuto) history.replaceState(null, '', '/');
+      else if (d.admin && new URLSearchParams(location.search).get('panel')) verAdmin();
+      if (location.search) history.replaceState(null, '', '/');
     });
   } catch (e) {
     view(`<div class="card"><b>No pudimos abrir la app</b><p class="mu">${esc(e.message)}</p><button class="p" onclick="location.reload()">Probar de nuevo</button></div>`);

@@ -85,8 +85,9 @@ let c = await app.pedirCotizaciones(U, casoId, 'normal');
 assert.equal(c.estado, 'cotizando'); assert.equal(c.consultados, 4); assert.equal(c.cotizaciones.length, 0);
 assert.equal(dbf.T.talleres.length, 4, 'el taller lejano no se guarda'); ok('4 gomerías encontradas (la de 100 km quedó afuera)');
 assert.equal(enviados.wa.length, 3); assert.ok(enviados.wa.every(w => w.to === '5491164577267'));
-assert.ok(enviados.wa[0].text.body.startsWith('🧪 PRUEBA')); assert.ok(enviados.wa[0].text.body.includes('Sin intermediarios'));
-ok('3 WhatsApp de prueba a tu número, con presentación: «' + enviados.wa[0].text.body.split('\n').slice(0, 1)[0] + '»');
+assert.ok(enviados.wa[0].text.body.startsWith('🧪 PRUEBA')); assert.ok(enviados.wa[0].text.body.includes('Tengo un cliente cerca tuyo'));
+assert.ok(!/app|lista|intermediarios/i.test(enviados.wa[0].text.body.split('\n').slice(1).join(' ')), 'sin promesas en etapa de prueba');
+ok('3 WhatsApp de prueba a tu número, solo con el pedido (sin hablar de la app)');
 await tiraAviso(app.pedirCotizaciones(U, casoId, 'normal'), 'no se puede pedir dos veces');
 
 // 7. Panel: carga respuesta de un taller
@@ -182,5 +183,17 @@ for (let i = 0; i < 45; i++) dbf.T.uso_ia.push({ email: 'abusador@x.com', fecha:
 await app.agregarAuto('abusador@x.com', { marca: 'Fiat', modelo: 'Uno', km: 1000, direccion: 'x' });
 const aid = dbf.T.auto_usuarios.find(x => x.email === 'abusador@x.com').auto_id;
 await tiraAviso(app.leerTablero('abusador@x.com', aid, 'AAAA'), 'tope diario de IA por persona');
+
+// 15. Panel de administrador completo y avisos de movimientos
+const pd = await app.panelDatos(A); if (process.env.VOLCAR) { const fs = await import('node:fs'); fs.writeFileSync(process.env.VOLCAR, JSON.stringify({ x: pd, a: await app.panelAdmin(A) })); }
+assert.ok(pd.numeros.usuarios >= 2 && pd.numeros.autos >= 1 && pd.talleres.length > 0 && pd.pedidos.length > 0 && pd.actividad.length > 0);
+assert.ok(pd.pedidos.some(p => p.elegido && p.calificacion), 'pedido con taller elegido y calificación');
+assert.ok(pd.talleres.some(t => t.califN > 0 && t.opiniones.length), 'taller con calificación nuestra');
+assert.equal(pd.contactos.length, 1);
+await tiraAviso(app.panelDatos(U), 'cliente no ve el panel completo');
+ok('panel completo: ' + pd.numeros.usuarios + ' usuarios, ' + pd.pedidos.length + ' pedidos, ' + pd.talleres.length + ' talleres, ' + pd.actividad.length + ' movimientos');
+const avisos = enviados.mails.filter(m => m.to.includes(A)).map(m => m.subject);
+for (const x of ['Auto nuevo', 'Consulta a Infi', 'Calificación ★']) assert.ok(avisos.some(a => a.startsWith(x)), 'aviso: ' + x);
+ok('avisos al admin: auto nuevo, consulta a Infi y calificación');
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

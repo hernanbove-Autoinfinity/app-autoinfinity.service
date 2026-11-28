@@ -156,6 +156,8 @@ export async function inicio(email) {
 
 export async function guardarPerfil(email, d) {
   await asegurarUsuario(email);
+  const antes = (await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle())) || {};
+  if (!antes.nombre && String(d.nombre || '').trim()) await avisarMovimiento(email, 'Nuevo usuario: ' + String(d.nombre).trim().slice(0, 80), 'Se registró en Autoinfinity Service.');
   await q(db().from('usuarios').update({
     nombre: String(d.nombre || '').slice(0, 80), mecanico_nombre: String(d.mecanicoNombre || '').slice(0, 80),
     mecanico_tel: String(d.mecanicoTel || '').slice(0, 30), seguro_nombre: String(d.seguroNombre || '').slice(0, 80),
@@ -202,6 +204,7 @@ export async function agregarAuto(email, d) {
   await q(db().from('auto_usuarios').insert({ auto_id: a.id, email }));
   await q(db().from('lecturas').insert({ auto_id: a.id, km, fuente: 'alta' }));
   if (lat) await crearZona(lat, lng, d.direccion).catch(e => console.error('crearZona', e));
+  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, fmtKm(km) + ' km · duerme en ' + a.direccion);
   return inicio(email);
 }
 
@@ -279,6 +282,8 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     const ruta = await subirFoto('fotos', c.id + '.jpg', foto);
     if (ruta) await q(db().from('casos').update({ foto_path: ruta }).eq('id', c.id));
   }
+  await avisarMovimiento(email, 'Consulta a Infi: ' + (r.titulo || 'Consulta') + (r.urgencia === 'alta' ? ' (URGENCIA ALTA)' : ''),
+    'Tipo: ' + tipo + '\nLo que contó: ' + descripcion + '\n\nInfi respondió: ' + explicacion + (r.queHacer ? '\nQué hacer: ' + r.queHacer : ''));
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos } };
 }
@@ -372,6 +377,9 @@ function mensajeTaller(c, a, primeraVez) {
   const pedido = 'Auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\n' + 'Trabajo: ' + c.pedido + '\n\n' + plazo;
   if (c.modificado) return 'Hola! Te escribo de nuevo de Autoinfinity: el cliente cambió el pedido. ¿Me pasás presupuesto con esto?\n\n' + pedido + ' ¡Gracias!';
   if (!primeraVez) return 'Hola! Te escribo de Autoinfinity. ¿Me pasás presupuesto y cuándo lo podrías hacer?\n\n' + pedido + ' ¡Gracias!';
+  // Etapa de prueba: solo el pedido, sin hablar de la app ni prometer más trabajos
+  if (!INVITAR()) return 'Hola! Te escribo de Autoinfinity, agencia de autos. Tengo un cliente cerca tuyo que necesita esto:\n\n' +
+    pedido + '\n\n¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!';
   const ej = ejemploRubro(c.tipo_taller);
   return 'Hola! Somos Autoinfinity, agencia de autos. Con nuestra app, cuando un cliente necesita, por ejemplo, ' + ej[0] +
     ', le pedimos presupuesto a ' + ej[1] + ' de su zona y él elige y te contacta directo. Sin intermediarios ni comisiones.\n\n' +
@@ -379,7 +387,7 @@ function mensajeTaller(c, a, primeraVez) {
     '¿Me pasás precio y cuándo lo podrías hacer? Si te sirve, te sumo a nuestra lista para los próximos pedidos.';
 }
 const mensajeCierre = c => 'Hola! Te escribo de Autoinfinity por el presupuesto de ' + c.pedido +
-  '. El cliente ya lo resolvió, así que lo cerramos. ¡Gracias, pronto te mandamos más trabajos!';
+  '. El cliente ya lo resolvió, así que lo cerramos. ¡Gracias' + (INVITAR() ? ', pronto te mandamos más trabajos!' : ' por responder!');
 function mensajeInvitacion(t) {
   const ej = ejemploRubro(t.tipo);
   return 'Hola! Somos Autoinfinity, agencia de autos. Con nuestra app, cuando un cliente de tu zona necesita, por ejemplo, ' + ej[0] +
@@ -552,6 +560,8 @@ export async function calificar(email, casoId, n, comentario, foto) {
   if (foto) foto_resena = await subirFoto('resenas', casoId + '.jpg', foto);
   await q(db().from('casos').update({ calificacion: Math.round(n), comentario: String(comentario || '').slice(0, 1000), foto_resena,
     fecha_resena: new Date().toISOString() }).eq('id', casoId));
+  const tal = (await q(db().from('talleres').select('nombre').eq('id', c.taller_elegido).maybeSingle())) || {};
+  await avisarMovimiento(email, 'Calificación ' + '★'.repeat(Math.round(n)) + ' a ' + (tal.nombre || 'un taller'), c.titulo + (comentario ? '\nComentario: ' + String(comentario).slice(0, 1000) : ''));
   return verCaso(email, casoId);
 }
 
@@ -581,6 +591,13 @@ export async function revisarVencidos() {
 // ================== MAILS ==================
 async function avisarAdmins(asunto, texto) {
   await mandarMail({ to: admins(), subject: asunto, text: texto });
+}
+// Avisos de lo que hacen los clientes (no de lo que hacen los admins). Se apagan con AVISOS_ADMIN=no
+async function avisarMovimiento(email, asunto, texto) {
+  if (env('AVISOS_ADMIN') === 'no' || esAdmin(email)) return;
+  const u = (await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle())) || {};
+  await mandarMail({ to: admins(), subject: asunto, text: (u.nombre || '') + ' · ' + email + '\n\n' + texto + '\n\nPanel Autoinfinity: ' + appUrl() + '/?panel=1' })
+    .catch(e => console.error('avisarMovimiento', e));
 }
 async function avisarCliente(c, asunto, texto) {
   const filas = await q(db().from('auto_usuarios').select('email').eq('auto_id', c.auto_id));
@@ -652,6 +669,87 @@ export async function panelAdmin(email) {
   }));
   return { pedidos, cierres, base: await resumenBase(), whatsapp: { configurado: waConfigurado(), prueba: waModoPrueba() } };
 }
+// Todo lo que pasa en la app, para el panel de administrador
+export async function panelDatos(email) {
+  soloAdmin(email);
+  const hoy = new Date(); hoy.setUTCHours(3, 0, 0, 0); if (hoy > new Date()) hoy.setUTCDate(hoy.getUTCDate() - 1); // 0 h en Argentina
+  const [usuarios, autos, au, casos, envios, cots, talleres, contactos, zonas, iaHoy] = await Promise.all([
+    q(db().from('usuarios').select('email,nombre,creado').order('creado', { ascending: false }).limit(1000)),
+    q(db().from('autos').select('id,marca,modelo,anio,direccion,km_ultima,fecha_ultima,creado').order('creado', { ascending: false }).limit(1000)),
+    q(db().from('auto_usuarios').select('auto_id,email').limit(3000)),
+    q(db().from('casos').select('id,auto_id,email,fecha,tipo,titulo,urgencia,tipo_taller,modo,vence,estado,taller_elegido,calificacion,comentario,fecha_resena')
+      .order('fecha', { ascending: false }).limit(500)),
+    q(db().from('envios').select('caso_id,taller_id,estado').limit(10000)),
+    q(db().from('cotizaciones').select('caso_id,taller_id,fecha,precio,cuando').order('fecha', { ascending: false }).limit(5000)),
+    q(db().from('talleres').select('id,google_id,tipo,nombre,telefono,whatsapp,email,direccion,rating,resenas,en_lista,invitado,contacto,creado')
+      .order('creado', { ascending: false }).limit(5000)),
+    q(db().from('contactos').select('*').order('fecha', { ascending: false }).limit(100)),
+    q(db().from('zonas').select('id').limit(1000)),
+    q(db().from('uso_ia').select('id').gte('fecha', hoy.toISOString()).limit(10000))
+  ]);
+  const nombreDe = e => (usuarios.find(u => u.email === e) || {}).nombre || e;
+  const autoDeId = Object.fromEntries(autos.map(a => [a.id, a]));
+  const tallerDeId = Object.fromEntries(talleres.map(t => [t.id, t]));
+  const nomAuto = a => a ? lindo(a.marca + ' ' + a.modelo) + (a.anio ? ' ' + a.anio : '') : '';
+  const ms = d => d ? new Date(d).getTime() : 0;
+
+  const tall = talleres.map(t => {
+    const env = envios.filter(e => e.taller_id === t.id), elegidos = casos.filter(c => c.taller_elegido === t.id);
+    const calif = elegidos.filter(c => c.calificacion);
+    const tel = t.whatsapp || t.telefono;
+    return { id: t.id, nombre: t.nombre, tipo: t.tipo, telefono: tel || '', wa: waLink(tel, ''), email: t.email || '', direccion: t.direccion || '',
+      rating: Number(t.rating) || 0, resenas: Number(t.resenas) || 0, lista: t.en_lista || '', invitado: t.invitado || '', contacto: t.contacto || '',
+      googleId: t.google_id || '', alta: fd(t.creado),
+      pedidos: env.length, respuestas: cots.filter(c => c.taller_id === t.id).length, elegido: elegidos.length,
+      calif: calif.length ? Math.round(calif.reduce((s, c) => s + c.calificacion, 0) / calif.length * 10) / 10 : 0, califN: calif.length,
+      opiniones: calif.map(c => ({ n: c.calificacion, texto: c.comentario || '', quien: nombreDe(c.email), fecha: fd(c.fecha_resena) })) };
+  });
+  const ped = casos.map(c => ({
+    id: c.id, fecha: f(c.fecha), tipo: c.tipo, titulo: c.titulo, estado: c.estado, modo: c.modo, urgencia: c.urgencia, rubro: c.tipo_taller,
+    usuario: nombreDe(c.email), auto: nomAuto(autoDeId[c.auto_id]), vence: f(c.vence),
+    enviados: envios.filter(e => e.caso_id === c.id && e.estado !== 'pendiente').length, talleres: envios.filter(e => e.caso_id === c.id).length,
+    respuestas: cots.filter(x => x.caso_id === c.id).length,
+    elegido: c.taller_elegido ? (tallerDeId[c.taller_elegido] || {}).nombre || '' : '', calificacion: c.calificacion || 0, comentario: c.comentario || ''
+  }));
+  const usu = usuarios.map(u => {
+    const ids = au.filter(x => x.email === u.email).map(x => x.auto_id);
+    return { email: u.email, nombre: u.nombre, alta: fd(u.creado),
+      autos: ids.map(id => autoDeId[id]).filter(Boolean).map(a => ({ nombre: nomAuto(a), km: fmtKm(a.km_ultima), actualizado: fd(a.fecha_ultima), direccion: a.direccion })),
+      pedidos: casos.filter(c => c.email === u.email).length };
+  });
+
+  // Actividad: todo lo que pasó, lo último primero
+  const act = [];
+  usuarios.forEach(u => act.push({ t: ms(u.creado), i: '👤', x: 'Entró por primera vez: ' + (u.nombre || u.email) }));
+  autos.forEach(a => act.push({ t: ms(a.creado), i: '🚗', x: 'Auto nuevo: ' + nomAuto(a) + ' (' + (au.filter(x => x.auto_id === a.id).map(x => nombreDe(x.email)).join(', ')) + ')' }));
+  casos.forEach(c => {
+    act.push({ t: ms(c.fecha), i: c.tipo === 'service' ? '🔧' : c.tipo === 'problema' ? '🆘' : '💬', x: (c.tipo === 'service' ? 'Service: ' : c.tipo === 'problema' ? 'Problema: ' : 'Presupuesto: ') + c.titulo + ' · ' + nombreDe(c.email), caso: c.id });
+    if (c.fecha_resena) act.push({ t: ms(c.fecha_resena), i: '⭐', x: nombreDe(c.email) + ' calificó ' + c.calificacion + '/5 a ' + ((tallerDeId[c.taller_elegido] || {}).nombre || 'un taller'), caso: c.id });
+  });
+  cots.forEach(c => act.push({ t: ms(c.fecha), i: '💲', x: ((tallerDeId[c.taller_id] || {}).nombre || 'Un taller') + ' cotizó' + (c.precio ? ' $' + Number(c.precio).toLocaleString('es-AR') : '') + ' · ' + ((casos.find(x => x.id === c.caso_id) || {}).titulo || ''), caso: c.caso_id }));
+  contactos.forEach(c => act.push({ t: ms(c.fecha), i: '✉️', x: c.tipo + ' de ' + (c.nombre || c.email) + ': ' + String(c.texto).slice(0, 80) }));
+  const porDia = {};
+  talleres.forEach(t => { const k = fd(t.creado); porDia[k] = porDia[k] || { t: ms(t.creado), n: 0, rubros: new Set() }; porDia[k].n++; porDia[k].rubros.add(t.tipo); });
+  Object.values(porDia).forEach(d => act.push({ t: d.t, i: '🗺️', x: d.n + ' talleres nuevos en la base (' + [...d.rubros].slice(0, 4).join(', ') + (d.rubros.size > 4 ? '…' : '') + ')' }));
+  const vistos = new Set();
+  talleres.filter(t => t.en_lista === 'si' && t.contacto && !vistos.has(t.google_id || t.id) && vistos.add(t.google_id || t.id))
+    .forEach(t => act.push({ t: ms(t.creado), i: '✅', x: 'Taller anotado: ' + t.nombre }));
+  act.sort((a, b) => b.t - a.t);
+
+  const numeros = {
+    usuarios: usuarios.length, autos: autos.length, zonas: zonas.length, iaHoy: iaHoy.length,
+    pedidos: casos.filter(c => c.estado !== 'nuevo').length, cotizando: casos.filter(c => c.estado === 'cotizando').length,
+    consultas: casos.filter(c => c.estado === 'nuevo').length, cotizaciones: cots.length,
+    calificaciones: casos.filter(c => c.calificacion).length,
+    talleres: talleres.length, enLista: talleres.filter(t => t.en_lista === 'si').length, negra: talleres.filter(t => t.en_lista === 'no').length,
+    conMail: talleres.filter(t => t.email).length, celular: talleres.filter(t => esCelular(t.whatsapp || t.telefono)).length,
+    invitar: env('INVITAR_TALLERES') === 'si'
+  };
+  return { numeros, actividad: act.slice(0, 150).map(a => ({ cuando: f(new Date(a.t)), i: a.i, x: a.x, caso: a.caso || '' })),
+    pedidos: ped, talleres: tall, usuarios: usu,
+    contactos: contactos.map(c => ({ fecha: f(c.fecha), nombre: c.nombre || c.email, email: c.email, tipo: c.tipo, texto: c.texto })) };
+}
+
 export async function marcarEnvio(email, casoId, tallerId, estado) {
   soloAdmin(email);
   if (!['pendiente', 'enviado', 'respondio', 'no cotiza'].includes(estado)) aviso('Estado inválido');
@@ -707,7 +805,7 @@ async function marcarListaTodos(tallerId, valor, extra) {
 }
 export async function marcarLista(email, tallerId, valor) {
   soloAdmin(email);
-  await marcarListaTodos(tallerId, valor === 'no' ? 'no' : 'si');
+  await marcarListaTodos(tallerId, valor === 'no' ? 'no' : valor === 'si' ? 'si' : null);
   return panelAdmin(email);
 }
 export async function marcarAvisado(email, casoId) {
@@ -868,7 +966,7 @@ async function resumenBase() {
     }) };
   }));
   const sinMail = await q(db().from('talleres').select('*').eq('email', '').eq('invitado', '').is('en_lista', null).neq('telefono', '').limit(300));
-  const invitarWa = sinMail.filter(t => esCelular(t.telefono)).slice(0, 15).map(t => ({
+  const invitarWa = !INVITAR() ? [] : sinMail.filter(t => esCelular(t.telefono)).slice(0, 15).map(t => ({
     placeId: t.id, nombre: t.nombre, tipo: t.tipo, telefono: t.telefono, wa: waLink(t.telefono, mensajeInvitacion(t)) }));
   const { count } = await db().from('talleres').select('id', { count: 'exact', head: true }).eq('en_lista', 'si');
   return { zonas, invitarWa, anotados: count || 0 };
@@ -886,8 +984,9 @@ export async function datosTaller(id, t) {
   return { nombre: tt.nombre, whatsapp: tt.whatsapp || tt.telefono, email: tt.email };
 }
 export async function bajaTaller(id, t) {
-  await tallerFirmado(id, t);
+  const tt = await tallerFirmado(id, t);
   await marcarListaTodos(id, 'no');
+  await avisarAdmins('Un taller pidió que no le escribamos más: ' + tt.nombre, 'Quedó en la lista negra.');
   return true;
 }
 export async function altaTaller(id, t, d) {
