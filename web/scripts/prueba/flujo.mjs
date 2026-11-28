@@ -140,11 +140,28 @@ c = await app.forzarInforme(A, s.id);
 assert.equal(c.cotizaciones[0].oficial, true); assert.equal(c.cotizaciones[0].disponible, '2026-12-02'); assert.equal(c.cotizaciones[0].rubro, 'Oficial Peugeot');
 ok('cotización con fecha de disponibilidad (2026-12-02) y marcada como oficial');
 
-// 12. Reclutar: busca mail en la web y manda invitación con link firmado
-const mailsAntes = enviados.mails.length;
+// 12a. Reclutar con invitaciones apagadas (por defecto): arma la base pero no le escribe a ningún taller
+const copiaBase = JSON.parse(JSON.stringify(dbf.T));
+let mailsAntes = enviados.mails.length;
+await app.reclutar();
+let nuevosMails = enviados.mails.slice(mailsAntes);
+assert.ok(!nuevosMails.some(m => m.subject && m.subject.startsWith('Clientes para')), 'no invita con el interruptor apagado');
+ok('invitaciones apagadas: no le escribe a ningún taller');
+delete process.env.INVITAR_TALLERES; mailsAntes = enviados.mails.length;
+await app.resumenTalleresNuevos(new Date(0).toISOString(), 0);
+const resumen = enviados.mails.slice(mailsAntes).find(m => m.subject && m.subject.startsWith('Talleres nuevos'));
+assert.ok(resumen && resumen.to.includes(A) && resumen.html.includes('El Rulo') && resumen.html.includes('apagadas'), 'resumen al admin');
+mailsAntes = enviados.mails.length; await app.resumenTalleresNuevos(new Date(Date.now() + 864e5).toISOString(), 0);
+assert.equal(enviados.mails.length, mailsAntes); ok('resumen de talleres nuevos al admin (y nada si no hay nuevos)');
+for (const k of Object.keys(dbf.T)) dbf.T[k] = copiaBase[k];
+
+// 12b. Con INVITAR_TALLERES=si: busca mail en la web y manda invitación con link firmado
+process.env.INVITAR_TALLERES = 'si';
+mailsAntes = enviados.mails.length;
 await app.reclutar();
 const inv = enviados.mails.slice(mailsAntes).find(m => m.subject && m.subject.startsWith('Clientes para'));
-assert.ok(inv, 'mandó invitación'); assert.equal(inv.to[0], 'ventas@elrulo.com.ar');
+assert.ok(inv, 'mandó invitación');
+ assert.equal(inv.to[0], 'ventas@elrulo.com.ar');
 ok('invitación por mail a ventas@elrulo.com.ar (sacado de su web)');
 const link = inv.html.match(/href="([^"]+taller\.html[^"]+)"/)[1].replace(/&amp;/g, '&');
 const u = new URL(link), tid = u.searchParams.get('id'), tok = u.searchParams.get('t');

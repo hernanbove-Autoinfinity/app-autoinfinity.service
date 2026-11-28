@@ -64,6 +64,7 @@ Usamos la misma clave de antes (`PLACES_API_KEY`). En Google Cloud → APIs y se
 | `APP_URL` | `https://service.autoinfinity.com.ar` (o el link de Vercel mientras tanto) |
 | `SECRETO` | un texto largo al azar (firma los links de los talleres) |
 | `CRON_SECRET` | otro texto largo al azar (protege las tareas automáticas) |
+| `INVITAR_TALLERES` | **no la cargues hasta el lanzamiento.** Con `si`, el robot diario invita talleres por mail. Sin ella, arma la base en silencio y te manda el resumen de talleres nuevos |
 | `RESEND_API_KEY` | la de Resend |
 | `MAIL_FROM` | `Autoinfinity Service <service@autoinfinity.com.ar>` |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_PRUEBA_A`, `WHATSAPP_MODO`, `WHATSAPP_PLANTILLA` | ver paso 6 (se pueden dejar para después) |

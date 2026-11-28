@@ -20,6 +20,9 @@ const HORAS_URGENTE = 3;
 const MIN_POR_RUBRO = 5;          // talleres anotados que queremos por rubro y zona
 const RADIOS_KM = [8, 15, 25];    // si no alcanzan, se agranda la búsqueda
 const MAX_MAILS_DIA = 40;         // pocos mails de invitación por día, para no caer en spam
+// Invitar talleres SOLO cuando Hernán lo diga: variable INVITAR_TALLERES=si en Vercel.
+// Mientras tanto se arma la base en silencio y el resumen del día le llega a él.
+const INVITAR = () => env('INVITAR_TALLERES') === 'si';
 const MIN_RESENAS = 5;            // reseñas propias necesarias para mostrar el puntaje de Autoinfinity
 const AVISO_SERVICE_KM = 1500;    // el botón "Cotizar service" aparece cuando falta menos que esto...
 const AVISO_SERVICE_DIAS = 30;    // ...o menos de un mes
@@ -749,11 +752,33 @@ function contar(cerca, tipo, km) {
 export async function reclutar() {
   if (!(await q(db().from('zonas').select('id').limit(1))).length) await zonasDesdeAutos();
   const zonas = await q(db().from('zonas').select('*').order('ultima_recluta', { ascending: true, nullsFirst: true }).limit(3));
+  const desde = new Date().toISOString();
   let mails = 0;
   for (const z of zonas) {
     try { mails += await reclutarZona(z, MAX_MAILS_DIA - mails); } catch (e) { console.error('Zona ' + z.nombre, e); }
   }
+  await resumenTalleresNuevos(desde, mails);
   return mails;
+}
+
+// Mail a los admins con los talleres que se sumaron a la base hoy
+export async function resumenTalleresNuevos(desde, invitados) {
+  const nuevos = await q(db().from('talleres').select('tipo,nombre,telefono,direccion,rating,resenas,web,email')
+    .gte('creado', desde).order('tipo').order('rating', { ascending: false }).limit(300));
+  if (!nuevos.length) return;
+  const total = (await db().from('talleres').select('id', { count: 'exact', head: true })).count;
+  const porRubro = {};
+  for (const t of nuevos) (porRubro[t.tipo] = porRubro[t.tipo] || []).push(t);
+  let html = '<p>Hoy se sumaron <b>' + nuevos.length + '</b> talleres a la base (total: ' + total + ').</p>' +
+    '<p style="color:#888">' + (INVITAR() ? 'Invitaciones enviadas hoy: ' + invitados : 'No se contactó a ninguno: las invitaciones están apagadas.') + '</p>';
+  for (const [rubro, lista] of Object.entries(porRubro)) {
+    html += '<h3 style="margin:18px 0 6px">' + esc(lindo(rubro)) + ' (' + lista.length + ')</h3><table style="border-collapse:collapse;font-size:14px">';
+    for (const t of lista) html += '<tr><td style="padding:4px 10px 4px 0"><b>' + esc(t.nombre) + '</b><br><span style="color:#888">' + esc(t.direccion) + '</span></td>' +
+      '<td style="padding:4px 10px;white-space:nowrap">' + (t.rating ? '★ ' + t.rating + ' (' + t.resenas + ')' : '') + '</td>' +
+      '<td style="padding:4px 0;white-space:nowrap">' + esc(t.telefono) + (t.email ? '<br>' + esc(t.email) : '') + '</td></tr>';
+    html += '</table>';
+  }
+  await mandarMail({ to: admins(), subject: 'Talleres nuevos en la base: ' + nuevos.length, html });
 }
 export async function reclutarAhora(email, zonaId) {
   soloAdmin(email);
@@ -767,7 +792,9 @@ async function reclutarZona(z, cupoMails) {
   const est = z.estado || {};
   let cerca = await talleresCerca(z.lat, z.lng, RADIOS_KM[RADIOS_KM.length - 1], null);
   // Rubros que todavía no llegan a 5 anotados; se elige el menos trabajado
-  const pendientes = RUBROS.filter(r => r !== 'lavadero' && contar(cerca, r, (est[r] || {}).km || RADIOS_KM[0]).anotados < MIN_POR_RUBRO);
+  // Con invitaciones apagadas la meta es tener 5 posibles por rubro (no 5 anotados): así no se busca de más
+  const falta = r => { const c = contar(cerca, r, (est[r] || {}).km || RADIOS_KM[0]); return (INVITAR() ? c.anotados : c.posibles) < MIN_POR_RUBRO; };
+  const pendientes = RUBROS.filter(r => r !== 'lavadero' && falta(r));
   await q(db().from('zonas').update({ ultima_recluta: new Date().toISOString() }).eq('id', z.id));
   if (!pendientes.length) return 0;
   pendientes.sort((a, b) => ((est[a] || {}).veces || 0) - ((est[b] || {}).veces || 0));
@@ -784,6 +811,7 @@ async function reclutarZona(z, cupoMails) {
   await q(db().from('zonas').update({ estado: est }).eq('id', z.id));
   const delRubro = cerca.filter(t => t.tipo === rubro && t.km <= e.km);
   await buscarMails(delRubro);
+  if (!INVITAR()) return 0;
   return invitarPorMail(rubro, delRubro.map(t => t.id), cupoMails);
 }
 
