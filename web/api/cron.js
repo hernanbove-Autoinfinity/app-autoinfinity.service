@@ -4,7 +4,7 @@
 //   /api/cron?tarea=revisar  → solo cerrar plazos vencidos (se puede llamar más seguido)
 // Vercel manda la clave CRON_SECRET; sin ella no corre.
 // =====================================================================
-import { avisos, reclutar, revisarVencidos } from '../lib/app.js';
+import { avisos, reclutar, revisarVencidos, avisarError } from '../lib/app.js';
 import { env } from '../lib/base.js';
 
 export default async function handler(req, res) {
@@ -20,6 +20,7 @@ export default async function handler(req, res) {
     return res.json({ ok: true, hecho });
   } catch (e) {
     console.error('CRON', e);
+    await avisarError('robot diario (' + tarea + ')', e);
     return res.status(500).json({ error: e.message, hecho });
   }
 }

@@ -66,6 +66,7 @@ Usamos la misma clave de antes (`PLACES_API_KEY`). En Google Cloud → APIs y se
 | `CRON_SECRET` | otro texto largo al azar (protege las tareas automáticas) |
 | `INVITAR_TALLERES` | **no la cargues hasta el lanzamiento.** Con `si`, el robot diario invita talleres por mail. Sin ella, arma la base en silencio y te manda el resumen de talleres nuevos |
 | `AVISOS_ADMIN` | opcional. Con `no` dejan de llegarte los mails de cada movimiento de los clientes (usuario nuevo, auto, consulta a Infi, calificación) |
+| `TOPE_PEDIDOS_DIA` | opcional (por defecto 5). Pedidos de presupuesto por persona por día; cada uno manda unos 10 mensajes a talleres |
 | `RESEND_API_KEY` | la de Resend |
 | `MAIL_FROM` | `Autoinfinity Service <service@autoinfinity.com.ar>` |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_PRUEBA_A`, `WHATSAPP_MODO`, `WHATSAPP_PLANTILLA` | ver paso 6 (se pueden dejar para después) |

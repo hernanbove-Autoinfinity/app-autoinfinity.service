@@ -171,7 +171,8 @@ function login() {
       <div class="err" id="er"></div>
       <button class="p" onclick="pedirCodigo(this)">Recibir código</button>
       <p class="mu" style="margin-bottom:0">Te mandamos un código de 6 números a tu mail. Es gratis, no hace falta contraseña.</p>
-    </div>`);
+    </div>
+    <p class="mu" style="font-size:13px;text-align:center">Al entrar aceptás los <a href="/legal.html#terminos" style="color:var(--ac)">términos</a> y la <a href="/legal.html#privacidad" style="color:var(--ac)">política de privacidad</a>.</p>`);
 }
 async function pedirCodigo(b) {
   const email = $('em').value.trim().toLowerCase();
@@ -266,6 +267,7 @@ function menuPerfil() {
     <div class="menu">
       <button class="s" onclick="formPerfil()">👤 Mis datos, mecánico y seguro</button>
       <button class="s" onclick="formContacto()">✉️ Contactanos</button>
+      <a class="btn s" href="/legal.html">📄 Términos y privacidad</a>
       ${D.admin ? `<button class="s" onclick="verAdmin()">🛠 Panel Autoinfinity</button>` : ''}
       <button class="s" onclick="salir()">Salir</button>
     </div>`);
@@ -454,7 +456,8 @@ function resultado(c) {
   if (c.bomberos) h += `<a class="btn rojo" href="tel:100">Llamar a bomberos (100)</a><a class="btn rojo" href="tel:911">Emergencias (911)</a>`;
   h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>
     ${c.queHacer ? `<p><b>Qué hacer:</b> ${esc(c.queHacer)}</p>` : ''}
-    <div class="mu">Lo resuelve: ${esc(c.tipoTaller)}</div></div>`;
+    <div class="mu">Lo resuelve: ${esc(c.tipoTaller)}</div></div>
+    <p class="mu" style="font-size:13px;margin-top:-4px">Infi te orienta, pero no reemplaza a un mecánico: ante la duda, que lo revise un profesional.</p>`;
   if (c.tipo === 'problema') {
     if (p.seguroTel) h += `<a class="btn s" href="${telLink(p.seguroTel)}">Llamar a mi seguro${p.seguroNombre ? ' (' + esc(p.seguroNombre) + ')' : ''} · grúa</a>`;
     if (p.mecanicoTel) h += `<div class="row" style="margin-bottom:10px">

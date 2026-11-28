@@ -23,6 +23,7 @@ const MAX_MAILS_DIA = 40;         // pocos mails de invitación por día, para n
 // Invitar talleres SOLO cuando Hernán lo diga: variable INVITAR_TALLERES=si en Vercel.
 // Mientras tanto se arma la base en silencio y el resumen del día le llega a él.
 const INVITAR = () => env('INVITAR_TALLERES') === 'si';
+const TOPE_PEDIDOS_DIA = () => Number(env('TOPE_PEDIDOS_DIA') || 5); // pedidos a talleres por persona por día (cada uno manda ~10 mensajes)
 const MIN_RESENAS = 5;            // reseñas propias necesarias para mostrar el puntaje de Autoinfinity
 const AVISO_SERVICE_KM = 1500;    // el botón "Cotizar service" aparece cuando falta menos que esto...
 const AVISO_SERVICE_DIAS = 30;    // ...o menos de un mes
@@ -425,7 +426,8 @@ async function enviarPedidoWhatsApp(casoId) {
 async function enviarCierreWhatsApp(casoId) {
   if (!waConfigurado()) return;
   const c = await q(db().from('casos').select('*').eq('id', casoId).single());
-  let envios = await q(db().from('envios').select('*, talleres(*)').eq('caso_id', casoId).in('estado', ['enviado', 'respondio']));
+  // Solo a los que respondieron: a quien nunca contestó no se le escribe de nuevo (riesgo de bloqueo)
+  let envios = await q(db().from('envios').select('*, talleres(*)').eq('caso_id', casoId).eq('estado', 'respondio'));
   envios = envios.filter(e => e.taller_id !== c.taller_elegido);
   if (waModoPrueba()) envios = envios.slice(0, 1);
   let todos = true;
@@ -448,6 +450,11 @@ export async function pedirCotizaciones(email, casoId, modo) {
   modo = modo === 'urgente' ? 'urgente' : 'normal';
   const c = await casoMio(email, casoId);
   if (c.estado !== 'nuevo') aviso('Este pedido ya se envió');
+  if (!esAdmin(email)) {
+    const desde = new Date(Date.now() - 864e5).toISOString();
+    const { count } = await db().from('casos').select('id', { count: 'exact', head: true }).eq('email', email).neq('estado', 'nuevo').gte('fecha', desde);
+    if (count >= TOPE_PEDIDOS_DIA()) aviso('Hoy ya hiciste ' + count + ' pedidos de presupuesto. Probá mañana, o escribinos desde Contactanos si es urgente.');
+  }
   const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
   let lista, nota = '';
   if (c.tipo === 'service') {
@@ -535,6 +542,7 @@ export async function modificarPedido(email, casoId, texto) {
   texto = String(texto || '').trim().slice(0, 300);
   if (!texto) aviso('Escribí qué necesitás');
   if (c.estado !== 'cotizando') aviso('Solo se puede modificar mientras se está cotizando');
+  if (c.modificado && Date.now() - new Date(c.modificado) < 10 * 60000) aviso('Ya modificaste el pedido hace un momento. Esperá unos minutos para no molestar a los talleres.');
   await q(db().from('casos').update({ pedido: texto, modificado: new Date().toISOString() }).eq('id', casoId));
   await q(db().from('cotizaciones').delete().eq('caso_id', casoId));
   await q(db().from('envios').update({ estado: 'pendiente', wa_error: '' }).eq('caso_id', casoId).neq('estado', 'no cotiza'));
@@ -599,6 +607,19 @@ async function avisarMovimiento(email, asunto, texto) {
   await mandarMail({ to: admins(), subject: asunto, text: (u.nombre || '') + ' · ' + email + '\n\n' + texto + '\n\nPanel Autoinfinity: ' + appUrl() + '/?panel=1' })
     .catch(e => console.error('avisarMovimiento', e));
 }
+// Cuando algo falla de nuestro lado, le llega un mail a los admins (máximo uno cada 30 minutos por el mismo error)
+const _errAvisados = new Map();
+export async function avisarError(donde, e) {
+  try {
+    const msg = String((e && e.message) || e).slice(0, 400), clave = donde + '|' + msg.slice(0, 80);
+    if (Date.now() - (_errAvisados.get(clave) || 0) < 30 * 60000) return false;
+    _errAvisados.set(clave, Date.now());
+    const pila = String((e && e.stack) || '').split('\n').slice(1, 5).join('\n');
+    return await mandarMail({ to: admins(), subject: '⚠️ Falló algo en la app: ' + donde,
+      text: 'Dónde: ' + donde + '\nQué pasó: ' + msg + (pila ? '\n\n' + pila : '') + '\n\nHora: ' + f(new Date()) +
+        '\nSi un cliente avisó, se puede ver el detalle en Vercel → Logs.' });
+  } catch (x) { console.error('avisarError', x); return false; }
+}
 async function avisarCliente(c, asunto, texto) {
   const filas = await q(db().from('auto_usuarios').select('email').eq('auto_id', c.auto_id));
   if (filas.length) await mandarMail({ to: filas.map(x => x.email), subject: asunto, text: texto + '\n\nAutoinfinity Service' });
@@ -616,9 +637,12 @@ export async function avisos() {
         asunto = 'Actualizá los kilómetros de tu ' + auto;
         texto = 'Hola! Hace ' + c.diasSinCargar + ' días que no cargás los kilómetros de tu ' + auto +
           '. Sacale una foto al tablero desde la app y listo: ' + appUrl() + '/?km=' + a.id;
-      } else if (c.faltanDias === 15) {
+      } else if (c.faltanDias <= 15 && c.faltanKm > 0 && a.aviso_service !== c.proximoService) {
+        // Una sola vez por service. Se anota ANTES de mandar: si no se puede anotar, no se manda (así nunca se repite todos los días)
+        const { error } = await db().from('autos').update({ aviso_service: c.proximoService }).eq('id', a.id);
+        if (error) { console.error('aviso_service (falta correr el SQL nuevo)', error.message); continue; }
         asunto = 'Se acerca el service de tu ' + auto;
-        texto = 'Hola! En unos 15 días tu ' + auto + ' llega a los ' + fmtKm(c.proximoService) +
+        texto = 'Hola! En unas ' + (c.faltanDias <= 7 ? 'semanas' : '2 semanas') + ' tu ' + auto + ' llega a los ' + fmtKm(c.proximoService) +
           ' km y le toca el service. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
       }
       const para = (a.auto_usuarios || []).map(x => x.email);
@@ -661,8 +685,8 @@ export async function panelAdmin(email) {
   });
   const cerr = await q(db().from('casos').select('*').in('estado', ['elegido', 'cerrado']).is('avisado', null).order('fecha', { ascending: false }).limit(30));
   const cIds = cerr.map(c => c.id);
-  const cEnv = cIds.length ? await q(db().from('envios').select('*, talleres(*)').in('caso_id', cIds).in('estado', ['enviado', 'respondio'])) : [];
-  const cierres = cerr.map(c => ({
+  const cEnv = cIds.length ? await q(db().from('envios').select('*, talleres(*)').in('caso_id', cIds).eq('estado', 'respondio')) : [];
+  const cierres = cerr.filter(c => cEnv.some(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido)).map(c => ({
     casoId: c.id, titulo: c.titulo,
     talleres: cEnv.filter(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido).map(e => ({
       nombre: e.talleres.nombre, wa: waLink(e.talleres.whatsapp || e.talleres.telefono, mensajeCierre(c)) }))

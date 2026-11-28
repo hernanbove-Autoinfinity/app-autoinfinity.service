@@ -107,7 +107,7 @@ assert.ok(enviados.mails.some(m => m.subject.startsWith('Ya tenés tu informe'))
 const waAntes = enviados.wa.length;
 c = await app.elegirTaller(U, casoId, env1.placeId);
 assert.equal(c.estado, 'elegido'); assert.equal(c.elegido.nombre, 'Gomería El Rulo');
-assert.equal(enviados.wa.length, waAntes + 1); ok('eligió taller y se avisó el cierre por WhatsApp a los demás');
+assert.equal(enviados.wa.length, waAntes); ok('eligió taller; a los talleres que nunca respondieron no se les escribe de nuevo');
 await tiraAviso(app.calificar(U, casoId, 0, ''), 'calificar sin estrellas → aviso');
 c = await app.calificar(U, casoId, 5, 'Rápidos y honestos', 'CCCC');
 assert.equal(c.calificacion, 5); assert.ok(dbf.archivos['resenas/' + casoId + '.jpg']); ok('calificación con foto pública');
@@ -126,6 +126,7 @@ const waAntes2 = enviados.wa.length;
 c = await app.modificarPedido(U, caso2, '2 cubiertas Michelin');
 assert.equal(c.pedido, '2 cubiertas Michelin'); assert.ok(enviados.wa.length > waAntes2);
 assert.ok(enviados.wa[enviados.wa.length - 1].text.body.includes('cambió el pedido')); ok('pedido modificado y reenviado: "el cliente cambió el pedido"');
+await tiraAviso(app.modificarPedido(U, caso2, '1 cubierta'), 'modificar dos veces seguidas → aviso (no molestar a los talleres)');
 c = await app.cortarCaso(U, caso2); assert.equal(c.estado, 'cerrado'); ok('pedido cerrado por el cliente');
 
 // 11. Service
@@ -140,6 +141,14 @@ await app.cargarRespuesta(A, s.id, ofi.taller_id, 'El service sale 380 mil, te l
 c = await app.forzarInforme(A, s.id);
 assert.equal(c.cotizaciones[0].oficial, true); assert.equal(c.cotizaciones[0].disponible, '2026-12-02'); assert.equal(c.cotizaciones[0].rubro, 'Oficial Peugeot');
 ok('cotización con fecha de disponibilidad (2026-12-02) y marcada como oficial');
+
+// 11b. Tope de pedidos por persona por día
+process.env.TOPE_PEDIDOS_DIA = '3';
+const extra = await app.casoService(U, auto.id);
+await tiraAviso(app.pedirCotizaciones(U, extra.id, 'normal'), 'tope de pedidos por día → aviso');
+c = await app.pedirCotizaciones(A, extra.id, 'normal'); assert.equal(c.estado, 'cotizando'); // el admin no tiene tope
+delete process.env.TOPE_PEDIDOS_DIA;
+ok('tope de pedidos por persona por día (el admin no tiene)');
 
 // 12a. Reclutar con invitaciones apagadas (por defecto): arma la base pero no le escribe a ningún taller
 const copiaBase = JSON.parse(JSON.stringify(dbf.T));
@@ -176,6 +185,15 @@ dbf.T.autos[0].fecha_ultima = new Date(Date.now() - 15.2 * 864e5).toISOString();
 const n = await app.avisos(); assert.equal(n, 1);
 assert.ok(enviados.mails.some(m => m.subject.startsWith('Actualizá los kilómetros') && m.to.includes(OTRO))); ok('aviso de 15 días a los dos dueños del auto');
 
+// 13b. Aviso de service: sale una sola vez, aunque el cliente haya cargado km hace poco (antes se salteaba)
+Object.assign(dbf.T.autos[0], { km_ultima: 139800, fecha_ultima: new Date(Date.now() - 864e5).toISOString() });
+const mailsSv = enviados.mails.length;
+assert.equal(await app.avisos(), 1);
+const sv = enviados.mails.slice(mailsSv).find(m => m.subject.startsWith('Se acerca el service'));
+assert.ok(sv && sv.to.includes(OTRO) && sv.to.includes(U));
+assert.equal(await app.avisos(), 0); assert.equal(enviados.mails.length, mailsSv + 1);
+ok('aviso de service: sale una sola vez, también si faltan menos de 15 días');
+
 // 14. Contacto y tope de IA
 await app.enviarContacto(U, 'Reclamo', 'No me llegó el informe');
 assert.ok(enviados.mails.some(m => m.reply_to === U)); ok('Contactanos: mail a admins con respuesta directa al cliente');
@@ -195,5 +213,13 @@ ok('panel completo: ' + pd.numeros.usuarios + ' usuarios, ' + pd.pedidos.length 
 const avisos = enviados.mails.filter(m => m.to.includes(A)).map(m => m.subject);
 for (const x of ['Auto nuevo', 'Consulta a Infi', 'Calificación ★']) assert.ok(avisos.some(a => a.startsWith(x)), 'aviso: ' + x);
 ok('avisos al admin: auto nuevo, consulta a Infi y calificación');
+
+// 16. Aviso de errores al admin (con freno para no repetir)
+const mErr = enviados.mails.length;
+await app.avisarError('prueba', new Error('algo se rompió'));
+await app.avisarError('prueba', new Error('algo se rompió'));
+const errs = enviados.mails.slice(mErr).filter(m => m.subject.startsWith('⚠️'));
+assert.equal(errs.length, 1); assert.ok(errs[0].to.includes(A) && errs[0].text.includes('algo se rompió'));
+ok('error del servidor: llega un mail al admin, y no se repite en 30 minutos');
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

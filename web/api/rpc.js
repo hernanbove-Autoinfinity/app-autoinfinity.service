@@ -34,9 +34,11 @@ async function quienEs(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Usá POST' });
+  let fn = '';
   try {
     const cuerpo = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const fn = String(cuerpo.fn || ''), args = Array.isArray(cuerpo.args) ? cuerpo.args : [];
+    fn = String(cuerpo.fn || '');
+    const args = Array.isArray(cuerpo.args) ? cuerpo.args : [];
     if (PUBLICAS[fn]) return res.json({ ok: await PUBLICAS[fn](...args) });
     if (!CON_SESION.includes(fn) || typeof app[fn] !== 'function') return res.status(404).json({ error: 'Función desconocida' });
     const email = await quienEs(req);
@@ -45,6 +47,7 @@ export default async function handler(req, res) {
   } catch (e) {
     if (e instanceof Aviso) return res.status(400).json({ error: e.message });
     console.error('RPC', e);
+    await app.avisarError('pantalla ' + fn, e);
     return res.status(500).json({ error: 'Algo falló de nuestro lado. Probá de nuevo en un rato.' });
   }
 }

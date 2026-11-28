@@ -37,6 +37,9 @@ create table if not exists autos (
   creado          timestamptz not null default now()
 );
 
+-- Km del service para el que ya se mandó el aviso "se acerca el service" (así se manda una sola vez)
+alter table autos add column if not exists aviso_service integer;
+
 -- Quién ve cada auto (un auto se puede compartir; el mail puede no tener cuenta todavía)
 create table if not exists auto_usuarios (
   auto_id  uuid not null references autos(id) on delete cascade,
