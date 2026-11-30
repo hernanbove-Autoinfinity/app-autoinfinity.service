@@ -15,8 +15,7 @@ import {
 // ================== CONFIGURACIÓN ==================
 const KM_SERVICE = 10000;
 const MAX_TALLERES = 10;
-const HORAS_NORMAL = 48;
-const HORAS_URGENTE = 3;
+const HORAS_PEDIDO = 48;   // todos los pedidos duran 48 horas; el informe se va llenando en vivo
 const MIN_POR_RUBRO = 5;          // talleres anotados que queremos por rubro y zona
 const RADIOS_KM = [8, 15, 25];    // si no alcanzan, se agranda la búsqueda
 const MAX_MAILS_DIA = 40;         // pocos mails de invitación por día, para no caer en spam
@@ -49,12 +48,18 @@ export const BUSQUEDA = {
   'lubricentro': 'lubricentro cambio de aceite y filtros'
 };
 const RUBROS = Object.keys(BUSQUEDA);
+// Los talleres de GNC solo trabajan en el equipo de gas: no se ofrecen para ningún otro rubro
+const esSoloGnc = nombre => /\b(gnc|gnv|gas natural)\b/i.test(String(nombre || '')) &&
+  !/mec[aá]nic|service|lubric|gomer|chapa|el[eé]ctric|multimarca|integral|repuesto/i.test(String(nombre || ''));
+const admiteGnc = tipo => tipo === 'gnc';
 const TALLERES = RUBROS.join('|');
 const GUIA_RUBRO = ' Elegí bien el rubro del taller: cubiertas/neumáticos → gomería; choque o pintura → chapa y pintura; ' +
   'bollo sin pintura dañada → sacabollos; luces, batería, arranque, tablero → electricidad; pulido, encerado, limpieza profunda → detailing; ' +
   'butacas, alfombras, techo interior → tapicería; parabrisas o vidrios → cristales; aire que no enfría → aire acondicionado; ' +
   'el auto tira para un lado o vibra el volante → alineación y tren delantero; ruido de caño de escape → escapes; ' +
-  'llaves o cerraduras → cerrajería; estéreo o alarma → audio y alarmas; cambio de aceite y filtros → lubricentro; motor, frenos, embrague, service, ruidos → mecánica.';
+  'llaves o cerraduras → cerrajería; estéreo o alarma → audio y alarmas; cambio de aceite y filtros → lubricentro; ' +
+  'instalar, revisar o reparar el equipo de GNC (gas) → gnc (los talleres de GNC SOLO trabajan en el equipo de gas, nunca en el resto del auto); ' +
+  'alineación y balanceo → alineación y tren delantero (lo hace una gomería); motor, frenos, embrague, service, ruidos → mecánica.';
 const EJEMPLO_RUBRO = {
   'gomería': ['cambiar 4 cubiertas', 'gomerías'], 'mecánica': ['hacer el cambio de distribución', 'talleres mecánicos'],
   'chapa y pintura': ['pintar un paragolpe', 'talleres de chapa y pintura'], 'sacabollos': ['sacar un bollo de una puerta', 'sacabollos'],
@@ -100,10 +105,12 @@ const ESQ_TABLERO = { type: 'object', properties: {
 const BASE_INFI = 'Sos Infi, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
   'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. ';
 // Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
-const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto: ' +
-  'service o cambio de aceite y filtros, cubiertas, batería, pastillas o discos de freno, alineación y balanceo, lámparas, escobillas, ' +
-  'kit de distribución, embrague, cristales, polarizado, pulido o lavado, tapizado, sacabollos o pintura de una pieza con foto, escape, GNC, cerrajería. ' +
-  'Poné false si hay que diagnosticar: ruidos, pérdidas de aceite o agua, humo, luces del tablero, no arranca, vibraciones, se recalienta, olores, ' +
+const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto. ' +
+  'Sí se cotiza: service (lo hacen los talleres oficiales), cambio de aceite y filtros (lubricentros), cubiertas, batería, pastillas o discos de freno, ' +
+  'alineación y balanceo (gomerías), lámparas, escobillas, kit de distribución, embrague, cristales, polarizado, pulido, lavado, ' +
+  'tapizado (por fotos), sacabollos y pintura (por fotos), instalación de un equipo de GNC (rubro gnc), cerrajería. ' +
+  'NO se cotiza (cotizable false, se le muestra una lista de talleres): ESCAPE (hay que revisarlo en persona), reparación de un equipo de GNC que ya tiene, ' +
+  'ruidos, pérdidas de aceite o agua, humo, luces del tablero, no arranca, vibraciones, se recalienta, olores, nafta, ' +
   'fallas que van y vienen, o si el cliente no sabe qué tiene.';
 const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'Analizá lo que cuenta el cliente y la foto si hay (por ejemplo una luz del tablero). ' +
@@ -148,7 +155,7 @@ export async function inicio(email) {
     .filter(({ c, n }) => c.estado === 'cotizando' || (c.estado === 'listo' && (n || (c.modo === 'lista' && Date.now() - new Date(c.fecha) < 3 * 864e5))) || (c.estado === 'elegido' && !c.calificacion))
     .map(({ c, n }) => {
       let t, grupo;
-      if (c.estado === 'cotizando') { grupo = 'esperando'; t = c.modo === 'urgente' ? 'Urgente · ' + n + ' respuestas' : 'Informe el ' + f(c.vence); }
+      if (c.estado === 'cotizando') { grupo = 'esperando'; t = n + ' respuestas · cierra el ' + f(c.vence); }
       else if (c.estado === 'listo') { grupo = 'listo'; t = c.modo === 'lista' ? 'Talleres cerca de tu casa' : n + ' cotizaciones'; }
       else { grupo = 'calificar'; t = 'Calificá el taller'; }
       return { id: c.id, titulo: c.titulo, estadoTexto: t, grupo, modo: c.modo, venceMs: c.vence ? new Date(c.vence).getTime() : 0 };
@@ -326,13 +333,14 @@ async function buscarEnGoogle(lat, lng, tipo, radioKm) {
   const gids = lugares0.map(p => p.id);
   const ya = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', tipo).in('google_id', gids))).map(t => t.google_id) : [];
   let lugares = lugares0.filter(p => (p.internationalPhoneNumber || p.websiteUri) && !ya.includes(p.id) &&
+    (admiteGnc(tipo) || !esSoloGnc(p.displayName.text)) &&
     distancia(lat, lng, p.location.latitude, p.location.longitude) <= radioKm);
   // Google mezcla rubros: la IA (modelo barato) se queda solo con los que hacen este trabajo
   if (lugares.length) {
     try {
       const r = await ia(MODELO_BARATO(), 'Filtrás negocios de Google Maps en Argentina. Devolvé los números de los que SÍ son del rubro pedido. ' +
         (esOficial(tipo) ? 'Rubro oficial: SOLO concesionarios o talleres OFICIALES de esa marca (no multimarca, no lubricentros, no repuestos). ' : '') +
-        'Ante la duda, dejalo afuera.', [{ role: 'user', content: 'Rubro: ' + (esOficial(tipo) ? 'concesionario o taller oficial ' + tipo.slice(8) : tipo) + '\n' +
+        (admiteGnc(tipo) ? '' : 'Los talleres que SOLO hacen GNC (gas) NO sirven para este rubro. ') + 'Ante la duda, dejalo afuera.', [{ role: 'user', content: 'Rubro: ' + (esOficial(tipo) ? 'concesionario o taller oficial ' + tipo.slice(8) : tipo) + '\n' +
         lugares.map((p, n) => n + ') ' + p.displayName.text + (p.primaryTypeDisplayName ? ' [' + p.primaryTypeDisplayName.text + ']' : '')).join('\n') }],
         500, { type: 'object', properties: { sirven: { type: 'array', items: { type: 'integer' } } }, required: ['sirven'] });
       lugares = lugares.filter((p, n) => (r.sirven || []).includes(n));
@@ -355,7 +363,7 @@ async function buscarTalleres(a, tipo, cuantos, minimo) {
     await q(db().from('autos').update({ lat, lng }).eq('id', a.id));
     a.lat = lat; a.lng = lng;
   }
-  const cerca = async km => (await talleresCerca(lat, lng, km, tipo)).filter(t => t.en_lista !== 'no' && t.telefono);
+  const cerca = async km => (await talleresCerca(lat, lng, km, tipo)).filter(t => t.en_lista !== 'no' && t.telefono && (admiteGnc(tipo) || !esSoloGnc(t.nombre)));
   let lista = [];
   for (const km of radiosDe(tipo)) {
     lista = await cerca(km);
@@ -382,7 +390,7 @@ async function talleresParaService(a) {
 
 // ================== MENSAJES PARA TALLERES ==================
 function mensajeTaller(c, a, primeraVez) {
-  const plazo = c.modo === 'urgente' ? 'Es urgente, ¿me respondés hoy?' : 'Respuesta hasta el ' + fdc(c.vence) + '.';
+  const plazo = 'Respuesta hasta el ' + fdc(c.vence) + '.';
   const pedido = 'Auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\n' + 'Trabajo: ' + c.pedido + '\n\n' + plazo;
   if (c.modificado) return 'Hola! Te escribo de nuevo de Autoinfinity: el cliente cambió el pedido. ¿Me pasás presupuesto con esto?\n\n' + pedido + ' ¡Gracias!';
   if (!primeraVez) return 'Hola! Te escribo de Autoinfinity. ¿Me pasás presupuesto y cuándo lo podrías hacer?\n\n' + pedido + ' ¡Gracias!';
@@ -454,8 +462,8 @@ async function casoMio(email, id) {
   return c;
 }
 
-export async function pedirCotizaciones(email, casoId, modo) {
-  modo = modo === 'urgente' ? 'urgente' : 'normal';
+export async function pedirCotizaciones(email, casoId) {
+  const modo = 'normal';
   const c = await casoMio(email, casoId);
   if (c.estado !== 'nuevo') aviso('Este pedido ya se envió');
   if (c.modo === 'lista') aviso('Esto hay que revisarlo en el taller: te mostramos los talleres cerca, no se cotiza por mensaje.');
@@ -472,11 +480,11 @@ export async function pedirCotizaciones(email, casoId, modo) {
     nota = ' (' + r.oficiales + ' oficiales ' + a.marca + ' + ' + r.otros + ' lubricentros/talleres)' +
       (r.oficiales < 3 || r.otros < 3 ? ' ⚠️ No llegamos a 3 y 3: sumá talleres a mano desde el panel.' : '');
   } else lista = await buscarTalleres(a, c.tipo_taller || 'mecánica');
-  const vence = modo === 'urgente' ? sumarHorasHabiles(new Date(), HORAS_URGENTE) : new Date(Date.now() + HORAS_NORMAL * 36e5);
+  const vence = new Date(Date.now() + HORAS_PEDIDO * 36e5);
   if (lista.length) await q(db().from('envios').upsert(lista.map(t => ({ caso_id: casoId, taller_id: t.id })), { onConflict: 'caso_id,taller_id', ignoreDuplicates: true }));
   await q(db().from('casos').update({ modo, vence: vence.toISOString(), estado: 'cotizando' }).eq('id', casoId));
   const wa = await enviarPedidoWhatsApp(casoId).catch(e => { console.error('WhatsApp pedido', e); return { enviados: 0 }; });
-  await avisarAdmins((modo === 'urgente' ? 'URGENTE: ' : '') + 'Nuevo pedido para cotizar: ' + c.titulo,
+  await avisarAdmins('Nuevo pedido para cotizar: ' + c.titulo,
     'Hay ' + lista.length + ' talleres' + nota + '.' + (lista.length ? '' : ' No se encontraron solos: agregalos a mano.') +
     (wa.enviados ? ' Se mandaron ' + wa.enviados + ' WhatsApp' + (waModoPrueba() ? ' (modo prueba: te llegan a vos).' : '.') : '') +
     '\nPanel Autoinfinity: ' + appUrl());
@@ -566,7 +574,9 @@ export async function elegirTaller(email, casoId, tallerId) {
     const cot = await q(db().from('cotizaciones').select('id').eq('caso_id', casoId).eq('taller_id', tallerId).limit(1));
     if (!cot.length) aviso('Ese taller no cotizó este pedido');
   }
-  await q(db().from('casos').update({ estado: 'elegido', taller_elegido: tallerId }).eq('id', casoId));
+  const dato = { estado: 'elegido', taller_elegido: tallerId };
+  const r = await db().from('casos').update({ ...dato, elegido_en: new Date().toISOString() }).eq('id', casoId);
+  if (r.error) await q(db().from('casos').update(dato).eq('id', casoId)); // falta el SQL nuevo
   if (c.modo !== 'lista') await enviarCierreWhatsApp(casoId).catch(e => console.error('Cierre WhatsApp', e));
   await avisarAdmins((c.modo === 'lista' ? 'Cliente fue a un taller de la lista: ' : 'Cliente eligió taller: ') + c.titulo, 'Panel Autoinfinity: ' + appUrl());
   return verCaso(email, casoId);
@@ -699,6 +709,37 @@ export async function avisos() {
     if (autos.length < 500) break;
     desde += 500;
   }
+  mandados += await recordatoriosCalificar().catch(e => { console.error('recordatoriosCalificar', e.message); return 0; });
+  return mandados;
+}
+
+// "¿Elegiste un taller? Calificalo": a los 3 días (y otra vez a los 10 si eligió y no calificó).
+// Las calificaciones son lo que permite recomendar mejores talleres, por eso se insiste poco pero se insiste.
+async function recordatoriosCalificar() {
+  const dias = n => new Date(Date.now() - n * 864e5).toISOString();
+  let mandados = 0;
+  const mail = async (c, asunto, texto) => {
+    // se anota ANTES de mandar: si no se puede anotar (falta el SQL nuevo), no se manda, así nunca se repite todos los días
+    const { error } = await db().from('casos').update({ recordatorios: (c.recordatorios || 0) + 1 }).eq('id', c.id);
+    if (error) { console.error('recordatorios (falta correr el SQL nuevo)', error.message); return; }
+    await avisarCliente(c, asunto, texto + '\n\n' + appUrl() + '/?caso=' + c.id);
+    mandados++;
+  };
+  // Eligió taller y no calificó
+  const elegidos = await q(db().from('casos').select('*').eq('estado', 'elegido').is('calificacion', null)
+    .lt('elegido_en', dias(3)).gt('elegido_en', dias(40)).lt('recordatorios', 2).limit(100));
+  for (const c of elegidos) {
+    const viejo = new Date(c.elegido_en) < new Date(dias(10));
+    if ((c.recordatorios || 0) === 0 || (viejo && c.recordatorios === 1))
+      await mail(c, '¿Cómo te fue con el taller? · ' + c.titulo,
+        'Hola! ¿Ya fuiste al taller? Contanos cómo te fue en 30 segundos. Tu calificación es lo que nos permite recomendar mejores talleres a vos y a otros clientes, y dejar de recomendar a los que no cumplen.');
+  }
+  // Se cerró el informe y nunca dijo qué eligió
+  const sinElegir = await q(db().from('casos').select('*').eq('estado', 'listo').is('taller_elegido', null)
+    .lt('vence', dias(3)).gt('vence', dias(30)).eq('recordatorios', 0).limit(100));
+  for (const c of sinElegir.filter(x => x.modo !== 'lista'))
+    await mail(c, '¿Elegiste un taller? · ' + c.titulo,
+      'Hola! Hace unos días te pasamos las cotizaciones. ¿Elegiste un taller? Marcalo en la app y después calificalo: así recomendamos mejor a los talleres.');
   return mandados;
 }
 
@@ -851,7 +892,6 @@ export async function cargarRespuesta(email, casoId, tallerId, texto) {
   const { error } = await db().from('cotizaciones').insert(Object.assign({}, fila, { disponible: disp }));
   if (error) await q(db().from('cotizaciones').insert(fila));
   await q(db().from('envios').update({ estado: 'respondio' }).eq('caso_id', casoId).eq('taller_id', tallerId));
-  if (c.modo === 'urgente') await avisarCliente(c, 'Llegó una cotización: ' + c.titulo, 'Entrá a la app para verla: ' + appUrl());
   return panelAdmin(email);
 }
 export async function agregarTallerManual(email, casoId, nombre, tel) {

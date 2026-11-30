@@ -72,6 +72,7 @@ export function crearDbFalsa() {
       gte(c, v) { st.filtros.push(x => x[c] != null && x[c] >= v); return b; },
       lte(c, v) { st.filtros.push(x => x[c] != null && x[c] <= v); return b; },
       lt(c, v) { st.filtros.push(x => x[c] != null && x[c] < v); return b; },
+      gt(c, v) { st.filtros.push(x => x[c] != null && x[c] > v); return b; },
       is(c, v) { st.filtros.push(x => x[c] == null); return b; },
       not(c, op, v) { st.filtros.push(x => x[c] != null); return b; },
       order(c, o) { st.orden.push([c, !o || o.ascending !== false]); return b; },

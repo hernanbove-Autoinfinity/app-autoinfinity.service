@@ -123,8 +123,8 @@ const h = await app.historial(OTRO); assert.equal(h.length, 1); ok('historial co
 // 10. Modificar y cerrar otro pedido
 r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'cubiertas' }, { rol: 'infi', texto: '?' }, { rol: 'cliente', texto: 'Michelin' }]);
 const caso2 = r.caso.id;
-c = await app.pedirCotizaciones(U, caso2, 'urgente');
-assert.equal(c.modo, 'urgente'); assert.ok(c.venceMs > Date.now());
+c = await app.pedirCotizaciones(U, caso2, 'urgente'); // el modo ya no existe: siempre son 48 horas
+assert.equal(c.modo, 'normal'); assert.ok(c.venceMs > Date.now() + 47 * 36e5 && c.venceMs < Date.now() + 49 * 36e5);
 const waAntes2 = enviados.wa.length;
 c = await app.modificarPedido(U, caso2, '2 cubiertas Michelin');
 assert.equal(c.pedido, '2 cubiertas Michelin'); assert.ok(enviados.wa.length > waAntes2);
@@ -183,6 +183,29 @@ const rep = c.talleres.find(t => t.placeId === tElegido).interna;
 assert.equal(rep.n, 5); assert.equal(rep.precio, 'normal'); assert.equal(rep.tiempo, 'cumple');
 dbf.T.casos = dbf.T.casos.filter(x => !String(x.id).startsWith('resena'));
 ok('reputación propia con 5 reseñas: precio "normal" y "cumple los plazos"');
+
+// 11e. GNC: los talleres de GNC solo aparecen en el rubro gnc, nunca en mecánica
+const baseT = dbf.T.talleres.find(t => t.id === tElegido);
+dbf.T.talleres.push({ ...baseT, id: 'gnc1', google_id: 'g-gnc1', tipo: 'mecánica', nombre: 'GNC Flores Instalaciones', en_lista: 'si' });
+dbf.T.talleres.push({ ...baseT, id: 'gnc2', google_id: 'g-gnc2', tipo: 'gnc', nombre: 'GNC Flores Instalaciones', en_lista: 'si' });
+const lGnc = await app.verTalleres(U, casoL);
+assert.ok(!lGnc.talleres.some(t => /GNC/.test(t.nombre)), 'un taller solo de GNC no entra en la lista de mecánica');
+dbf.T.talleres = dbf.T.talleres.filter(t => !String(t.id).startsWith('gnc'));
+ok('GNC aparte: los talleres solo de GNC no aparecen en otros rubros');
+
+// 11f. Recordatorio para calificar: a los 3 días, una vez; a los 10, otra; después no más
+const cRec = dbf.T.casos.find(x => x.id === casoL);
+Object.assign(cRec, { calificacion: null, estado: 'elegido', elegido_en: new Date(Date.now() - 4 * 864e5).toISOString(), recordatorios: 0 });
+let m0 = enviados.mails.length;
+await app.avisos();
+const recs = enviados.mails.slice(m0).filter(m => /\?caso=/.test(m.text || ''));
+assert.equal(recs.length, 1); assert.ok(/calific/i.test(recs[0].text));
+await app.avisos(); assert.equal(enviados.mails.slice(m0).filter(m => /\?caso=/.test(m.text || '')).length, 1);
+cRec.elegido_en = new Date(Date.now() - 11 * 864e5).toISOString();
+await app.avisos(); assert.equal(enviados.mails.slice(m0).filter(m => /\?caso=/.test(m.text || '')).length, 2);
+await app.avisos(); assert.equal(enviados.mails.slice(m0).filter(m => /\?caso=/.test(m.text || '')).length, 2);
+Object.assign(cRec, { calificacion: 4, estado: 'elegido' });
+ok('recordatorio para calificar: a los 3 y a los 10 días, y nunca más');
 
 // 12a. Reclutar con invitaciones apagadas (por defecto): arma la base pero no le escribe a ningún taller
 const copiaBase = JSON.parse(JSON.stringify(dbf.T));

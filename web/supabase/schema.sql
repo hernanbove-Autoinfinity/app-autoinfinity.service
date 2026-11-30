@@ -113,6 +113,9 @@ create table if not exists casos (
 -- Opinión del cliente sobre el taller: precio (barato|normal|caro) y tiempo (rapido|enplazo|tardo)
 alter table casos add column if not exists precio_opinion text;
 alter table casos add column if not exists tiempo_opinion text;
+-- Recordatorios para calificar: cuándo eligió el taller y cuántos mails de recordatorio se mandaron
+alter table casos add column if not exists elegido_en timestamptz;
+alter table casos add column if not exists recordatorios integer not null default 0;
 create index if not exists casos_auto on casos (auto_id, fecha desc);
 create index if not exists casos_estado_vence on casos (estado, vence);
 create index if not exists casos_elegido on casos (taller_elegido) where calificacion is not null;
