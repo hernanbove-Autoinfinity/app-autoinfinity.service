@@ -5,7 +5,7 @@
 // =====================================================================
 import {
   db, q, aviso, esAdmin, soloAdmin, admins, appUrl, f, fd, fdc, diaSemana, sumarHorasHabiles, fmtKm, lindo,
-  distancia, redondo1, normTel, esCelular, waLink, firmaOk, linkAlta, linkBaja, esc, env
+  distancia, redondo1, normTel, esCelular, waLink, firmaOk, linkAlta, linkBaja, esc, env, TZ
 } from './base.js';
 import {
   ia, MODELO_BARATO, MODELO_BUENO, controlarUsoIA, geocodificar, barrioDe, buscarLugares, mandarMail,
@@ -14,6 +14,19 @@ import {
 
 // ================== CONFIGURACIÓN ==================
 const KM_SERVICE = 10000;
+// Mantenimientos fijos: cada cuántos km o meses, lo que llegue primero. [aviso "pronto" en km, en días]
+const INTERVALOS = {
+  service: { km: 10000, meses: 12, pronto: [1500, 30] },
+  distribucion: { km: 60000, meses: 60, pronto: [3000, 90] },   // solo autos con correa
+  cubiertas: { km: 40000, meses: 60, pronto: [3000, 60] }
+};
+const MANT_TIPOS = ['service', 'distribucion', 'cubiertas'];
+const NOMBRE_MANT = { service: 'Service', distribucion: 'Cambio de distribución', cubiertas: 'Cambio de cubiertas', otro: 'Anotación' };
+const hoyISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());   // AAAA-MM-DD en hora argentina
+const sumarMeses = (fecha, m) => { const d = new Date(fecha); d.setUTCMonth(d.getUTCMonth() + m); return d; };
+// Patentes argentinas: ABC123 (vieja), AB123CD (Mercosur), A123BCD (moto)
+const limpiarPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const patenteValida = p => /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]\d{3}[A-Z]{3})$/.test(p);
 const MAX_TALLERES = 10;
 const HORAS_PEDIDO = 48;   // todos los pedidos duran 48 horas; el informe se va llenando en vivo
 const MIN_POR_RUBRO = 5;          // talleres anotados que queremos por rubro y zona
@@ -92,7 +105,7 @@ const LISTA = { type: 'array', items: { type: 'string' } };
 const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
   urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT } };
-const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT } };
+const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] } } };
 const ESQ_RESPUESTA = { type: 'object', properties: {
   cotiza: { type: 'boolean' }, precio: { type: 'number', description: 'precio total principal en pesos, entero, ej 450000; 0 si no dice' },
   cuando: TXT, incluye: TXT,
@@ -120,14 +133,15 @@ const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'Respondé SOLO JSON, uno de estos dos: ' +
   '{"pregunta":"...","opciones":["...","..."]} o {"titulo":"frase corta","explicacion":"qué es y qué puede pasar, 2 o 3 oraciones",' +
   '"seguridad":"indicaciones de seguridad, o vacío si no hay riesgo","queHacer":"el siguiente paso concreto",' +
-  '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, máximo 12 palabras, SIN nombrar el auto"}';
+  '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, escrito como acción en infinitivo que sigue a la palabra necesita (ej: revisar un ruido en el motor), máximo 12 palabras, SIN nombrar el auto"}';
 const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'El cliente quiere pedir presupuesto para un trabajo que ya sabe (por ejemplo, cambiar cubiertas). ' +
   'Si falta un dato clave para que un taller pueda cotizar (marca preferida, cantidad, medida, para cuándo), ' +
   'hacé UNA pregunta corta con opciones. La medida de cubiertas la podés leer de una foto del costado de la goma. ' +
   'Respondé SOLO JSON, uno de estos dos: {"pregunta":"...","opciones":["...","..."]} o ' +
   '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '","cotizable":true o false,' +
-  '"trabajoTaller":"el pedido para el taller, máximo 15 palabras, SIN nombrar el auto (ej: 4 cubiertas Michelin 215/60 R16)"}';
+  '"trabajoTaller":"el pedido para el taller escrito como acción en infinitivo que sigue a la palabra necesita (ej: cambiar 4 cubiertas Michelin 215/60 R16), máximo 15 palabras, SIN nombrar el auto",' +
+  '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar las cubiertas por desgaste o edad; vacío en cualquier otro caso"}';
 const SIS_TABLERO = 'Leés el tablero de un auto en una foto. Buscá el kilometraje TOTAL (odómetro, a veces dice ODO o TOTAL). ' +
   'NO confundas con el parcial (TRIP, Trip A, Trip B), que suele ser un número chico con decimales. ' +
   'Si solo se ve el parcial, o no se ve ningún número, devolvé km 0 y en nota decile al cliente qué hacer, en castellano rioplatense ' +
@@ -181,25 +195,74 @@ export async function guardarPerfil(email, d) {
 }
 
 // ================== AUTOS Y KILÓMETROS ==================
-function calcular(a) {
+// Estado de un mantenimiento fijo (service, distribución, cubiertas) según el último que se hizo
+function estadoMant(tipo, filas, est, tasa) {
+  const iv = INTERVALOS[tipo], mias = filas.filter(r => r.tipo === tipo);
+  const ult = mias.filter(r => r.fecha).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)) || (y.km || 0) - (x.km || 0))[0];
+  if (!ult) return { tipo, estado: mias.length ? 'nose' : 'sinDato' };
+  const proximoKm = ult.km != null ? ult.km + iv.km : null;
+  const proxFecha = sumarMeses(ult.fecha, iv.meses);
+  const diasFecha = Math.round((proxFecha - Date.now()) / 864e5);
+  const faltanKm = proximoKm != null ? proximoKm - est : null;
+  const diasKm = faltanKm != null ? Math.round(faltanKm / tasa) : null;
+  const faltanDias = Math.max(0, diasKm == null ? diasFecha : Math.min(diasKm, diasFecha));
+  const vencido = (faltanKm != null && faltanKm <= 0) || diasFecha <= 0;
+  const pronto = (faltanKm != null && faltanKm <= iv.pronto[0]) || diasFecha <= iv.pronto[1];
+  return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', ultimaFecha: fd(ult.fecha), ultimoKm: ult.km, proximoKm, proximaFecha: fd(proxFecha), faltanKm, faltanDias };
+}
+// Lo que Infi le recomienda al cliente, en tono tranquilo
+function recomendaciones(a, ms) {
+  const r = [], auto = lindo(a.marca + ' ' + a.modelo);
+  const s = ms.service, d = ms.distribucion, c = ms.cubiertas;
+  if (s.estado === 'nose') r.push({ tipo: 'service', nivel: 'suave', texto: 'No sabemos cuándo hiciste el último service. Te recomendamos hacerlo cuando puedas.' });
+  else if (s.estado === 'vencido') r.push({ tipo: 'service', nivel: 'ya', texto: 'El service de tu ' + auto + ' ya está vencido (pasaron los ' + fmtKm(INTERVALOS.service.km) + ' km o el año). Conviene hacerlo pronto.' });
+  else if (s.estado === 'pronto') r.push({ tipo: 'service', nivel: 'pronto', texto: 'Se acerca el service de tu ' + auto + '. Podés pedir presupuestos desde ya.' });
+  if (a.distribucion === 'correa') {
+    if (d.estado === 'nose') r.push({ tipo: 'distribucion', nivel: 'suave', texto: 'No sabemos cuándo cambiaste la distribución. En autos con correa es clave: hacela revisar cuando puedas.' });
+    else if (d.estado === 'vencido') r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'La distribución ya cumplió su vida útil (60.000 km o 5 años). Si la correa se corta, se rompe el motor: conviene cambiarla pronto.' });
+    else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (60.000 km o 5 años). Es el service más importante: no lo dejes pasar.' });
+  }
+  if (c.estado === 'nose') r.push({ tipo: 'cubiertas', nivel: 'suave', texto: 'No sabemos cuándo cambiaste las cubiertas. Revisá el desgaste y la fecha de fabricación cuando puedas.' });
+  else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: 'Las cubiertas ya cumplieron su vida útil (40.000 km o 5 años). Conviene cambiarlas pronto.' });
+  else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acercan los 40.000 km o los 5 años de tus cubiertas. Podés pedir presupuestos.' });
+  return r;
+}
+function calcular(a, filas) {
+  filas = filas || [];
   const dias = (new Date(a.fecha_ultima) - new Date(a.fecha_primera)) / 864e5;
   let tasa = dias >= 7 ? (a.km_ultima - a.km_primera) / dias : 33; // 33 km por día ≈ 12.000 km por año
   if (tasa <= 0) tasa = 33;
   const desde = (Date.now() - new Date(a.fecha_ultima)) / 864e5;
   const est = Math.round(a.km_ultima + tasa * desde);
-  const prox = (Math.floor(est / KM_SERVICE) + 1) * KM_SERVICE;
-  const faltanDias = Math.max(0, Math.round((prox - est) / tasa));
+  const ms = {};
+  MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa); });
+  // Service: si sabemos cuál fue el último, el próximo es 10.000 km o 1 año después; si no, el siguiente múltiplo de 10.000
+  const conDato = ms.service.proximoKm != null;
+  const prox = conDato ? ms.service.proximoKm : (Math.floor(est / KM_SERVICE) + 1) * KM_SERVICE;
+  const faltanDias = ms.service.faltanDias != null ? ms.service.faltanDias : Math.max(0, Math.round((prox - est) / tasa));
+  const mostrarService = ['pronto', 'vencido', 'nose'].includes(ms.service.estado) ||
+    (ms.service.estado === 'sinDato' && ((prox - est) <= AVISO_SERVICE_KM || faltanDias <= AVISO_SERVICE_DIAS));
   return {
-    id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion,
+    id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion, patente: a.patente || '',
+    distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas,
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
-    proximoService: prox, faltanKm: prox - est, faltanDias,
-    mostrarService: (prox - est) <= AVISO_SERVICE_KM || faltanDias <= AVISO_SERVICE_DIAS,
+    proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
+    mant: ms, recs: recomendaciones(a, ms),
     ultimaLectura: fd(a.fecha_ultima), diasSinCargar: Math.floor(desde), pedirLectura: desde >= 15
   };
 }
+// Mantenimientos de varios autos (si todavía no está la tabla, la app sigue andando sin ellos)
+async function traerMant(ids) {
+  if (!ids.length) return [];
+  try { return await q(db().from('mantenimientos').select('*').in('auto_id', ids)); }
+  catch (e) { return []; }
+}
+const calcularAuto = async a => calcular(a, await traerMant([a.id]));
 async function misAutos(email) {
   const filas = await q(db().from('auto_usuarios').select('autos(*)').eq('email', email));
-  return filas.map(x => x.autos).filter(Boolean).sort((a, b) => new Date(a.creado) - new Date(b.creado)).map(calcular);
+  const autos = filas.map(x => x.autos).filter(Boolean).sort((a, b) => new Date(a.creado) - new Date(b.creado));
+  const mant = await traerMant(autos.map(a => a.id));
+  return autos.map(a => calcular(a, mant.filter(m => m.auto_id === a.id)));
 }
 async function autoDe(email, id) {
   const es = await q(db().from('auto_usuarios').select('auto_id').eq('auto_id', id).eq('email', email).maybeSingle());
@@ -209,17 +272,26 @@ async function autoDe(email, id) {
 
 export async function agregarAuto(email, d) {
   const km = Math.round(Number(d.km));
-  if (!d.marca || !d.modelo || !km || !d.direccion) aviso('Completá marca, modelo, kilómetros y dirección');
+  if (!d.marca || !d.modelo || !km || !d.direccion) aviso('Completá marca, modelo, patente, año, kilómetros y dirección');
+  const patente = limpiarPatente(d.patente), anio = Number(d.anio);
+  if (!patenteValida(patente)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
+  if (!(anio >= 1950 && anio <= new Date().getFullYear() + 1)) aviso('Poné el año del auto (4 números, por ejemplo 2019)');
   const [lat, lng] = await geocodificar(d.direccion);
-  const a = await q(db().from('autos').insert({
-    marca: String(d.marca).slice(0, 40), modelo: String(d.modelo).slice(0, 60), anio: String(d.anio || '').slice(0, 4),
+  const fila = {
+    marca: String(d.marca).slice(0, 40), modelo: String(d.modelo).slice(0, 60), anio: String(anio),
     direccion: String(d.direccion).slice(0, 200), lat, lng, km_primera: km, km_ultima: km
-  }).select().single());
+  };
+  let r = await db().from('autos').insert({ ...fila, patente }).select().single();
+  if (r.error) r = await db().from('autos').insert(fila).select().single();   // todavía no está el SQL nuevo
+  if (r.error) throw new Error('Error de base de datos: ' + r.error.message);
+  const a = r.data;
   await q(db().from('auto_usuarios').insert({ auto_id: a.id, email }));
   await q(db().from('lecturas').insert({ auto_id: a.id, km, fuente: 'alta' }));
   if (lat) await crearZona(lat, lng, d.direccion).catch(e => console.error('crearZona', e));
-  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, fmtKm(km) + ' km · duerme en ' + a.direccion);
-  return inicio(email);
+  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, patente + ' · ' + fmtKm(km) + ' km · duerme en ' + a.direccion);
+  const d2 = await inicio(email);
+  d2.autoNuevo = a.id;   // la pantalla le hace las preguntas de mantenimiento
+  return d2;
 }
 
 // Si el número no tiene sentido (por ejemplo 50.000 km en dos semanas), pide confirmación antes de guardar
@@ -235,6 +307,81 @@ export async function cargarKm(email, id, km, fuente, confirmado) {
   await q(db().from('lecturas').insert({ auto_id: id, km, fuente: fuente === 'foto' ? 'foto' : 'manual' }));
   await q(db().from('autos').update({ km_ultima: km, fecha_ultima: new Date().toISOString() }).eq('id', id));
   return inicio(email);
+}
+
+// ================== MANTENIMIENTO Y BITÁCORA ==================
+const SIS_DISTRIBUCION = 'Sos mecánico en Argentina. Decís si el motor de este auto usa correa de distribución o cadena de distribución. ' +
+  'Si varía según la versión o el motor y no estás seguro, respondé no_se. No inventes.';
+// ¿Este auto tiene correa o cadena de distribución? Infi lo deduce por marca, modelo y año; si duda, se le pregunta al cliente
+export async function preguntasAuto(email, autoId) {
+  const a = await autoDe(email, autoId);
+  let tipo = a.distribucion || '';
+  if (!tipo) {
+    try {
+      await controlarUsoIA(email, 'distribucion');
+      const r = await ia(MODELO_BARATO(), SIS_DISTRIBUCION, [{ role: 'user', content: 'Auto: ' + a.marca + ' ' + a.modelo + ' ' + a.anio }], 200,
+        { type: 'object', properties: { tipo: { type: 'string', enum: ['correa', 'cadena', 'no_se'] } }, required: ['tipo'] });
+      tipo = ['correa', 'cadena'].includes(r.tipo) ? r.tipo : 'no_se';
+      if (tipo !== 'no_se') await db().from('autos').update({ distribucion: tipo }).eq('id', autoId);
+    } catch (e) { tipo = 'no_se'; }
+  }
+  return { distribucion: tipo || 'no_se' };
+}
+
+const fechaMes = v => {   // acepta AAAA-MM o AAAA-MM-DD; no puede ser futura
+  const t = String(v || '').trim();
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(t)) return '';
+  const f = t.length === 7 ? t + '-01' : t;
+  if (isNaN(new Date(f)) || f > hoyISO() || f < '1980-01-01') aviso('Revisá la fecha: no puede ser futura');
+  return f;
+};
+// Respuestas a "¿cuándo fue el último...?": { distribucion: 'correa'|'cadena'|'no_se', items: { service: { fecha, km, nose }, ... } }
+export async function guardarMantenimientos(email, autoId, r) {
+  const a = await autoDe(email, autoId);
+  r = r || {}; const items = r.items || {};
+  const filas = [];
+  for (const t of MANT_TIPOS) {
+    const x = items[t];
+    if (!x) continue;
+    if (t === 'distribucion' && (r.distribucion || a.distribucion) !== 'correa') continue;
+    if (x.nose) { filas.push({ auto_id: autoId, tipo: t, fecha: null, km: null, fuente: 'pregunta' }); continue; }
+    const fecha = fechaMes(x.fecha);
+    if (!fecha) continue;
+    const km = x.km === '' || x.km == null ? null : Math.round(Number(x.km));
+    if (km != null && (!(km >= 0) || km > a.km_ultima)) aviso('El kilometraje del ' + NOMBRE_MANT[t].toLowerCase() + ' no puede ser mayor al actual (' + fmtKm(a.km_ultima) + ' km)');
+    filas.push({ auto_id: autoId, tipo: t, fecha, km, fuente: 'pregunta' });
+  }
+  if (filas.length) {
+    await q(db().from('mantenimientos').delete().eq('auto_id', autoId).eq('fuente', 'pregunta').in('tipo', filas.map(x => x.tipo)));
+    await q(db().from('mantenimientos').insert(filas));
+  }
+  const cambios = { preguntas_hechas: new Date().toISOString() };
+  if (['correa', 'cadena'].includes(r.distribucion)) cambios.distribucion = r.distribucion;
+  const { error } = await db().from('autos').update(cambios).eq('id', autoId);
+  if (error) console.error('preguntas_hechas (falta correr el SQL nuevo)', error.message);
+  return inicio(email);
+}
+
+// Bitácora: el cliente anota lo que quiera (aunque no haya pasado por la app). Service, distribución y cubiertas reinician sus contadores.
+export async function agregarBitacora(email, autoId, d) {
+  const a = await autoDe(email, autoId);
+  d = d || {};
+  const tipo = [...MANT_TIPOS, 'otro'].includes(d.tipo) ? d.tipo : 'otro';
+  const nota = String(d.nota || '').trim().slice(0, 300);
+  if (tipo === 'otro' && !nota) aviso('Escribí qué le hiciste al auto');
+  const fecha = fechaMes(d.fecha) || hoyISO();
+  const km = d.km === '' || d.km == null ? null : Math.round(Number(d.km));
+  if (km != null && (!(km >= 0) || km > a.km_ultima)) aviso('El kilometraje no puede ser mayor al actual (' + fmtKm(a.km_ultima) + ' km). Actualizá los km primero.');
+  await q(db().from('mantenimientos').insert({ auto_id: autoId, tipo, fecha, km, nota, fuente: 'manual' }));
+  return historial(email);
+}
+export async function borrarBitacora(email, id) {
+  const m = await q(db().from('mantenimientos').select('*').eq('id', id).maybeSingle());
+  if (!m) aviso('No se encontró');
+  await autoDe(email, m.auto_id);
+  if (m.fuente === 'app') aviso('Eso se anotó solo al calificar el taller. Si querés, anotá una corrección.');
+  await q(db().from('mantenimientos').delete().eq('id', id));
+  return historial(email);
 }
 
 // Infi lee el número del tablero. La foto NO se guarda: se usa y se descarta.
@@ -289,11 +436,12 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   const explicacion = r.explicacion || r.detalle || '';
   // Si Infi duda, no se molesta a los talleres: se le muestra al cliente la lista. Un presupuesto pedido a propósito se cotiza salvo que Infi diga que no.
   const cotizable = tipo === 'presupuesto' ? r.cotizable !== false : r.cotizable === true;
-  const c = await q(db().from('casos').insert({
+  const c = await insertarCaso({
     auto_id: autoId, email, tipo, descripcion, titulo: r.titulo || 'Consulta', explicacion, que_hacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || 'baja', tipo_taller: RUBROS.includes(r.tipoTaller) ? r.tipoTaller : 'mecánica',
-    pedido: r.trabajoTaller || r.titulo || '', estado: 'nuevo', modo: cotizable ? '' : 'lista'
-  }).select('id').single());
+    pedido: r.trabajoTaller || r.titulo || '', estado: 'nuevo', modo: cotizable ? '' : 'lista',
+    mantenimiento: tipo === 'presupuesto' && MANT_TIPOS.includes(r.mantenimiento) ? r.mantenimiento : ''
+  });
   if (foto) {
     const ruta = await subirFoto('fotos', c.id + '.jpg', foto);
     if (ruta) await q(db().from('casos').update({ foto_path: ruta }).eq('id', c.id));
@@ -304,14 +452,28 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable } };
 }
 
-export async function casoService(email, autoId) {
-  const a = await autoDe(email, autoId), km = calcular(a);
+// Inserta un caso; si todavía no existe la columna "mantenimiento" (falta el SQL nuevo), lo guarda igual sin ella
+async function insertarCaso(fila) {
+  let r = await db().from('casos').insert(fila).select('id').single();
+  if (r.error && /mantenimiento/.test(r.error.message)) { const { mantenimiento, ...sin } = fila; r = await db().from('casos').insert(sin).select('id').single(); }
+  if (r.error) throw new Error('Error de base de datos: ' + r.error.message);
+  return r.data;
+}
+// Cotizar un mantenimiento fijo: el service (talleres oficiales + lubricentros) o el cambio de distribución
+export async function casoService(email, autoId, que) {
+  const a = await autoDe(email, autoId), km = await calcularAuto(a);
+  if (que === 'distribucion') {
+    const c = await insertarCaso({ auto_id: autoId, email, tipo: 'presupuesto', mantenimiento: 'distribucion', titulo: 'Cambio de distribución',
+      explicacion: 'Le pedimos a talleres cerca tuyo que coticen el cambio del kit de distribución de tu auto.',
+      tipo_taller: 'mecánica', urgencia: 'baja', estado: 'nuevo', pedido: 'cambiar el kit de distribución' });
+    return { id: c.id };
+  }
   const titulo = 'Service de los ' + fmtKm(km.proximoService) + ' km';
-  const c = await q(db().from('casos').insert({
-    auto_id: autoId, email, tipo: 'service', titulo,
+  const c = await insertarCaso({
+    auto_id: autoId, email, tipo: 'service', mantenimiento: 'service', titulo,
     explicacion: 'Le pedimos a talleres cerca tuyo que coticen el service según tu auto y kilometraje.',
-    tipo_taller: 'mecánica', urgencia: 'baja', estado: 'nuevo', pedido: titulo
-  }).select('id').single());
+    tipo_taller: 'mecánica', urgencia: 'baja', estado: 'nuevo', pedido: 'hacer el service de los ' + fmtKm(km.proximoService) + ' km'
+  });
   return { id: c.id };
 }
 
@@ -389,22 +551,24 @@ async function talleresParaService(a) {
 }
 
 // ================== MENSAJES PARA TALLERES ==================
+// Mensajes a talleres: escritos como los escribiría Hernán, sin plazos ni "necesita esto:"
+const sinPunto = t => String(t || '').trim().replace(/[.\s]+$/, '');
 function mensajeTaller(c, a, primeraVez) {
-  const plazo = 'Respuesta hasta el ' + fdc(c.vence) + '.';
-  const pedido = 'Auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\n' + 'Trabajo: ' + c.pedido + '\n\n' + plazo;
-  if (c.modificado) return 'Hola! Te escribo de nuevo de Autoinfinity: el cliente cambió el pedido. ¿Me pasás presupuesto con esto?\n\n' + pedido + ' ¡Gracias!';
-  if (!primeraVez) return 'Hola! Te escribo de Autoinfinity. ¿Me pasás presupuesto y cuándo lo podrías hacer?\n\n' + pedido + ' ¡Gracias!';
+  const pedido = sinPunto(c.pedido), auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + (a.patente ? ', patente ' + a.patente : '');
+  const firma = '\n\nHernán Bové de Autoinfinity';
+  if (c.modificado) return 'Hola! Te escribo de nuevo de Autoinfinity: el cliente cambió el pedido y ahora necesita ' + pedido + '. Tiene un ' + auto + '. ¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!' + firma;
+  if (!primeraVez) return 'Hola! Te escribo de Autoinfinity (agencia de autos usados en Olivos). Tengo otro cliente cerca tuyo que necesita ' + pedido + '. Tiene un ' + auto + '. ¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!' + firma;
   // Etapa de prueba: solo el pedido, sin hablar de la app ni prometer más trabajos
-  if (!INVITAR()) return 'Hola! Te escribo de Autoinfinity, agencia de autos. Tengo un cliente cerca tuyo que necesita esto:\n\n' +
-    pedido + '\n\n¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!';
+  if (!INVITAR()) return 'Hola! Te escribo de Autoinfinity, agencia de autos usados en Olivos. Tengo un cliente cerca tuyo que necesita ' + pedido + '. Tiene un ' + auto + '.\n\n' +
+    '¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!' + firma;
   const ej = ejemploRubro(c.tipo_taller);
-  return 'Hola! Somos Autoinfinity, agencia de autos. Con nuestra app, cuando un cliente necesita, por ejemplo, ' + ej[0] +
+  return 'Hola! Somos Autoinfinity, agencia de autos usados en Olivos. Con nuestra app, cuando un cliente necesita, por ejemplo, ' + ej[0] +
     ', le pedimos presupuesto a ' + ej[1] + ' de su zona y él elige y te contacta directo. Sin intermediarios ni comisiones.\n\n' +
-    'Ahora tengo este pedido cerca tuyo:\n' + pedido + '\n\n' +
-    '¿Me pasás precio y cuándo lo podrías hacer? Si te sirve, te sumo a nuestra lista para los próximos pedidos.';
+    'Ahora tengo un cliente cerca tuyo que necesita ' + pedido + '. Tiene un ' + auto + '.\n\n' +
+    '¿Me pasás precio y cuándo lo podrías hacer? Si te sirve, te sumo a nuestra lista para los próximos pedidos.' + firma;
 }
-const mensajeCierre = c => 'Hola! Te escribo de Autoinfinity por el presupuesto de ' + c.pedido +
-  '. El cliente ya lo resolvió, así que lo cerramos. ¡Gracias' + (INVITAR() ? ', pronto te mandamos más trabajos!' : ' por responder!');
+const mensajeCierre = c => 'Hola! Te escribo de Autoinfinity por el presupuesto que te pedí (' + sinPunto(c.pedido) +
+  '). El cliente ya lo resolvió, así que lo cerramos. ¡Gracias' + (INVITAR() ? ', pronto te mandamos más trabajos!' : ' por responder!');
 function mensajeInvitacion(t) {
   const ej = ejemploRubro(t.tipo);
   return 'Hola! Somos Autoinfinity, agencia de autos. Con nuestra app, cuando un cliente de tu zona necesita, por ejemplo, ' + ej[0] +
@@ -462,7 +626,7 @@ async function casoMio(email, id) {
   return c;
 }
 
-export async function pedirCotizaciones(email, casoId) {
+export async function pedirCotizaciones(email, casoId, patente) {
   const modo = 'normal';
   const c = await casoMio(email, casoId);
   if (c.estado !== 'nuevo') aviso('Este pedido ya se envió');
@@ -473,6 +637,13 @@ export async function pedirCotizaciones(email, casoId) {
     if (count >= TOPE_PEDIDOS_DIA()) aviso('Hoy ya hiciste ' + count + ' pedidos de presupuesto. Probá mañana, o escribinos desde Contactanos si es urgente.');
   }
   const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
+  // Autos cargados antes de que se pidiera la patente: se la pedimos acá (los talleres la usan para cotizar)
+  const pat = limpiarPatente(patente);
+  if (pat && !a.patente) {
+    if (!patenteValida(pat)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
+    const { error } = await db().from('autos').update({ patente: pat }).eq('id', a.id);
+    if (!error) a.patente = pat;
+  }
   let lista, nota = '';
   if (c.tipo === 'service') {
     const r = await talleresParaService(a);
@@ -548,7 +719,9 @@ export async function verCaso(email, casoId) {
     admin: esAdmin(email), estado: c.estado, consultados: envios.length,
     respondieron: envios.filter(e => e.estado === 'respondio').length, cotizaciones,
     elegido: el ? { placeId: el.id, nombre: el.nombre, telefono: el.whatsapp || el.telefono, direccion: el.direccion } : null,
-    calificacion: Number(c.calificacion) || 0, comentario: c.comentario
+    calificacion: Number(c.calificacion) || 0, comentario: c.comentario,
+    sinPatente: !a.patente, autoId: a.id, kmUltimo: a.km_ultima,
+    mantenimiento: c.mantenimiento || (c.tipo === 'service' ? 'service' : '')
   };
 }
 
@@ -612,11 +785,21 @@ export async function forzarInforme(email, casoId) {
   return verCaso(email, casoId);
 }
 
-export async function calificar(email, casoId, n, comentario, foto, precio, tiempo) {
+export async function calificar(email, casoId, n, comentario, foto, precio, tiempo, hizo, kmHizo) {
   const c = await casoMio(email, casoId);
   n = Number(n);
   if (!(n >= 1 && n <= 5)) aviso('Tocá las estrellas');
   if (c.estado !== 'elegido') aviso('Primero elegí el taller');
+  // Si era un mantenimiento (service, distribución, cubiertas) y se hizo, queda en la bitácora y arranca el contador de nuevo
+  const mant = c.mantenimiento || (c.tipo === 'service' ? 'service' : '');
+  let anotar = null;
+  if (mant && hizo && !c.calificacion) {
+    const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
+    const km = kmHizo === '' || kmHizo == null ? a.km_ultima : Math.round(Number(kmHizo));
+    if (!(km > 0)) aviso('Poné el kilometraje al que lo hiciste');
+    if (km > a.km_ultima + 3000) aviso('Ese kilometraje es mucho más alto que el último que cargaste (' + fmtKm(a.km_ultima) + ' km). Actualizá primero los km desde el inicio.');
+    anotar = { a, km };
+  }
   let foto_resena = '';
   if (foto) foto_resena = await subirFoto('resenas', casoId + '.jpg', foto);
   const datos = { calificacion: Math.round(n), comentario: String(comentario || '').slice(0, 1000), foto_resena, fecha_resena: new Date().toISOString() };
@@ -626,17 +809,35 @@ export async function calificar(email, casoId, n, comentario, foto, precio, tiem
   let { error } = await db().from('casos').update(conOpinion).eq('id', casoId);
   if (error && /precio_opinion|tiempo_opinion/.test(error.message)) ({ error } = await db().from('casos').update(datos).eq('id', casoId)); // falta el SQL nuevo
   if (error) throw error;
+  if (anotar) {
+    await q(db().from('mantenimientos').insert({ auto_id: c.auto_id, tipo: mant, fecha: hoyISO(), km: anotar.km, nota: 'Hecho con Autoinfinity', fuente: 'app', caso_id: casoId }))
+      .catch(e => console.error('mantenimientos (falta correr el SQL nuevo)', e.message));
+    if (anotar.km > anotar.a.km_ultima) {
+      await q(db().from('lecturas').insert({ auto_id: c.auto_id, km: anotar.km, fuente: 'manual' }));
+      await q(db().from('autos').update({ km_ultima: anotar.km, fecha_ultima: new Date().toISOString() }).eq('id', c.auto_id));
+    }
+  }
   const tal = (await q(db().from('talleres').select('nombre').eq('id', c.taller_elegido).maybeSingle())) || {};
   await avisarMovimiento(email, 'Calificación ' + '★'.repeat(Math.round(n)) + ' a ' + (tal.nombre || 'un taller'), c.titulo + (comentario ? '\nComentario: ' + String(comentario).slice(0, 1000) : ''));
   return verCaso(email, casoId);
 }
 
+// Bitácora: lo que se hizo con la app (pedidos) y lo que el cliente anotó a mano (mantenimientos)
 export async function historial(email) {
   const ids = await idsDeMisAutos(email);
   if (!ids.length) return [];
   const casos = await q(db().from('casos').select('id,titulo,fecha,tipo,autos(marca,modelo)').in('auto_id', ids)
     .order('fecha', { ascending: false }).limit(200));
-  return casos.map(c => ({ id: c.id, titulo: c.titulo, fecha: fd(c.fecha), auto: c.autos ? c.autos.marca + ' ' + c.autos.modelo : '', tipo: c.tipo }));
+  const autos = await q(db().from('autos').select('id,marca,modelo').in('id', ids));
+  const nombre = id => { const a = autos.find(x => x.id === id); return a ? a.marca + ' ' + a.modelo : ''; };
+  const mant = (await traerMant(ids)).filter(m => m.fecha);
+  const conMant = new Set(mant.filter(m => m.caso_id).map(m => m.caso_id));   // el pedido ya aparece como "Service hecho"
+  const filas = casos.filter(c => !conMant.has(c.id)).map(c => ({ id: c.id, kind: 'caso', titulo: c.titulo, fecha: fd(c.fecha), orden: new Date(c.fecha).getTime(),
+    auto: c.autos ? c.autos.marca + ' ' + c.autos.modelo : '', tipo: c.tipo }))
+    .concat(mant.map(m => ({ id: m.caso_id || m.id, kind: 'mant', mid: m.id, casoId: m.caso_id || '', titulo: NOMBRE_MANT[m.tipo] || 'Anotación', tipo: m.tipo,
+      nota: m.nota || '', km: m.km, fecha: fd(m.fecha + 'T12:00:00Z'), orden: new Date(m.fecha + 'T12:00:00Z').getTime(), auto: nombre(m.auto_id),
+      borrable: m.fuente !== 'app', declarado: m.fuente === 'pregunta' })));
+  return filas.sort((x, y) => y.orden - x.orden);
 }
 
 // ================== CIERRE DE PLAZOS ==================
@@ -688,20 +889,42 @@ export async function avisos() {
   let desde = 0, mandados = 0;
   for (;;) {
     const autos = await q(db().from('autos').select('*, auto_usuarios(email)').order('creado').range(desde, desde + 499));
+    const mant = await traerMant(autos.map(x => x.id));
     for (const a of autos) {
-      const c = calcular(a), auto = c.marca + ' ' + c.modelo;
+      const c = calcular(a, mant.filter(m => m.auto_id === a.id)), auto = c.marca + ' ' + c.modelo;
       let asunto = '', texto = '';
       if (c.diasSinCargar >= 15 && c.diasSinCargar % 15 === 0) {
         asunto = 'Actualizá los kilómetros de tu ' + auto;
         texto = 'Hola! Hace ' + c.diasSinCargar + ' días que no cargás los kilómetros de tu ' + auto +
           '. Sacale una foto al tablero desde la app y listo: ' + appUrl() + '/?km=' + a.id;
-      } else if (c.faltanDias <= 15 && c.faltanKm > 0 && a.aviso_service !== c.proximoService) {
+      } else if (c.mant.service.estado !== 'nose' && c.faltanDias <= 15 && a.aviso_service !== c.proximoService) {
         // Una sola vez por service. Se anota ANTES de mandar: si no se puede anotar, no se manda (así nunca se repite todos los días)
         const { error } = await db().from('autos').update({ aviso_service: c.proximoService }).eq('id', a.id);
         if (error) { console.error('aviso_service (falta correr el SQL nuevo)', error.message); continue; }
         asunto = 'Se acerca el service de tu ' + auto;
         texto = 'Hola! En unas ' + (c.faltanDias <= 7 ? 'semanas' : '2 semanas') + ' tu ' + auto + ' llega a los ' + fmtKm(c.proximoService) +
           ' km y le toca el service. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
+      } else {
+        // Distribución (solo autos con correa) y cubiertas: un aviso por vez que se acerca, una sola vez cada uno
+        let ya = {}; try { ya = JSON.parse(a.aviso_mant || '{}'); } catch (e) {}
+        for (const t of ['distribucion', 'cubiertas']) {
+          const m = c.mant[t];
+          if (t === 'distribucion' && a.distribucion !== 'correa') continue;
+          if (!['pronto', 'vencido'].includes(m.estado)) continue;
+          const clave = String(m.proximoKm || m.proximaFecha);
+          if (ya[t] === clave) continue;
+          const { error } = await db().from('autos').update({ aviso_mant: JSON.stringify({ ...ya, [t]: clave }) }).eq('id', a.id);
+          if (error) { console.error('aviso_mant (falta correr el SQL nuevo)', error.message); break; }
+          if (t === 'distribucion') {
+            asunto = 'Se acerca el cambio de distribución de tu ' + auto;
+            texto = 'Hola! Tu ' + auto + ' está llegando al cambio de distribución (cada 60.000 km o 5 años, lo que primero se cumpla). Es el service más importante: ' +
+              'si la correa se corta, se rompe el motor. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
+          } else {
+            asunto = 'Se acerca el cambio de cubiertas de tu ' + auto;
+            texto = 'Hola! Las cubiertas de tu ' + auto + ' están llegando a los 40.000 km o a los 5 años. Pedí presupuestos desde la app, comparás precios de talleres cerca: ' + appUrl();
+          }
+          break;
+        }
       }
       const para = (a.auto_usuarios || []).map(x => x.email);
       if (asunto && para.length && await mandarMail({ to: para, subject: asunto, text: texto + '\n\nAutoinfinity Service' })) mandados++;

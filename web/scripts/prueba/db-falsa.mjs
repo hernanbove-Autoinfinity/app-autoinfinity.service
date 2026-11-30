@@ -4,20 +4,21 @@ import crypto from 'node:crypto';
 const ahora = () => new Date().toISOString();
 const DEF = {
   usuarios: () => ({ nombre: '', mecanico_nombre: '', mecanico_tel: '', seguro_nombre: '', seguro_tel: '', creado: ahora() }),
-  autos: () => ({ id: crypto.randomUUID(), anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora() }),
+  autos: () => ({ id: crypto.randomUUID(), patente: '', distribucion: '', preguntas_hechas: null, aviso_mant: '', anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora() }),
   auto_usuarios: () => ({ creado: ahora() }),
   lecturas: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), fuente: 'manual' }),
   talleres: () => ({ id: crypto.randomUUID(), google_id: null, telefono: '', direccion: '', lat: null, lng: null, rating: 0, resenas: 0, en_lista: null,
     web: '', email: '', whatsapp: '', contacto: '', invitado: '', mail_buscado: null, creado: ahora() }),
   casos: () => ({ id: crypto.randomUUID(), fecha: ahora(), descripcion: '', foto_path: '', titulo: '', explicacion: '', que_hacer: '', seguridad: '',
-    urgencia: 'baja', tipo_taller: 'mecánica', pedido: '', modo: '', vence: null, estado: 'nuevo', taller_elegido: null, calificacion: null,
+    urgencia: 'baja', tipo_taller: 'mecánica', pedido: '', mantenimiento: '', modo: '', vence: null, estado: 'nuevo', taller_elegido: null, calificacion: null,
     comentario: '', foto_resena: '', fecha_resena: null, avisado: null, modificado: null }),
   envios: () => ({ fecha: ahora(), estado: 'pendiente', wa_error: '' }),
   cotizaciones: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), precio: null, cuando: '', incluye: '', texto: '' }),
   zonas: () => ({ id: crypto.randomUUID(), estado: {}, ultima_recluta: null, creado: ahora() }),
   contactos: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), nombre: '', estado: 'nuevo' }),
   busquedas: () => ({ fecha: ahora() }),
-  uso_ia: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), tipo: '' })
+  uso_ia: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), tipo: '' }),
+  mantenimientos: () => ({ id: crypto.randomUUID(), nota: '', fuente: 'manual', creado: ahora() })
 };
 const PK = { usuarios: ['email'], auto_usuarios: ['auto_id', 'email'], envios: ['caso_id', 'taller_id'], busquedas: ['clave'] };
 // Relaciones: tabla → { embebida: [campo propio, campo de la otra, uno|muchos] }

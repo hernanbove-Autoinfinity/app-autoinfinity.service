@@ -21,6 +21,7 @@ globalThis.fetch = async (url, o = {}) => {
     const s = body.system;
     if (s.includes('Filtrás negocios')) return tool({ sirven: [0, 1, 2, 3] });
     if (s.includes('Leés el tablero')) return tool({ km: 132450, esTotal: true, nota: '' });
+    if (s.includes('correa de distribución o cadena')) return tool({ tipo: 'correa' });
     if (s.includes('Leé la respuesta')) return tool({ cotiza: true, precio: 450000, cuando: 'Miércoles 18', incluye: 'Mano de obra y balanceo', disponible: '2026-12-02' });
     if (JSON.stringify(body.messages).includes('ruido raro')) return tool({ titulo: 'Ruido en el motor', explicacion: 'Puede ser una correa o un rodamiento.', queHacer: 'Que lo revise un mecánico pronto.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'Revisar ruido en el motor' });
     if (body.messages.length === 1) return tool({ pregunta: '¿Qué marca preferís?', opciones: ['Michelin', 'La más barata'] });
@@ -55,7 +56,7 @@ assert.equal(d.autos.length, 0); assert.equal(d.admin, false); ok('inicio vacío
 d = await app.guardarPerfil(U, { nombre: 'Laura Pérez' }); assert.equal(d.perfil.nombre, 'Laura Pérez'); ok('perfil');
 
 // 2. Auto + zona
-d = await app.agregarAuto(U, { marca: 'PEUGEOT', modelo: '3008', anio: '2019', km: 132000, direccion: 'Av. Santa Fe 1000, Villa Adelina' });
+d = await app.agregarAuto(U, { marca: 'PEUGEOT', modelo: '3008', anio: '2019', patente: 'AB123CD', km: 132000, direccion: 'Av. Santa Fe 1000, Villa Adelina' });
 assert.equal(d.autos.length, 1); const auto = d.autos[0];
 assert.equal(auto.kmEstimado, 132000); assert.equal(auto.proximoService, 140000); assert.equal(auto.mostrarService, false);
 assert.equal(dbf.T.zonas.length, 1); assert.equal(dbf.T.zonas[0].nombre, 'Villa Adelina'); ok('auto agregado, zona "Villa Adelina" creada');
@@ -88,7 +89,10 @@ assert.equal(dbf.T.talleres.length, 4, 'el taller lejano no se guarda'); ok('4 g
 assert.equal(enviados.wa.length, 3); assert.ok(enviados.wa.every(w => w.to === '5491164577267'));
 assert.ok(enviados.wa[0].text.body.startsWith('🧪 PRUEBA')); assert.ok(enviados.wa[0].text.body.includes('Tengo un cliente cerca tuyo'));
 assert.ok(!/app|lista|intermediarios/i.test(enviados.wa[0].text.body.split('\n').slice(1).join(' ')), 'sin promesas en etapa de prueba');
-ok('3 WhatsApp de prueba a tu número, solo con el pedido (sin hablar de la app)');
+const msg0 = enviados.wa[0].text.body;
+assert.ok(msg0.includes('agencia de autos usados en Olivos') && msg0.includes('patente AB123CD') && msg0.includes('Hernán Bové de Autoinfinity'));
+assert.ok(!/necesita esto|Respuesta hasta/.test(msg0), 'mensaje natural, sin plazo ni "necesita esto:"');
+ok('3 WhatsApp de prueba a tu número, solo con el pedido (sin hablar de la app), redactados como persona y con la patente');
 await tiraAviso(app.pedirCotizaciones(U, casoId, 'normal'), 'no se puede pedir dos veces');
 
 // 7. Panel: carga respuesta de un taller
@@ -134,7 +138,7 @@ c = await app.cortarCaso(U, caso2); assert.equal(c.estado, 'cerrado'); ok('pedid
 
 // 11. Service
 const s = await app.casoService(U, auto.id);
-c = await app.verCaso(U, s.id); assert.equal(c.titulo, 'Service de los 140.000 km'); assert.equal(c.pedido, 'Service de los 140.000 km'); ok('caso de service sin plan detallado');
+c = await app.verCaso(U, s.id); assert.equal(c.titulo, 'Service de los 140.000 km'); assert.equal(c.pedido, 'hacer el service de los 140.000 km'); ok('caso de service sin plan detallado');
 c = await app.pedirCotizaciones(U, s.id, 'normal');
 const tiposService = dbf.T.envios.filter(e => e.caso_id === s.id).map(e => dbf.T.talleres.find(t => t.id === e.taller_id).tipo);
 assert.equal(tiposService.filter(t => t === 'oficial peugeot').length, 4); assert.equal(tiposService.filter(t => t === 'lubricentro').length, 4);
@@ -255,7 +259,7 @@ ok('aviso de service: sale una sola vez, también si faltan menos de 15 días');
 await app.enviarContacto(U, 'Reclamo', 'No me llegó el informe');
 assert.ok(enviados.mails.some(m => m.reply_to === U)); ok('Contactanos: mail a admins con respuesta directa al cliente');
 for (let i = 0; i < 45; i++) dbf.T.uso_ia.push({ email: 'abusador@x.com', fecha: new Date().toISOString() });
-await app.agregarAuto('abusador@x.com', { marca: 'Fiat', modelo: 'Uno', km: 1000, direccion: 'x' });
+await app.agregarAuto('abusador@x.com', { marca: 'Fiat', modelo: 'Uno', anio: '2010', patente: 'ABC123', km: 1000, direccion: 'x' });
 const aid = dbf.T.auto_usuarios.find(x => x.email === 'abusador@x.com').auto_id;
 await tiraAviso(app.leerTablero('abusador@x.com', aid, 'AAAA'), 'tope diario de IA por persona');
 
@@ -278,5 +282,79 @@ await app.avisarError('prueba', new Error('algo se rompió'));
 const errs = enviados.mails.slice(mErr).filter(m => m.subject.startsWith('⚠️'));
 assert.equal(errs.length, 1); assert.ok(errs[0].to.includes(A) && errs[0].text.includes('algo se rompió'));
 ok('error del servidor: llega un mail al admin, y no se repite en 30 minutos');
+
+// 17. Mantenimiento (service, distribución, cubiertas), patente y bitácora
+await tiraAviso(app.agregarAuto(U, { marca: 'Toyota', modelo: 'Etios', anio: '2020', km: 60000, direccion: 'x', patente: 'XX' }), 'patente inválida → aviso');
+await tiraAviso(app.agregarAuto(U, { marca: 'Toyota', modelo: 'Etios', anio: '20', km: 60000, direccion: 'x', patente: 'AC456DE' }), 'año inválido → aviso');
+d = await app.agregarAuto(U, { marca: 'Toyota', modelo: 'Etios', anio: '2020', km: 60000, patente: 'ac 456 de', direccion: 'Av. Maipú 500, Olivos' });
+const et = d.autos.find(x => x.modelo === 'Etios');
+assert.equal(et.patente, 'AC456DE'); assert.equal(d.autoNuevo, et.id); assert.equal(et.preguntar, true);
+ok('auto con patente (normalizada) y año; la app sabe que hay que hacerle las preguntas');
+assert.equal((await app.preguntasAuto(U, et.id)).distribucion, 'correa');
+const mesesAtras = n => { const x = new Date(); x.setUTCMonth(x.getUTCMonth() - n); return x.toISOString().slice(0, 7); };
+await tiraAviso(app.guardarMantenimientos(U, et.id, { items: { service: { fecha: mesesAtras(2), km: 99999 } } }), 'km del service mayor al actual → aviso');
+d = await app.guardarMantenimientos(U, et.id, { distribucion: 'correa', items: { service: { fecha: mesesAtras(8), km: 51000 }, distribucion: { nose: true }, cubiertas: { fecha: mesesAtras(1), km: 59000 } } });
+let e2 = d.autos.find(x => x.id === et.id);
+assert.equal(e2.preguntar, false); assert.equal(e2.mant.service.proximoKm, 61000); assert.equal(e2.mant.service.estado, 'pronto');
+assert.equal(e2.proximoService, 61000); assert.equal(e2.mostrarService, true);
+assert.equal(e2.mant.distribucion.estado, 'nose'); assert.equal(e2.mant.cubiertas.estado, 'ok');
+assert.deepEqual(e2.recs.map(r => r.tipo + ':' + r.nivel).sort(), ['distribucion:suave', 'service:pronto']);
+ok('contadores: service pronto (51.000 + 10.000), distribución "no sé" → recomendación suave, cubiertas al día');
+
+// Service hecho con la app: se anota solo y el contador arranca de nuevo
+const svc = await app.casoService(U, et.id);
+let cs = await app.verCaso(U, svc.id);
+assert.equal(cs.titulo, 'Service de los 61.000 km'); assert.equal(cs.pedido, 'hacer el service de los 61.000 km'); assert.equal(cs.mantenimiento, 'service'); assert.equal(cs.sinPatente, false);
+const tallerId = dbf.T.talleres[0].id;
+Object.assign(dbf.T.casos.find(x => x.id === svc.id), { estado: 'elegido', taller_elegido: tallerId });
+await tiraAviso(app.calificar(U, svc.id, 5, 'Bien', null, 'normal', 'enplazo', true, 90000), 'km del service muy por encima del último → aviso');
+await app.calificar(U, svc.id, 5, 'Muy bien', null, 'normal', 'enplazo', true, 60000);
+await app.calificar(U, svc.id, 5, 'Muy bien', null, 'normal', 'enplazo', true, 60000);   // dos veces: no duplica
+const filasSvc = dbf.T.mantenimientos.filter(x => x.caso_id === svc.id);
+assert.equal(filasSvc.length, 1); assert.equal(filasSvc[0].tipo, 'service'); assert.equal(filasSvc[0].km, 60000); assert.equal(filasSvc[0].fuente, 'app');
+e2 = (await app.inicio(U)).autos.find(x => x.id === et.id);
+assert.equal(e2.mant.service.proximoKm, 70000); assert.equal(e2.mant.service.estado, 'ok'); assert.equal(e2.proximoService, 70000);
+ok('calificar un service: queda en la bitácora y el próximo es a los 70.000 km o al año');
+// Si no lo hizo, no se anota
+const svc2 = await app.casoService(U, et.id);
+Object.assign(dbf.T.casos.find(x => x.id === svc2.id), { estado: 'elegido', taller_elegido: tallerId });
+await app.calificar(U, svc2.id, 4, '', null, '', '', false, '');
+assert.equal(dbf.T.mantenimientos.filter(x => x.caso_id === svc2.id).length, 0); ok('si todavía no lo hizo, no se reinicia nada');
+
+// Bitácora
+await tiraAviso(app.agregarBitacora(U, et.id, { tipo: 'otro', nota: '' }), 'anotación vacía → aviso');
+let bit = await app.agregarBitacora(U, et.id, { tipo: 'otro', nota: 'Cambié las pastillas de freno', fecha: new Date().toISOString().slice(0, 10), km: 59000 });
+const nota = bit.find(x => x.nota === 'Cambié las pastillas de freno');
+assert.ok(nota && nota.borrable && nota.km === 59000);
+assert.ok(bit.some(x => x.kind === 'mant' && x.casoId === svc.id), 'el service hecho aparece en la bitácora');
+assert.ok(!bit.some(x => x.kind === 'caso' && x.id === svc.id), 'sin repetir el pedido');
+const filaApp = dbf.T.mantenimientos.find(x => x.fuente === 'app');
+await tiraAviso(app.borrarBitacora(U, filaApp.id), 'lo anotado por la app no se borra');
+await tiraAviso(app.borrarBitacora('otro@x.com', nota.mid), 'nadie borra la bitácora de otro auto');
+bit = await app.borrarBitacora(U, nota.mid); assert.ok(!bit.some(x => x.nota === 'Cambié las pastillas de freno'));
+ok('bitácora: se anota a mano, se borra lo propio, el service aparece una sola vez');
+
+// Aviso de distribución (una sola vez) para autos con correa
+dbf.T.mantenimientos = dbf.T.mantenimientos.filter(x => x.tipo !== 'distribucion');
+dbf.T.mantenimientos.push({ id: 'dist1', auto_id: et.id, tipo: 'distribucion', fecha: '2019-01-01', km: 5000, nota: '', fuente: 'pregunta' });
+e2 = (await app.inicio(U)).autos.find(x => x.id === et.id); assert.equal(e2.mant.distribucion.estado, 'vencido');
+assert.ok(e2.recs.some(r => r.tipo === 'distribucion' && r.nivel === 'ya'));
+const mD = enviados.mails.length;
+await app.avisos(); await app.avisos();
+assert.equal(enviados.mails.slice(mD).filter(m => /distribución/.test(m.subject)).length, 1);
+ok('distribución vencida: recomendación fuerte y un solo mail de aviso');
+
+// Patente en autos viejos: se pide al pedir cotizaciones y viaja en el mensaje
+const dist = await app.casoService(U, et.id, 'distribucion');
+const cd = await app.verCaso(U, dist.id);
+assert.equal(cd.titulo, 'Cambio de distribución'); assert.equal(cd.mantenimiento, 'distribucion');
+dbf.T.autos.find(x => x.id === et.id).patente = '';
+assert.equal((await app.verCaso(U, dist.id)).sinPatente, true);
+await tiraAviso(app.pedirCotizaciones(A, dist.id, 'XX'), 'patente inválida al pedir → aviso');
+const waAntesP = enviados.wa.length;
+await app.pedirCotizaciones(A, dist.id, 'ac456de');
+assert.equal(dbf.T.autos.find(x => x.id === et.id).patente, 'AC456DE');
+assert.ok(enviados.wa.slice(waAntesP).length > 0 && enviados.wa.slice(waAntesP).every(w => w.text.body.includes('patente AC456DE') && w.text.body.includes('cambiar el kit de distribución')));
+ok('patente pedida al cotizar un auto viejo y enviada a los talleres');
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

@@ -19,7 +19,8 @@ const CON_SESION = [
   'inicio', 'guardarPerfil', 'agregarAuto', 'cargarKm', 'leerTablero', 'compartir', 'hablarInfi', 'casoService',
   'pedirCotizaciones', 'verTalleres', 'verCaso', 'elegirTaller', 'cortarCaso', 'modificarPedido', 'calificar', 'historial', 'enviarContacto',
   'panelAdmin', 'marcarEnvio', 'reenviarWhatsApp', 'cargarRespuesta', 'agregarTallerManual', 'marcarLista', 'marcarAvisado',
-  'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos'
+  'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos',
+  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora'
 ];
 
 async function quienEs(req) {

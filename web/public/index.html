@@ -100,6 +100,7 @@ window.onerror = function (msg, src, linea, col) {
 };
 </script>
 <script src="/vendor/supabase.js"></script>
+<script src="/autos-ar.js"></script>
 <script>
 let SB = null, D = { autos: [], perfil: {}, activos: [], admin: false }, INFI = null, CASO = null, ORDEN = 'precio', ESTRELLAS = 0, LOGIN_EMAIL = '';
 
@@ -238,19 +239,35 @@ function home() {
         <div class="km">${fmt(a.kmEstimado)} km</div>
         <div class="mu">estimados · última carga ${a.ultimaLectura}</div>
         <div class="bar"><i style="width:${pct}%"></i></div>
-        <div>Próximo service: <b>${fmt(a.proximoService)} km</b></div>
-        <div class="mu">Faltan ${fmt(a.faltanKm)} km · unos ${a.faltanDias} días</div>
+        ${lineaService(a)}
       </div>
+      ${a.preguntar ? `<div class="aviso">Contanos cuándo fue el último service, la distribución y las cubiertas, así te avisamos a tiempo.
+        <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>` : ''}
+      ${(a.recs || []).map(r => `<div class="aviso">${r.nivel === 'ya' ? '⚠️ ' : ''}${esc(r.texto)}
+        <button class="s" style="margin-top:8px" onclick="cotizarMant('${a.id}','${r.tipo}',this)">Pedir presupuestos</button></div>`).join('')}
       ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km.</div>` : ''}
       <button class="s" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button>
-      ${a.mostrarService ? `<button class="p" style="margin-top:8px" onclick="cotizarService('${a.id}', this)">Cotizar el service de los ${fmt(a.proximoService)} km</button>` : ''}
     </div>`;
   });
   h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
     <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
-    <div class="pie"><button class="s" onclick="verHistorial()">Historial</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
+    <div class="pie"><button class="s" onclick="verHistorial()">Bitácora</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
   view(h);
+}
+// Línea del próximo service en la tarjeta del auto
+function lineaService(a) {
+  const sv = a.mant.service;
+  if (sv.estado === 'nose') return `<div>Service: <b>sin dato</b></div><div class="mu">No sabemos cuándo fue el último</div>`;
+  if (['ok', 'pronto', 'vencido'].includes(sv.estado) && sv.proximoKm == null)
+    return `<div>Próximo service: <b>${sv.proximaFecha}</b></div><div class="mu">${sv.estado === 'vencido' ? 'Ya pasó el año del último' : 'Unos ' + a.faltanDias + ' días'}</div>`;
+  const sub = sv.estado === 'vencido' ? 'Ya te pasaste ' + fmt(Math.abs(a.faltanKm)) + ' km' : 'Faltan ' + fmt(a.faltanKm) + ' km · unos ' + a.faltanDias + ' días';
+  return `<div>Próximo service: <b>${fmt(a.proximoService)} km</b>${sv.proximaFecha ? ' o el ' + sv.proximaFecha : ''}</div><div class="mu">${sub}</div>`;
+}
+function cotizarMant(id, tipo, b) {
+  if (tipo === 'service') return cotizarService(id, b);
+  if (tipo === 'distribucion') return run('casoService', [id, 'distribucion'], r => { cerrar(); abrirCaso(r.id); }, null, b);
+  nuevoInfi('presupuesto', id, 'Quiero cambiar las 4 cubiertas');
 }
 function menuAuto(id) {
   const a = D.autos.find(x => x.id === id);
@@ -259,6 +276,9 @@ function menuAuto(id) {
     <div class="menu">
       <button class="s" onclick="formKm('${id}')">📷 Actualizar km</button>
       <button class="s" onclick="cotizarService('${id}', this)">🔧 Cotizar el service de los ${fmt(a.proximoService)} km</button>
+      ${a.distribucion === 'correa' ? `<button class="s" onclick="cotizarMant('${id}','distribucion',this)">⚙️ Cotizar el cambio de distribución</button>` : ''}
+      <button class="s" onclick="cotizarMant('${id}','cubiertas',this)">🛞 Cotizar cambio de cubiertas</button>
+      <button class="s" onclick="preguntasMant('${id}')">📋 Mantenimiento: cuándo hice cada cosa</button>
       <button class="s" onclick="formCompartir('${id}')">👥 Compartir con otra persona</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
     </div>`);
@@ -277,20 +297,75 @@ function menuPerfil() {
 // ================= AUTOS =================
 function formAuto() {
   abrir(`<h2>Agregar auto</h2>
-    <input id="ma" placeholder="Marca (ej: Toyota)">
-    <input id="mo" placeholder="Modelo (ej: Corolla)">
-    <input id="an" type="number" inputmode="numeric" placeholder="Año">
+    <input id="ma" list="dl-marcas" autocomplete="off" placeholder="Marca (ej: Toyota)" oninput="sugerirModelos()">
+    <datalist id="dl-marcas">${Object.keys(AUTOS_AR).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+    <input id="mo" list="dl-modelos" autocomplete="off" placeholder="Modelo (ej: Corolla)">
+    <datalist id="dl-modelos"></datalist>
+    <input id="pa" placeholder="Patente (ej: AB123CD)" autocapitalize="characters" autocomplete="off" maxlength="9">
+    <input id="an" type="number" inputmode="numeric" placeholder="Año (ej: 2019)">
     <input id="kmi" type="number" inputmode="numeric" placeholder="Kilómetros actuales">
     <label>¿Dónde duerme el auto? (para buscar talleres cerca)</label>
     <input id="di" placeholder="Calle, número y localidad">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarAuto(this)">Guardar</button>`);
 }
-function guardarAuto(b) {
-  const d = { marca: $('ma').value.trim(), modelo: $('mo').value.trim(), anio: $('an').value,
-              km: $('kmi').value, direccion: $('di').value.trim() };
-  run('agregarAuto', [d], setD, 'me', b);
+// Las sugerencias de modelo son las de la marca que se escribió
+const marcaDe = t => Object.keys(AUTOS_AR).find(m => m.toLowerCase() === String(t || '').trim().toLowerCase());
+function sugerirModelos() {
+  const m = marcaDe($('ma').value);
+  $('dl-modelos').innerHTML = m ? AUTOS_AR[m].map(x => `<option value="${esc(x)}">`).join('') : '';
 }
+function guardarAuto(b) {
+  const d = { marca: marcaDe($('ma').value) || $('ma').value.trim(), modelo: $('mo').value.trim(), patente: $('pa').value.trim(), anio: $('an').value,
+              km: $('kmi').value, direccion: $('di').value.trim() };
+  run('agregarAuto', [d], autoGuardado, 'me', b);
+}
+// Recién cargado el auto: se entra a la app y ahí se le hacen (sin obligar) las preguntas de mantenimiento
+function autoGuardado(d) { setD(d); if (d.autoNuevo) preguntasMant(d.autoNuevo); }
+
+// ¿Cuándo fue el último service, la distribución y el cambio de cubiertas? Salteable, con "No sé".
+let PM = {};
+function preguntasMant(id) {
+  PM = {};
+  abrir(`<h2>Mantenimiento de tu auto</h2><p class="mu">Un momento…</p>`);
+  llamar('preguntasAuto', [id]).then(r => pintarPreguntas(id, r.distribucion)).catch(() => pintarPreguntas(id, 'no_se'));
+}
+function filaMant(k, titulo) {
+  return `<div class="card"><b>${titulo}</b>
+    <div id="pm-${k}-b"><label>¿Cuándo fue? (mes y año)</label><input id="pm-${k}-f" type="month" max="${new Date().toLocaleDateString('en-CA').slice(0, 7)}">
+    <input id="pm-${k}-km" type="number" inputmode="numeric" placeholder="Kilómetros en ese momento (opcional)"></div>
+    <button class="chip" id="pm-${k}-n" style="margin-top:8px" onclick="pmNose('${k}')">No sé</button></div>`;
+}
+function pmNose(k) {
+  PM[k] = !PM[k];
+  $('pm-' + k + '-n').classList.toggle('on', PM[k]);
+  $('pm-' + k + '-b').classList.toggle('hide', PM[k]);
+}
+function pintarPreguntas(id, dist) {
+  const a = D.autos.find(x => x.id === id) || {};
+  abrir(`<h2>Mantenimiento de tu ${esc(a.marca || 'auto')}</h2>
+    <p class="mu">Contanos cuándo hiciste cada cosa y te avisamos a tiempo. Son 30 segundos. Si no sabés, tocá "No sé" y te damos una recomendación tranquila.</p>
+    ${filaMant('service', '🔧 Último service o cambio de aceite')}
+    ${dist === 'cadena' ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
+      <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
+      <p class="mu">Solo si tiene correa te preguntamos la distribución: completá abajo.</p>` : '') +
+      filaMant('distribucion', '⚙️ Último cambio de distribución (correa)')}
+    ${filaMant('cubiertas', '🛞 Último cambio de cubiertas')}
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarPreguntas('${id}','${dist}',this)">Guardar</button>
+    <button class="s" style="margin-top:8px" onclick="saltearPreguntas('${id}',this)">Ahora no</button>`);
+}
+function guardarPreguntas(id, dist, b) {
+  const items = {};
+  ['service', 'distribucion', 'cubiertas'].forEach(k => {
+    if (!$('pm-' + k + '-f')) return;
+    if (PM[k]) items[k] = { nose: true };
+    else if ($('pm-' + k + '-f').value) items[k] = { fecha: $('pm-' + k + '-f').value, km: $('pm-' + k + '-km').value };
+  });
+  const d = dist === 'no_se' && $('pm-dist') ? $('pm-dist').value : dist;
+  run('guardarMantenimientos', [id, { distribucion: d, items }], setD, 'me', b);
+}
+function saltearPreguntas(id, b) { run('guardarMantenimientos', [id, { items: {} }], setD, 'me', b); }
 
 // Kilómetros: foto del tablero (Infi lee el número) o a mano. La foto no se guarda.
 function formKm(id) {
@@ -395,9 +470,10 @@ function falta(ms) {
 setInterval(() => document.querySelectorAll('[data-vence]').forEach(el => el.textContent = falta(Number(el.dataset.vence))), 30000);
 
 // ================= INFI =================
-function nuevoInfi(tipo) {
+function nuevoInfi(tipo, autoId, texto) {
   if (!D.autos.length) return abrir(`<h2>Primero cargá tu auto</h2><button class="p" onclick="formAuto()">Agregar auto</button>`);
-  INFI = { tipo, autoId: D.autos[0].id, charla: [], foto: null, fotoUrl: '', opciones: [] };
+  cerrar();
+  INFI = { tipo, autoId: autoId || D.autos[0].id, charla: [], foto: null, fotoUrl: '', opciones: [], texto: texto || '' };
   pintarInfi();
 }
 function pintarInfi() {
@@ -422,7 +498,8 @@ function pintarInfi() {
     h += `<img id="pv" class="foto ${INFI.fotoUrl ? '' : 'hide'}" src="${INFI.fotoUrl}">
       <label class="btnfile">📷 Sacar o elegir una foto<input type="file" accept="image/*" class="hide" onchange="leerFoto(this)"></label>`;
   }
-  h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá el micrófono del teclado para hablar"></textarea>
+  const pre = INFI.texto || ''; INFI.texto = '';
+  h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá el micrófono del teclado para hablar">${esc(pre)}</textarea>
     <div class="err" id="me"></div>
     <button class="p" id="env" onclick="enviarInfi(this)">Enviar</button>`;
   view(h);
@@ -470,20 +547,27 @@ function resultado(c) {
   h += c.cotizable === false
     ? `<div class="card"><b>Esto lo tiene que ver un mecánico</b><p class="mu" style="margin-bottom:0">Un problema así no se puede cotizar por mensaje: hay que llevar el auto al taller. Te mostramos los talleres de tu zona, con su reputación, para que elijas.</p></div>
        <button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button>`
-    : `<button class="p" onclick="confirmarPedido('${c.id}')">Pedir cotizaciones a talleres cerca</button>`;
+    : `<button class="p" onclick="confirmarPedido('${c.id}','${INFI.autoId}')">Pedir cotizaciones a talleres cerca</button>`;
   h += `<button class="s" style="margin-top:10px" onclick="cargar()">Listo, volver al inicio</button>`;
   view(h);
 }
 
 // ================= COTIZACIONES =================
-function confirmarPedido(id) {
+function confirmarPedido(id, autoId) {
+  const au = D.autos.find(x => x.id === autoId);
+  const pedirPat = au && !au.patente;
   abrir(`<h2>Pedir cotizaciones</h2>
     <p>Le consultamos a talleres cerca tuyo. Las respuestas van apareciendo en el informe a medida que llegan, y el pedido se cierra en 48 horas.</p>
     <p class="mu">Cuando ya elegiste un taller, tocá "Ya elegí" y el pedido se cierra.</p>
-    <button class="p" onclick="pedir('${id}',this)">Pedir ahora</button>
+    ${pedirPat ? `<label>Patente del auto</label><input id="pat" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">
+      <p class="mu">Los talleres suelen pedirla para cotizar.</p>` : ''}
+    <button class="p" onclick="pedir('${id}',this,'${autoId}')">Pedir ahora</button>
     <div class="err" id="me"></div>`);
 }
-function pedir(id, b) { run('pedirCotizaciones', [id], c => { cerrar(); pintarCaso(c); }, 'me', b); }
+function pedir(id, b, autoId) {
+  const pat = $('pat') ? $('pat').value.trim() : '';
+  run('pedirCotizaciones', [id, pat], c => { const au = D.autos.find(x => x.id === autoId); if (au && pat) au.patente = pat; cerrar(); pintarCaso(c); }, 'me', b);
+}
 let DESDE_PANEL = false;
 function abrirCaso(id, panel) { DESDE_PANEL = !!panel; cerrar(); cargando(); ABIERTA = null; FILTRO = 'todos'; ORDEN = 'precio'; run('verCaso', [id], pintarCaso); }
 
@@ -494,7 +578,7 @@ function pintarCaso(c) {
   if (c.estado === 'nuevo') {
     h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>` + (c.lista
       ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
-      : `<button class="p" onclick="confirmarPedido('${c.id}')">Pedir cotizaciones a talleres cerca</button></div>`);
+      : `<button class="p" onclick="confirmarPedido('${c.id}','${c.autoId}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
   if (c.estado === 'cotizando') {
     h += `<div class="card"><b>Estamos consultando talleres cerca tuyo</b>
@@ -514,7 +598,12 @@ function pintarCaso(c) {
       <div class="row"><a class="btn s" href="${waLink(el.telefono, 'Hola! Vengo de Autoinfinity Service por el presupuesto de: ' + c.titulo)}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn s" href="${telLink(el.telefono)}">Llamar</a></div></div>`;
     if (!c.calificacion) {
-      ESTRELLAS = 0; OPINION = {};
+      ESTRELLAS = 0; OPINION = {}; HIZO = true;
+      if (c.mantenimiento) h += `<div class="card"><b>¿Ya hiciste ${NOM_MANT[c.mantenimiento]}?</b>
+        <div class="chips" style="margin-top:6px"><button class="chip mini2 on" id="hz-si" onclick="hizo(true)">Sí, ya lo hice</button><button class="chip mini2" id="hz-no" onclick="hizo(false)">Todavía no</button></div>
+        <div id="hz-km"><label style="margin-top:10px">¿A cuántos km lo hiciste?</label>
+        <input id="hz-k" type="number" inputmode="numeric" value="${c.kmUltimo}">
+        <p class="mu" style="margin-bottom:0">Si lo hiciste recién, dejá este número. Así anotamos cuándo te toca el próximo.</p></div></div>`;
       h += `<div class="card"><b>¿Ya fuiste al taller? ¿Cómo te fue?</b><p class="mu">Calificar es lo más importante que podés hacer: con tu opinión recomendamos mejores talleres, a vos y a otros clientes.</p>
         <div class="mu">¿Quedaste conforme con el trabajo?</div>
         <div class="stars" id="st">${[1,2,3,4,5].map(n => `<button onclick="estrellas(${n})">☆</button>`).join('')}</div>
@@ -702,7 +791,9 @@ function cortar(id, b) {
   if (!confirm(CASO && CASO.lista ? '¿Cerrar este pedido?' : '¿Cerrar el pedido? Les avisamos a los talleres que ya no hace falta.')) return;
   run('cortarCaso', [id], pintarCaso, null, b);
 }
-let OPINION = {};
+let OPINION = {}, HIZO = true;
+const NOM_MANT = { service: 'el service', distribucion: 'el cambio de distribución', cubiertas: 'el cambio de cubiertas' };
+function hizo(v) { HIZO = v; $('hz-si').classList.toggle('on', v); $('hz-no').classList.toggle('on', !v); $('hz-km').classList.toggle('hide', !v); }
 const OPCIONES = { precio: [['barato', 'Barato'], ['normal', 'Normal'], ['caro', 'Caro']], tiempo: [['rapido', 'Rápido'], ['enplazo', 'En el plazo'], ['tardo', 'Tardó mucho']] };
 const chipsOpinion = k => OPCIONES[k].map(([v, t]) => `<button class="chip mini2 ${OPINION[k] === v ? 'on' : ''}" onclick="opinion('${k}','${v}')">${t}</button>`).join('');
 function opinion(k, v) { OPINION[k] = v; $('op-' + k).innerHTML = chipsOpinion(k); }
@@ -718,23 +809,51 @@ async function fotoCalif(inp) {
 }
 function enviarCalif(b) {
   if (!ESTRELLAS) { $('me').textContent = 'Tocá las estrellas'; return; }
-  run('calificar', [CASO.id, ESTRELLAS, $('cm').value.trim(), FOTO_CALIF, OPINION.precio || '', OPINION.tiempo || ''], c => { FOTO_CALIF = null; pintarCaso(c); }, 'me', b);
+  const hz = CASO.mantenimiento && HIZO && $('hz-k');
+  run('calificar', [CASO.id, ESTRELLAS, $('cm').value.trim(), FOTO_CALIF, OPINION.precio || '', OPINION.tiempo || '', !!hz, hz ? $('hz-k').value : ''], c => { FOTO_CALIF = null; pintarCaso(c); }, 'me', b);
 }
 
-// ================= HISTORIAL =================
+// ================= BITÁCORA =================
 function verHistorial() {
   cargando();
-  run('historial', [], lista => {
-    let h = `<div class="top">${volver()}</div><h2>Historial</h2>`;
-    if (!lista.length) h += `<p class="mu">Todavía no hay nada. Acá va a quedar todo lo que hagas con tu auto.</p>`;
-    const icono = { problema: '⚠️', presupuesto: '🧾', service: '🔧' };
-    lista.forEach(c => {
-      h += `<div class="card tap" onclick="abrirCaso('${c.id}')">
-        <div class="fila"><b>${icono[c.tipo] || ''} ${esc(c.titulo)}</b></div>
-        <div class="mu">${esc(c.auto)} · ${c.fecha}</div></div>`;
-    });
-    view(h);
+  run('historial', [], pintarHistorial);
+}
+function pintarHistorial(lista) {
+  let h = `<div class="top">${volver()}</div><h2>Bitácora</h2>
+    <p class="mu">Todo lo que le hiciste al auto. Lo que pasa por la app se anota solo; lo demás lo anotás vos.</p>
+    <button class="p" onclick="formBitacora()">＋ Anotar algo que le hice</button>`;
+  if (!lista.length) h += `<p class="mu" style="margin-top:14px">Todavía no hay nada. Acá va a quedar todo lo que hagas con tu auto.</p>`;
+  const icono = { problema: '⚠️', presupuesto: '🧾', service: '🔧', distribucion: '⚙️', cubiertas: '🛞', otro: '📝' };
+  lista.forEach(c => {
+    const abre = c.kind === 'caso' ? c.id : c.casoId;
+    h += `<div class="card ${abre ? 'tap' : ''}" ${abre ? `onclick="abrirCaso('${abre}')"` : ''}>
+      <div class="fila"><b>${icono[c.tipo] || ''} ${esc(c.titulo)}${c.kind === 'mant' && c.casoId ? ' (hecho)' : ''}</b>${c.kind === 'mant' && c.borrable ? `<button class="s" style="width:auto;padding:4px 10px" onclick="event.stopPropagation();borrarBit('${c.mid}',this)">Borrar</button>` : ''}</div>
+      ${c.nota && c.nota !== 'Hecho con Autoinfinity' ? `<div>${esc(c.nota)}</div>` : ''}
+      <div class="mu">${esc(c.auto)} · ${c.fecha}${c.km != null ? ' · ' + fmt(c.km) + ' km' : ''}${c.declarado ? ' · lo contaste vos' : ''}</div></div>`;
   });
+  view(h);
+}
+function borrarBit(id, b) {
+  if (!confirm('¿Borrar esta anotación?')) return;
+  run('borrarBitacora', [id], pintarHistorial, null, b);
+}
+function formBitacora() {
+  abrir(`<h2>Anotar en la bitácora</h2>
+    ${D.autos.length > 1 ? `<label>¿Qué auto?</label><select id="bt-a">${D.autos.map(a => `<option value="${a.id}">${esc(a.marca)} ${esc(a.modelo)}</option>`).join('')}</select>` : ''}
+    <label>¿Qué le hiciste?</label>
+    <select id="bt-t"><option value="otro">Otra cosa (frenos, batería, arreglo…)</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de cubiertas</option></select>
+    <textarea id="bt-n" rows="2" placeholder="Detalle (ej: cambié las pastillas de freno en el taller de Juan)"></textarea>
+    <label>¿Cuándo?</label>
+    <input id="bt-f" type="date" value="${new Date().toLocaleDateString('en-CA')}" max="${new Date().toLocaleDateString('en-CA')}">
+    <input id="bt-k" type="number" inputmode="numeric" placeholder="Kilómetros en ese momento (opcional)">
+    <p class="mu">Service, distribución y cubiertas reinician el contador para avisarte cuándo toca el próximo.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarBit(this)">Guardar</button>`);
+}
+function guardarBit(b) {
+  const auto = $('bt-a') ? $('bt-a').value : D.autos[0].id;
+  run('agregarBitacora', [auto, { tipo: $('bt-t').value, nota: $('bt-n').value.trim(), fecha: $('bt-f').value, km: $('bt-k').value }],
+    lista => { cerrar(); pintarHistorial(lista); }, 'me', b);
 }
 
 // ================= PANEL AUTOINFINITY =================

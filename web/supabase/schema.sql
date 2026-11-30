@@ -39,6 +39,27 @@ create table if not exists autos (
 
 -- Km del service para el que ya se mandó el aviso "se acerca el service" (así se manda una sola vez)
 alter table autos add column if not exists aviso_service integer;
+-- Patente, tipo de distribución (correa|cadena|vacío = no se sabe), si ya se hicieron las preguntas de mantenimiento y avisos ya mandados
+alter table autos add column if not exists patente text not null default '';
+alter table autos add column if not exists distribucion text not null default '';
+alter table autos add column if not exists preguntas_hechas timestamptz;
+alter table autos add column if not exists aviso_mant text not null default '';
+
+-- Bitácora del auto: mantenimientos (service, distribución, cubiertas) y anotaciones manuales del cliente
+-- tipo: service | distribucion | cubiertas | otro. Sin fecha = el cliente dijo "no sé".
+create table if not exists mantenimientos (
+  id        uuid primary key default gen_random_uuid(),
+  auto_id   uuid not null references autos(id) on delete cascade,
+  tipo      text not null,
+  fecha     date,
+  km        integer,
+  nota      text not null default '',
+  fuente    text not null default 'manual',   -- manual | pregunta | app
+  caso_id   uuid,
+  creado    timestamptz not null default now()
+);
+create index if not exists mantenimientos_auto on mantenimientos (auto_id, fecha desc);
+alter table mantenimientos enable row level security;
 
 -- Quién ve cada auto (un auto se puede compartir; el mail puede no tener cuenta todavía)
 create table if not exists auto_usuarios (
@@ -116,6 +137,8 @@ alter table casos add column if not exists tiempo_opinion text;
 -- Recordatorios para calificar: cuándo eligió el taller y cuántos mails de recordatorio se mandaron
 alter table casos add column if not exists elegido_en timestamptz;
 alter table casos add column if not exists recordatorios integer not null default 0;
+-- Si el pedido es de mantenimiento (service | distribucion | cubiertas): al calificar se anota en la bitácora
+alter table casos add column if not exists mantenimiento text not null default '';
 create index if not exists casos_auto on casos (auto_id, fecha desc);
 create index if not exists casos_estado_vence on casos (estado, vence);
 create index if not exists casos_elegido on casos (taller_elegido) where calificacion is not null;
