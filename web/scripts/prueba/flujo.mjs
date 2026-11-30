@@ -22,6 +22,7 @@ globalThis.fetch = async (url, o = {}) => {
     if (s.includes('Filtrás negocios')) return tool({ sirven: [0, 1, 2, 3] });
     if (s.includes('Leés el tablero')) return tool({ km: 132450, esTotal: true, nota: '' });
     if (s.includes('Leé la respuesta')) return tool({ cotiza: true, precio: 450000, cuando: 'Miércoles 18', incluye: 'Mano de obra y balanceo', disponible: '2026-12-02' });
+    if (JSON.stringify(body.messages).includes('ruido raro')) return tool({ titulo: 'Ruido en el motor', explicacion: 'Puede ser una correa o un rodamiento.', queHacer: 'Que lo revise un mecánico pronto.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'Revisar ruido en el motor' });
     if (body.messages.length === 1) return tool({ pregunta: '¿Qué marca preferís?', opciones: ['Michelin', 'La más barata'] });
     return tool({ titulo: 'Cambio de 4 cubiertas', detalle: '4 cubiertas Michelin 225/55 R18', tipoTaller: 'gomería', trabajoTaller: '4 cubiertas Michelin 225/55 R18' });
   }
@@ -96,8 +97,10 @@ assert.equal(p.pedidos.length, 1); const env1 = p.pedidos[0].envios.find(e => e.
 assert.equal(env1.estado, 'enviado'); assert.equal(env1.primeraVez, true); assert.equal(env1.celular, true);
 assert.equal(p.base.zonas.length, 1); ok('panel: pedido con talleres, el primero ya "enviado" por WhatsApp');
 p = await app.cargarRespuesta(A, casoId, env1.placeId, 'Te lo hago a $450.000 el miércoles 18, incluye balanceo');
-c = await app.verCaso(U, casoId); assert.equal(c.cotizaciones.length, 0); assert.equal(c.respondieron, 1);
-ok('respuesta cargada; el cliente todavía no la ve (es normal, espera las 48 h)');
+c = await app.verCaso(U, casoId); assert.equal(c.respondieron, 1);
+c = await app.verCaso(U, casoId);
+assert.equal(c.estado, 'cotizando'); assert.equal(c.cotizaciones.length, 1); assert.equal(c.cotizaciones[0].precio, 450000);
+ok('informe en vivo: la cotización se ve apenas llega, aunque el pedido siga abierto (48 h)');
 
 // 8. Informe ya (prueba), elegir, calificar
 c = await app.forzarInforme(A, casoId);
@@ -149,6 +152,37 @@ await tiraAviso(app.pedirCotizaciones(U, extra.id, 'normal'), 'tope de pedidos p
 c = await app.pedirCotizaciones(A, extra.id, 'normal'); assert.equal(c.estado, 'cotizando'); // el admin no tiene tope
 delete process.env.TOPE_PEDIDOS_DIA;
 ok('tope de pedidos por persona por día (el admin no tiene)');
+
+// 11c. Problema que hay que diagnosticar: no se cotiza, no se contacta a nadie, se muestra la lista de talleres
+const waAntesL = enviados.wa.length, mailsAntesL = enviados.mails.length;
+r = await app.hablarInfi(U, auto.id, 'problema', [{ rol: 'cliente', texto: 'Hace un ruido raro en el motor' }]);
+assert.equal(r.caso.cotizable, false);
+const casoL = r.caso.id;
+await tiraAviso(app.pedirCotizaciones(U, casoL, 'normal'), 'un caso a diagnosticar no se cotiza por mensaje');
+c = await app.verTalleres(U, casoL);
+assert.equal(c.lista, true); assert.equal(c.estado, 'listo'); assert.ok(c.talleres.length >= 1);
+assert.ok(c.talleres.every(t => t.nombre && t.direccion != null && 'rating' in t && 'interna' in t));
+assert.equal(enviados.wa.length, waAntesL); assert.ok(!enviados.mails.slice(mailsAntesL).some(m => m.to.includes('@el-taller')));
+assert.ok(dbf.T.envios.filter(e => e.caso_id === casoL).every(e => e.estado === 'lista'));
+const pdL = await app.panelDatos(A);
+assert.equal(pdL.pedidos.find(x => x.id === casoL).enviados, 0);
+ok('problema a diagnosticar: lista de ' + c.talleres.length + ' talleres con sus datos, sin contactar a ninguno');
+c = await app.elegirTaller(U, casoL, c.talleres[0].placeId);
+assert.equal(c.estado, 'elegido'); assert.equal(c.elegido.nombre, dbf.T.talleres.find(t => t.id === c.elegido.placeId).nombre);
+assert.equal(enviados.wa.length, waAntesL);
+c = await app.calificar(U, casoL, 4, 'Me atendieron bien', null, 'normal', 'enplazo');
+assert.equal(c.calificacion, 4); assert.equal(dbf.T.casos.find(x => x.id === casoL).precio_opinion, 'normal');
+ok('fue al taller de la lista y lo calificó con precio y tiempos');
+
+// 11d. Reputación propia: con 5 reseñas aparecen precio y tiempos
+const tElegido = dbf.T.casos.find(x => x.id === casoL).taller_elegido;
+const modelo = dbf.T.casos.find(x => x.id === casoL);
+['barato', 'normal', 'normal', 'caro'].forEach((pr, k) => dbf.T.casos.push({ ...modelo, id: 'resena' + k, calificacion: 5 - (k % 2), precio_opinion: pr, tiempo_opinion: k === 3 ? 'tardo' : 'enplazo', fecha_resena: new Date().toISOString() }));
+c = await app.verTalleres(U, casoL);
+const rep = c.talleres.find(t => t.placeId === tElegido).interna;
+assert.equal(rep.n, 5); assert.equal(rep.precio, 'normal'); assert.equal(rep.tiempo, 'cumple');
+dbf.T.casos = dbf.T.casos.filter(x => !String(x.id).startsWith('resena'));
+ok('reputación propia con 5 reseñas: precio "normal" y "cumple los plazos"');
 
 // 12a. Reclutar con invitaciones apagadas (por defecto): arma la base pero no le escribe a ningún taller
 const copiaBase = JSON.parse(JSON.stringify(dbf.T));

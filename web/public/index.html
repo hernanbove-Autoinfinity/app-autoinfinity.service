@@ -136,7 +136,8 @@ function run(fn, args, ok, errId, btn) {
   llamar(fn, args).then(r => { fin(); ok(r); })
     .catch(e => { fin(); if (errId && $(errId)) $(errId).textContent = e.message; else alert(e.message); });
 }
-function view(h) { $('app').innerHTML = h; window.scrollTo(0, 0); }
+let ENCASO = null; // pedido abierto en pantalla (para ir actualizándolo en vivo)
+function view(h) { ENCASO = null; $('app').innerHTML = h; window.scrollTo(0, 0); }
 function cargando(t) { view('<p class="mu">' + (t || 'Cargando…') + '</p>'); }
 function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
 function cerrar() { $('modal').classList.add('hide'); }
@@ -376,6 +377,7 @@ function bloqueResenas(r) {
   if (!r || !r.n) return `<p class="mu">⭐ Reseñas de Autoinfinity: todavía nadie lo calificó.</p>`;
   if (r.faltan) return `<p class="mu">⭐ Reseñas de Autoinfinity: todavía faltan reseñas (${r.n} de 5).</p>`;
   return `<div style="margin:12px 0"><b>Reseñas de Autoinfinity · ★ ${r.prom} (${r.n})</b>` +
+    (repTags(r).length ? `<div class="tags" style="margin:6px 0">${repTags(r).map(x => `<span>${x}</span>`).join('')}</div>` : '') +
     r.lista.map(x => `<div class="env"><div class="fila"><b>${esc(x.nombre)}</b><span class="mu">${x.fecha}</span></div>
       <div style="color:var(--wa)">${'★'.repeat(x.estrellas)}${'☆'.repeat(5 - x.estrellas)}</div>
       ${x.trabajo ? `<div class="mu">${esc(x.trabajo)}</div>` : ''}
@@ -465,8 +467,11 @@ function resultado(c) {
       <a class="btn s" href="${waLink(p.mecanicoTel, 'Hola! Te escribo por mi auto: ' + c.titulo)}" target="_blank" rel="noopener">WhatsApp</a></div>`;
     if (!p.seguroTel || !p.mecanicoTel) h += `<p class="mu">Tip: cargá tu mecánico y tu seguro en Perfil para llamarlos con un toque.</p>`;
   }
-  h += `<button class="p" onclick="elegirModo('${c.id}')">Pedir cotizaciones a talleres cerca</button>
-    <button class="s" style="margin-top:10px" onclick="cargar()">Listo, volver al inicio</button>`;
+  h += c.cotizable === false
+    ? `<div class="card"><b>Esto lo tiene que ver un mecánico</b><p class="mu" style="margin-bottom:0">Un problema así no se puede cotizar por mensaje: hay que llevar el auto al taller. Te mostramos los talleres de tu zona, con su reputación, para que elijas.</p></div>
+       <button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button>`
+    : `<button class="p" onclick="elegirModo('${c.id}')">Pedir cotizaciones a talleres cerca</button>`;
+  h += `<button class="s" style="margin-top:10px" onclick="cargar()">Listo, volver al inicio</button>`;
   view(h);
 }
 
@@ -488,33 +493,34 @@ function pintarCaso(c) {
   let h = `<div class="top">${DESDE_PANEL ? volver('Panel', 'mostrarPanel()') : volver()}</div><div class="mu">${esc(c.auto)} · ${c.fecha}</div><h2>${esc(c.titulo)}</h2>`;
 
   if (c.estado === 'nuevo') {
-    h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>
-      <button class="p" onclick="elegirModo('${c.id}')">Pedir cotizaciones a talleres cerca</button></div>`;
+    h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>` + (c.lista
+      ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
+      : `<button class="p" onclick="elegirModo('${c.id}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
   if (c.estado === 'cotizando') {
-    h += `<div class="card">` + (c.modo === 'urgente'
-      ? `<b>Pedido urgente</b><p class="mu">Estamos consultando talleres cerca tuyo. Las respuestas aparecen acá a medida que llegan.</p>
-         <div class="row"><button class="s" onclick="abrirCaso('${c.id}')">Actualizar</button>
-         <button class="s" onclick="cortar('${c.id}',this)">No quiero recibir más</button></div>`
-      : `<b>Estamos consultando talleres cerca tuyo</b><p class="mu">El ${c.vence} te llega el informe con todas las cotizaciones. Te avisamos por mail.</p>
-         <p style="margin:6px 0 4px">⏳ <span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span></p>
-         <p class="mu">Ya respondieron ${c.respondieron} de ${c.consultados} talleres.</p>`) +
+    h += `<div class="card"><b>${c.modo === 'urgente' ? 'Pedido urgente' : 'Estamos consultando talleres cerca tuyo'}</b>
+      <p class="mu">Las respuestas aparecen acá apenas llegan. El pedido se cierra el ${c.vence}.</p>
+      <p style="margin:6px 0 4px">⏳ <span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span></p>
+      <p class="mu">Ya respondieron ${c.respondieron} de ${c.consultados} talleres.</p>` +
       (c.pedido ? `<p class="mu" style="margin-top:10px"><b>Lo que pedimos:</b> ${esc(c.pedido)}</p>` : '') +
       `<div class="row"><button class="s" onclick="formModificar()">Modificar pedido</button>
          <button class="s" onclick="cortar('${c.id}',this)">Ya lo resolví</button></div>` +
-      (c.admin && c.modo !== 'urgente' ? `<button class="s" style="margin-top:10px;border-style:dashed" onclick="run('forzarInforme',['${c.id}'],pintarCaso,null,this)">⚡ Recibir informe ya (solo prueba)</button>` : '') +
+      (c.admin && c.modo !== 'urgente' ? `<button class="s" style="margin-top:10px;border-style:dashed" onclick="run('forzarInforme',['${c.id}'],pintarCaso,null,this)">⚡ Cerrar el informe ya (solo prueba)</button>` : '') +
       `</div>`;
   }
   if (c.elegido) {
     const el = c.elegido;
-    h += `<div class="card"><div class="mu">Elegiste</div><b>${esc(el.nombre)}</b>
+    h += `<div class="card"><div class="mu">${c.lista ? 'Fuiste a' : 'Elegiste'}</div><b>${esc(el.nombre)}</b>
       <div class="mu">${esc(el.direccion)}</div>
       <div class="row"><a class="btn s" href="${waLink(el.telefono, 'Hola! Vengo de Autoinfinity Service por el presupuesto de: ' + c.titulo)}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn s" href="${telLink(el.telefono)}">Llamar</a></div></div>`;
     if (!c.calificacion) {
-      ESTRELLAS = 0;
+      ESTRELLAS = 0; OPINION = {};
       h += `<div class="card"><b>¿Cómo te fue?</b><p class="mu">Tu opinión ayuda a otros clientes.</p>
+        <div class="mu">¿Quedaste conforme con el trabajo?</div>
         <div class="stars" id="st">${[1,2,3,4,5].map(n => `<button onclick="estrellas(${n})">☆</button>`).join('')}</div>
+        <div class="mu" style="margin-top:8px">¿Cómo te pareció el precio?</div><div class="chips" id="op-precio" style="margin-top:6px">${chipsOpinion('precio')}</div>
+        <div class="mu">¿Y los tiempos?</div><div class="chips" id="op-tiempo" style="margin-top:6px">${chipsOpinion('tiempo')}</div>
         <textarea id="cm" rows="3" placeholder="Contá cómo fue tu experiencia: atención, precio, tiempos, prolijidad"></textarea>
         <img id="pvc" class="foto hide">
         <label class="btnfile">📷 Agregar una foto (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoCalif(this)"></label>
@@ -524,6 +530,10 @@ function pintarCaso(c) {
       h += `<div class="card"><div class="mu">Tu calificación</div><div>${'★'.repeat(c.calificacion)}${'☆'.repeat(5 - c.calificacion)}</div>
         ${c.comentario ? `<p>${esc(c.comentario)}</p>` : ''}</div>`;
     }
+  } else if (c.lista && c.estado === 'listo') {
+    h += `<div class="card"><b>Talleres cerca de tu casa</b><p class="mu" style="margin-bottom:0">Esto hay que revisarlo en persona, por eso no se cotiza por mensaje. Tocá un taller para ver cómo llegar, llamarlo o escribirle. Nosotros no los contactamos.</p></div>`;
+    h += c.talleres.length ? panelLista() : `<div class="card"><p style="margin:0">No encontramos talleres cerca de tu dirección. Escribinos desde Perfil → Contactanos y te ayudamos.</p></div>`;
+    h += `<button class="s" style="margin-bottom:12px" onclick="cortar('${c.id}',this)">Ya lo resolví por mi cuenta</button>`;
   } else if (c.cotizaciones.length) {
     h += panelComparar();
     if (c.estado === 'listo') h += `<button class="s" style="margin-bottom:12px" onclick="cortar('${c.id}',this)">Ya lo resolví por mi cuenta</button>`;
@@ -539,6 +549,56 @@ function pintarCaso(c) {
     ${c.fotoUrl ? `<img class="foto" src="${esc(c.fotoUrl)}">` : ''}
     </details>`;
   view(h);
+  ENCASO = c.id;
+}
+// Mientras hay un pedido abierto cotizando, se va llenando solo
+setInterval(async () => {
+  if (!ENCASO || document.hidden || !CASO || CASO.estado !== 'cotizando' || !$('modal').classList.contains('hide')) return;
+  try {
+    const r = await llamar('verCaso', [ENCASO]);
+    if (!ENCASO || r.id !== ENCASO) return;
+    if (r.estado !== CASO.estado || r.cotizaciones.length !== CASO.cotizaciones.length || r.respondieron !== CASO.respondieron) { const y = window.scrollY; pintarCaso(r); window.scrollTo(0, y); }
+  } catch (e) {}
+}, 20000);
+function verTalleres(id, b) {
+  if (b) b.textContent = 'Buscando talleres…';
+  run('verTalleres', [id], c => { ABIERTA = null; ORDEN_L = 'rep'; pintarCaso(c); }, null, b);
+}
+let ORDEN_L = 'rep';
+const repTags = i => !i || i.faltan || !i.n ? [] : [i.precio ? 'Precio ' + ({ barato: 'bajo', normal: 'normal', caro: 'alto' }[i.precio]) : '', i.tiempo ? (i.tiempo === 'tarda' ? 'Suele tardar' : 'Cumple los plazos') : ''].filter(Boolean);
+function panelLista() {
+  const rep = t => t.interna && !t.interna.faltan ? t.interna.prom : t.rating;
+  const peso = t => rep(t) * Math.log10((t.interna && !t.interna.faltan ? t.interna.n : t.resenas) + 1);
+  const ts = CASO.talleres.slice().sort(ORDEN_L === 'cerca' ? (a, b) => (a.distancia == null) - (b.distancia == null) || a.distancia - b.distancia : (a, b) => peso(b) - peso(a));
+  let h = `<div class="card comp"><div class="fila"><h2 style="margin:0">Talleres</h2><span class="mu">${ts.length} cerca</span></div>
+    <div class="mu" style="margin-top:6px">Ordenar por</div>
+    <div class="chips" style="margin-top:6px">` + [['rep', 'Reputación'], ['cerca', 'Cercanía']].map(([k, t]) =>
+      `<button class="chip mini2 ${ORDEN_L === k ? 'on' : ''}" onclick="ORDEN_L='${k}';ABIERTA=null;repintar()">${t}</button>`).join('') + `</div>`;
+  h += ts.map(t => {
+    const abierta = ABIERTA === t.placeId, nuestra = t.interna && !t.interna.faltan;
+    const r = nuestra ? `★ ${t.interna.prom} Autoinfinity (${t.interna.n})` : t.rating ? `★ ${t.rating} Google (${t.resenas})` : 'Sin reseñas';
+    return `<div class="cot ${abierta ? 'abierta' : ''}">
+      <div class="tap" onclick="ABIERTA=${abierta ? 'null' : `'${t.placeId}'`};repintar()">
+        <div class="fila"><b>${esc(t.nombre)}${t.oficial ? ' <span class="of">Oficial</span>' : ''}</b><span class="mu">${t.distancia != null ? t.distancia + ' km' : ''}</span></div>
+        <div class="mu">${r}${t.rubro ? ' · ' + esc(t.rubro) : ''}</div>
+        ${repTags(t.interna).length ? `<div class="tags">${repTags(t.interna).map(x => `<span>${x}</span>`).join('')}</div>` : ''}
+      </div>
+      ${abierta ? `<div class="det">
+        <p class="mu">📍 ${esc(t.direccion)}</p>
+        ${bloqueResenas(t.interna)}
+        <a href="${fichaGoogle(t)}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600;font-size:14px">Cómo llegar y reseñas en Google</a>
+        <div class="row">
+          <a class="btn s" href="${waLink(t.telefono, 'Hola! Vengo de Autoinfinity Service. Necesito: ' + CASO.titulo)}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn s" href="${telLink(t.telefono)}">Llamar</a></div>
+        <button class="p" style="margin-top:8px" onclick="elegirLista('${t.placeId}',this)">Fui a este taller</button>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  return h + `<p class="mu" style="margin-bottom:0">Después de ir, contanos cómo te fue: así ordenamos los talleres con lo que dice la gente.</p></div>`;
+}
+function elegirLista(pid, b) {
+  if (!confirm('¿Fuiste a este taller? Después te pedimos tu opinión para ayudar a otros clientes.')) return;
+  run('elegirTaller', [CASO.id, pid], c => { ABIERTA = null; pintarCaso(c); }, null, b);
 }
 // ================= PANEL PARA COMPARAR PRESUPUESTOS =================
 // Todos los presupuestos en un solo cuadro: se comparan de un vistazo y se ordenan sin entrar y salir.
@@ -583,7 +643,7 @@ function panelComparar() {
   const hayOficiales = todas.some(q => q.oficial) && todas.some(q => !q.oficial);
   const cs = ordenar(todas.filter(q => FILTRO === 'todos' || (FILTRO === 'oficial') === !!q.oficial));
   const tags = etiquetas(todas);
-  let h = `<div class="card comp"><div class="fila"><h2 style="margin:0">Presupuestos</h2><span class="mu">${todas.length} talleres</span></div>
+  let h = `<div class="card comp"><div class="fila"><h2 style="margin:0">Presupuestos</h2><span class="mu">${todas.length} ${todas.length === 1 ? "taller" : "talleres"}</span></div>
     <div class="mu" style="margin-top:6px">Ordenar por</div>
     <div class="chips" style="margin-top:6px">` + ORDENES.map(([k, t]) =>
       `<button class="chip mini2 ${ORDEN === k ? 'on' : ''}" onclick="ORDEN='${k}';ABIERTA=null;repintar()">${t}</button>`).join('') + `</div>`;
@@ -631,9 +691,13 @@ function formModificar() {
     <button class="p" onclick="run('modificarPedido',[CASO.id,$('mp').value],c=>{cerrar();pintarCaso(c)},'me',this)">Guardar cambio</button>`);
 }
 function cortar(id, b) {
-  if (!confirm('¿Cerrar el pedido? Les avisamos a los talleres que ya no hace falta.')) return;
+  if (!confirm(CASO && CASO.lista ? '¿Cerrar este pedido?' : '¿Cerrar el pedido? Les avisamos a los talleres que ya no hace falta.')) return;
   run('cortarCaso', [id], pintarCaso, null, b);
 }
+let OPINION = {};
+const OPCIONES = { precio: [['barato', 'Barato'], ['normal', 'Normal'], ['caro', 'Caro']], tiempo: [['rapido', 'Rápido'], ['enplazo', 'En el plazo'], ['tardo', 'Tardó mucho']] };
+const chipsOpinion = k => OPCIONES[k].map(([v, t]) => `<button class="chip mini2 ${OPINION[k] === v ? 'on' : ''}" onclick="opinion('${k}','${v}')">${t}</button>`).join('');
+function opinion(k, v) { OPINION[k] = v; $('op-' + k).innerHTML = chipsOpinion(k); }
 function estrellas(n) {
   ESTRELLAS = n;
   $('st').innerHTML = [1,2,3,4,5].map(i => `<button onclick="estrellas(${i})">${i <= n ? '★' : '☆'}</button>`).join('');
@@ -646,7 +710,7 @@ async function fotoCalif(inp) {
 }
 function enviarCalif(b) {
   if (!ESTRELLAS) { $('me').textContent = 'Tocá las estrellas'; return; }
-  run('calificar', [CASO.id, ESTRELLAS, $('cm').value.trim(), FOTO_CALIF], c => { FOTO_CALIF = null; pintarCaso(c); }, 'me', b);
+  run('calificar', [CASO.id, ESTRELLAS, $('cm').value.trim(), FOTO_CALIF, OPINION.precio || '', OPINION.tiempo || ''], c => { FOTO_CALIF = null; pintarCaso(c); }, 'me', b);
 }
 
 // ================= HISTORIAL =================
@@ -733,7 +797,7 @@ function panelPedidos() {
   if (!lista.length) return h + '<p class="mu">No hay pedidos.</p>';
   return h + lista.map(p => `<div class="card tap" onclick="abrirCaso('${p.id}',true)" style="padding:12px 14px">
     <div class="mu" style="font-size:13px">${p.fecha} · ${esc(p.usuario)} · ${esc(p.auto)}</div>
-    <div class="fila"><b>${p.modo === 'urgente' ? '<span style="color:var(--rojo)">URGENTE · </span>' : ''}${esc(p.titulo)}</b><span class="mu" style="font-size:13px;white-space:nowrap">${ESTADOS_PED[p.estado] || p.estado}</span></div>
+    <div class="fila"><b>${p.modo === 'urgente' ? '<span style="color:var(--rojo)">URGENTE · </span>' : ''}${esc(p.titulo)}</b><span class="mu" style="font-size:13px;white-space:nowrap">${p.lista && p.estado === 'listo' ? 'Lista de talleres' : (ESTADOS_PED[p.estado] || p.estado)}</span></div>
     <div class="mu" style="font-size:13px">${esc(p.rubro)}${p.talleres ? ' · ' + p.talleres + ' talleres · ' + p.enviados + ' enviados · <b>' + p.respuestas + ' respuestas</b>' : ''}${p.estado === 'cotizando' ? ' · vence ' + p.vence : ''}</div>
     ${p.elegido ? `<div style="font-size:14px;margin-top:4px">✓ Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
     ${p.comentario ? `<div class="mu" style="font-size:13px">“${esc(p.comentario)}”</div>` : ''}</div>`).join('');

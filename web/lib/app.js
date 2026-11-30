@@ -86,8 +86,8 @@ const TXT = { type: 'string' };
 const LISTA = { type: 'array', items: { type: 'string' } };
 const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
-  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, trabajoTaller: TXT } };
-const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, trabajoTaller: TXT } };
+  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT } };
+const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT } };
 const ESQ_RESPUESTA = { type: 'object', properties: {
   cotiza: { type: 'boolean' }, precio: { type: 'number', description: 'precio total principal en pesos, entero, ej 450000; 0 si no dice' },
   cuando: TXT, incluye: TXT,
@@ -99,7 +99,13 @@ const ESQ_TABLERO = { type: 'object', properties: {
 
 const BASE_INFI = 'Sos Infi, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
   'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. ';
-const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO +
+// Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
+const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto: ' +
+  'service o cambio de aceite y filtros, cubiertas, batería, pastillas o discos de freno, alineación y balanceo, lámparas, escobillas, ' +
+  'kit de distribución, embrague, cristales, polarizado, pulido o lavado, tapizado, sacabollos o pintura de una pieza con foto, escape, GNC, cerrajería. ' +
+  'Poné false si hay que diagnosticar: ruidos, pérdidas de aceite o agua, humo, luces del tablero, no arranca, vibraciones, se recalienta, olores, ' +
+  'fallas que van y vienen, o si el cliente no sabe qué tiene.';
+const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'Analizá lo que cuenta el cliente y la foto si hay (por ejemplo una luz del tablero). ' +
   'Si te falta un dato clave para saber qué es o qué tan grave es, hacé UNA pregunta corta con 2 a 4 opciones para tocar. ' +
   'Si dudás de la gravedad, elegí la más alta. Si hay riesgo (humo, fuego, frenos, temperatura, luz de aceite en rojo), ' +
@@ -107,13 +113,13 @@ const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO +
   'Respondé SOLO JSON, uno de estos dos: ' +
   '{"pregunta":"...","opciones":["...","..."]} o {"titulo":"frase corta","explicacion":"qué es y qué puede pasar, 2 o 3 oraciones",' +
   '"seguridad":"indicaciones de seguridad, o vacío si no hay riesgo","queHacer":"el siguiente paso concreto",' +
-  '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, máximo 12 palabras, SIN nombrar el auto"}';
-const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO +
+  '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, máximo 12 palabras, SIN nombrar el auto"}';
+const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'El cliente quiere pedir presupuesto para un trabajo que ya sabe (por ejemplo, cambiar cubiertas). ' +
   'Si falta un dato clave para que un taller pueda cotizar (marca preferida, cantidad, medida, para cuándo), ' +
   'hacé UNA pregunta corta con opciones. La medida de cubiertas la podés leer de una foto del costado de la goma. ' +
   'Respondé SOLO JSON, uno de estos dos: {"pregunta":"...","opciones":["...","..."]} o ' +
-  '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '",' +
+  '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '","cotizable":true o false,' +
   '"trabajoTaller":"el pedido para el taller, máximo 15 palabras, SIN nombrar el auto (ej: 4 cubiertas Michelin 215/60 R16)"}';
 const SIS_TABLERO = 'Leés el tablero de un auto en una foto. Buscá el kilometraje TOTAL (odómetro, a veces dice ODO o TOTAL). ' +
   'NO confundas con el parcial (TRIP, Trip A, Trip B), que suele ser un número chico con decimales. ' +
@@ -136,14 +142,14 @@ export async function inicio(email) {
   const autos = await misAutos(email);
   const ids = autos.map(a => a.id);
   const casos = ids.length ? await q(db().from('casos')
-    .select('id,titulo,estado,modo,vence,calificacion,cotizaciones(count)')
+    .select('id,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
     .in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50)) : [];
   const activos = casos.map(c => ({ c, n: (c.cotizaciones && c.cotizaciones[0] && c.cotizaciones[0].count) || 0 }))
-    .filter(({ c, n }) => c.estado === 'cotizando' || (c.estado === 'listo' && n) || (c.estado === 'elegido' && !c.calificacion))
+    .filter(({ c, n }) => c.estado === 'cotizando' || (c.estado === 'listo' && (n || (c.modo === 'lista' && Date.now() - new Date(c.fecha) < 3 * 864e5))) || (c.estado === 'elegido' && !c.calificacion))
     .map(({ c, n }) => {
       let t, grupo;
       if (c.estado === 'cotizando') { grupo = 'esperando'; t = c.modo === 'urgente' ? 'Urgente · ' + n + ' respuestas' : 'Informe el ' + f(c.vence); }
-      else if (c.estado === 'listo') { grupo = 'listo'; t = n + ' cotizaciones'; }
+      else if (c.estado === 'listo') { grupo = 'listo'; t = c.modo === 'lista' ? 'Talleres cerca de tu casa' : n + ' cotizaciones'; }
       else { grupo = 'calificar'; t = 'Calificá el taller'; }
       return { id: c.id, titulo: c.titulo, estadoTexto: t, grupo, modo: c.modo, venceMs: c.vence ? new Date(c.vence).getTime() : 0 };
     });
@@ -274,10 +280,12 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
 
   const descripcion = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).join(' / ');
   const explicacion = r.explicacion || r.detalle || '';
+  // Si Infi duda, no se molesta a los talleres: se le muestra al cliente la lista. Un presupuesto pedido a propósito se cotiza salvo que Infi diga que no.
+  const cotizable = tipo === 'presupuesto' ? r.cotizable !== false : r.cotizable === true;
   const c = await q(db().from('casos').insert({
     auto_id: autoId, email, tipo, descripcion, titulo: r.titulo || 'Consulta', explicacion, que_hacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || 'baja', tipo_taller: RUBROS.includes(r.tipoTaller) ? r.tipoTaller : 'mecánica',
-    pedido: r.trabajoTaller || r.titulo || '', estado: 'nuevo'
+    pedido: r.trabajoTaller || r.titulo || '', estado: 'nuevo', modo: cotizable ? '' : 'lista'
   }).select('id').single());
   if (foto) {
     const ruta = await subirFoto('fotos', c.id + '.jpg', foto);
@@ -286,7 +294,7 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   await avisarMovimiento(email, 'Consulta a Infi: ' + (r.titulo || 'Consulta') + (r.urgencia === 'alta' ? ' (URGENCIA ALTA)' : ''),
     'Tipo: ' + tipo + '\nLo que contó: ' + descripcion + '\n\nInfi respondió: ' + explicacion + (r.queHacer ? '\nQué hacer: ' + r.queHacer : ''));
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
-    seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos } };
+    seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable } };
 }
 
 export async function casoService(email, autoId) {
@@ -450,6 +458,7 @@ export async function pedirCotizaciones(email, casoId, modo) {
   modo = modo === 'urgente' ? 'urgente' : 'normal';
   const c = await casoMio(email, casoId);
   if (c.estado !== 'nuevo') aviso('Este pedido ya se envió');
+  if (c.modo === 'lista') aviso('Esto hay que revisarlo en el taller: te mostramos los talleres cerca, no se cotiza por mensaje.');
   if (!esAdmin(email)) {
     const desde = new Date(Date.now() - 864e5).toISOString();
     const { count } = await db().from('casos').select('id', { count: 'exact', head: true }).eq('email', email).neq('estado', 'nuevo').gte('fecha', desde);
@@ -475,13 +484,20 @@ export async function pedirCotizaciones(email, casoId, modo) {
 }
 
 async function resenasTaller(tallerId) {
-  const r = await q(db().from('casos').select('calificacion,comentario,foto_resena,fecha_resena,fecha,email,titulo', { count: 'exact' })
-    .eq('taller_elegido', tallerId).not('calificacion', 'is', null).order('fecha_resena', { ascending: false }).limit(20));
+  const cols = 'calificacion,comentario,foto_resena,fecha_resena,fecha,email,titulo';
+  const traer = c => q(db().from('casos').select(c).eq('taller_elegido', tallerId).not('calificacion', 'is', null).order('fecha_resena', { ascending: false }).limit(20));
+  let r;
+  try { r = await traer(cols + ',precio_opinion,tiempo_opinion'); } catch (e) { r = await traer(cols); } // por si todavía no está el SQL nuevo
   if (r.length < MIN_RESENAS) return { n: r.length, faltan: MIN_RESENAS - r.length };
+  const votos = campo => r.map(x => x[campo]).filter(Boolean);
+  const cuenta = (arr, v) => arr.filter(x => x === v).length;
+  const precios = votos('precio_opinion'), tiempos = votos('tiempo_opinion');
+  const precio = precios.length >= 3 ? ['barato', 'normal', 'caro'].map(v => [v, cuenta(precios, v)]).sort((x, y) => y[1] - x[1])[0][0] : '';
+  const tiempo = tiempos.length >= 3 ? (cuenta(tiempos, 'tardo') / tiempos.length >= 0.4 ? 'tarda' : 'cumple') : '';
   const us = await q(db().from('usuarios').select('email,nombre').in('email', [...new Set(r.map(x => x.email))]));
   const nombre = e => String((us.find(x => x.email === e) || {}).nombre || 'Cliente').split(' ')[0];
   return {
-    n: r.length, faltan: 0,
+    n: r.length, faltan: 0, precio, tiempo,
     prom: Math.round(r.reduce((s, x) => s + Number(x.calificacion), 0) / r.length * 10) / 10,
     lista: r.map(x => ({ estrellas: Number(x.calificacion), texto: x.comentario || '', foto: linkFotoPublica(x.foto_resena),
       fecha: fd(x.fecha_resena || x.fecha), nombre: nombre(x.email), trabajo: x.titulo || '' }))
@@ -493,8 +509,7 @@ export async function verCaso(email, casoId) {
   if (c.estado === 'cotizando' && c.vence && new Date(c.vence) < new Date()) { await cerrarVencido(c); c = await casoMio(email, casoId); }
   const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
   const envios = await q(db().from('envios').select('estado').eq('caso_id', casoId));
-  const visibles = c.modo === 'urgente' || c.estado !== 'cotizando';
-  const cots = visibles ? await q(db().from('cotizaciones').select('*, talleres(*)').eq('caso_id', casoId)) : [];
+  const cots = await q(db().from('cotizaciones').select('*, talleres(*)').eq('caso_id', casoId)); // el informe se llena en vivo, a medida que llegan
   const cotizaciones = await Promise.all(cots.map(async x => {
     const t = x.talleres || {};
     return {
@@ -506,7 +521,17 @@ export async function verCaso(email, casoId) {
     };
   }));
   const el = c.taller_elegido ? await q(db().from('talleres').select('*').eq('id', c.taller_elegido).maybeSingle()) : null;
+  let talleres = [];
+  if (c.modo === 'lista') {
+    const filas = await q(db().from('envios').select('talleres(*)').eq('caso_id', casoId));
+    talleres = await Promise.all(filas.map(x => x.talleres).filter(Boolean).map(async t => ({
+      placeId: t.id, googleId: t.google_id || '', nombre: t.nombre, telefono: t.whatsapp || t.telefono || '', direccion: t.direccion || '',
+      rating: Number(t.rating) || 0, resenas: Number(t.resenas) || 0, distancia: (a.lat && t.lat) ? redondo1(distancia(a.lat, a.lng, t.lat, t.lng)) : null,
+      oficial: esOficial(t.tipo), rubro: esOficial(t.tipo) ? 'Oficial ' + lindo(t.tipo.slice(8)) : (t.tipo || ''), interna: await resenasTaller(t.id)
+    })));
+  }
   return {
+    lista: c.modo === 'lista', talleres, cotizable: c.modo !== 'lista',
     id: c.id, tipo: c.tipo, fecha: fd(c.fecha), auto: a.marca + ' ' + a.modelo + ' ' + a.anio,
     titulo: c.titulo, descripcion: c.descripcion, fotoUrl: await linkFotoPrivada(c.foto_path),
     explicacion: c.explicacion, queHacer: c.que_hacer, seguridad: c.seguridad,
@@ -519,13 +544,31 @@ export async function verCaso(email, casoId) {
   };
 }
 
+// Casos que no se cotizan (hay que llevar el auto): se muestra la lista de talleres cerca y no se contacta a nadie
+export async function verTalleres(email, casoId) {
+  const c = await casoMio(email, casoId);
+  if (c.modo !== 'lista') aviso('Este pedido se cotiza con los talleres');
+  if (c.estado !== 'nuevo') return verCaso(email, casoId);
+  const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
+  const lista = await buscarTalleres(a, c.tipo_taller || 'mecánica', 10, 5);
+  if (lista.length) await q(db().from('envios').upsert(lista.map(t => ({ caso_id: casoId, taller_id: t.id, estado: 'lista' })), { onConflict: 'caso_id,taller_id', ignoreDuplicates: true }));
+  await q(db().from('casos').update({ estado: 'listo' }).eq('id', casoId));
+  await avisarMovimiento(email, 'Pidió talleres cerca (sin cotizar): ' + c.titulo, 'Le mostramos ' + lista.length + ' talleres de ' + c.tipo_taller + '. No se contactó a ninguno.');
+  return verCaso(email, casoId);
+}
+
 export async function elegirTaller(email, casoId, tallerId) {
   const c = await casoMio(email, casoId);
-  const cot = await q(db().from('cotizaciones').select('id').eq('caso_id', casoId).eq('taller_id', tallerId).limit(1));
-  if (!cot.length) aviso('Ese taller no cotizó este pedido');
+  if (c.modo === 'lista') {
+    const en = await q(db().from('envios').select('taller_id').eq('caso_id', casoId).eq('taller_id', tallerId).limit(1));
+    if (!en.length) aviso('Ese taller no está en tu lista');
+  } else {
+    const cot = await q(db().from('cotizaciones').select('id').eq('caso_id', casoId).eq('taller_id', tallerId).limit(1));
+    if (!cot.length) aviso('Ese taller no cotizó este pedido');
+  }
   await q(db().from('casos').update({ estado: 'elegido', taller_elegido: tallerId }).eq('id', casoId));
-  await enviarCierreWhatsApp(casoId).catch(e => console.error('Cierre WhatsApp', e));
-  await avisarAdmins('Cliente eligió taller: ' + c.titulo, 'Panel Autoinfinity: ' + appUrl());
+  if (c.modo !== 'lista') await enviarCierreWhatsApp(casoId).catch(e => console.error('Cierre WhatsApp', e));
+  await avisarAdmins((c.modo === 'lista' ? 'Cliente fue a un taller de la lista: ' : 'Cliente eligió taller: ') + c.titulo, 'Panel Autoinfinity: ' + appUrl());
   return verCaso(email, casoId);
 }
 export async function cortarCaso(email, casoId) {
@@ -559,15 +602,20 @@ export async function forzarInforme(email, casoId) {
   return verCaso(email, casoId);
 }
 
-export async function calificar(email, casoId, n, comentario, foto) {
+export async function calificar(email, casoId, n, comentario, foto, precio, tiempo) {
   const c = await casoMio(email, casoId);
   n = Number(n);
   if (!(n >= 1 && n <= 5)) aviso('Tocá las estrellas');
   if (c.estado !== 'elegido') aviso('Primero elegí el taller');
   let foto_resena = '';
   if (foto) foto_resena = await subirFoto('resenas', casoId + '.jpg', foto);
-  await q(db().from('casos').update({ calificacion: Math.round(n), comentario: String(comentario || '').slice(0, 1000), foto_resena,
-    fecha_resena: new Date().toISOString() }).eq('id', casoId));
+  const datos = { calificacion: Math.round(n), comentario: String(comentario || '').slice(0, 1000), foto_resena, fecha_resena: new Date().toISOString() };
+  const conOpinion = { ...datos };
+  if (['barato', 'normal', 'caro'].includes(precio)) conOpinion.precio_opinion = precio;
+  if (['rapido', 'enplazo', 'tardo'].includes(tiempo)) conOpinion.tiempo_opinion = tiempo;
+  let { error } = await db().from('casos').update(conOpinion).eq('id', casoId);
+  if (error && /precio_opinion|tiempo_opinion/.test(error.message)) ({ error } = await db().from('casos').update(datos).eq('id', casoId)); // falta el SQL nuevo
+  if (error) throw error;
   const tal = (await q(db().from('talleres').select('nombre').eq('id', c.taller_elegido).maybeSingle())) || {};
   await avisarMovimiento(email, 'Calificación ' + '★'.repeat(Math.round(n)) + ' a ' + (tal.nombre || 'un taller'), c.titulo + (comentario ? '\nComentario: ' + String(comentario).slice(0, 1000) : ''));
   return verCaso(email, casoId);
@@ -718,7 +766,7 @@ export async function panelDatos(email) {
   const ms = d => d ? new Date(d).getTime() : 0;
 
   const tall = talleres.map(t => {
-    const env = envios.filter(e => e.taller_id === t.id), elegidos = casos.filter(c => c.taller_elegido === t.id);
+    const env = envios.filter(e => e.taller_id === t.id && e.estado !== 'lista'), elegidos = casos.filter(c => c.taller_elegido === t.id);
     const calif = elegidos.filter(c => c.calificacion);
     const tel = t.whatsapp || t.telefono;
     return { id: t.id, nombre: t.nombre, tipo: t.tipo, telefono: tel || '', wa: waLink(tel, ''), email: t.email || '', direccion: t.direccion || '',
@@ -729,9 +777,9 @@ export async function panelDatos(email) {
       opiniones: calif.map(c => ({ n: c.calificacion, texto: c.comentario || '', quien: nombreDe(c.email), fecha: fd(c.fecha_resena) })) };
   });
   const ped = casos.map(c => ({
-    id: c.id, fecha: f(c.fecha), tipo: c.tipo, titulo: c.titulo, estado: c.estado, modo: c.modo, urgencia: c.urgencia, rubro: c.tipo_taller,
+    id: c.id, fecha: f(c.fecha), tipo: c.tipo, titulo: c.titulo, estado: c.estado, modo: c.modo, lista: c.modo === 'lista', urgencia: c.urgencia, rubro: c.tipo_taller,
     usuario: nombreDe(c.email), auto: nomAuto(autoDeId[c.auto_id]), vence: f(c.vence),
-    enviados: envios.filter(e => e.caso_id === c.id && e.estado !== 'pendiente').length, talleres: envios.filter(e => e.caso_id === c.id).length,
+    enviados: envios.filter(e => e.caso_id === c.id && e.estado !== 'pendiente' && e.estado !== 'lista').length, talleres: envios.filter(e => e.caso_id === c.id && e.estado !== 'lista').length,
     respuestas: cots.filter(x => x.caso_id === c.id).length,
     elegido: c.taller_elegido ? (tallerDeId[c.taller_elegido] || {}).nombre || '' : '', calificacion: c.calificacion || 0, comentario: c.comentario || ''
   }));
