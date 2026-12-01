@@ -60,6 +60,11 @@ create table if not exists mantenimientos (
 );
 create index if not exists mantenimientos_auto on mantenimientos (auto_id, fecha desc);
 alter table mantenimientos enable row level security;
+-- Dónde se hizo, comprobante opcional (ruta privada en Storage) y, para revisiones de cubiertas, lo que dijo la gomería
+alter table mantenimientos add column if not exists taller_nombre text not null default '';
+alter table mantenimientos add column if not exists comprobante text not null default '';
+alter table mantenimientos add column if not exists proximo_km integer;
+alter table mantenimientos add column if not exists proxima_fecha date;
 
 -- Quién ve cada auto (un auto se puede compartir; el mail puede no tener cuenta todavía)
 create table if not exists auto_usuarios (
@@ -139,6 +144,8 @@ alter table casos add column if not exists elegido_en timestamptz;
 alter table casos add column if not exists recordatorios integer not null default 0;
 -- Si el pedido es de mantenimiento (service | distribucion | cubiertas): al calificar se anota en la bitácora
 alter table casos add column if not exists mantenimiento text not null default '';
+-- El problema contado en primera persona (para el WhatsApp del cliente al taller)
+alter table casos add column if not exists resumen_cliente text not null default '';
 create index if not exists casos_auto on casos (auto_id, fecha desc);
 create index if not exists casos_estado_vence on casos (estado, vence);
 create index if not exists casos_elegido on casos (taller_elegido) where calificacion is not null;

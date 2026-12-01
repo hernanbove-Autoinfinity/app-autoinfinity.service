@@ -23,7 +23,7 @@ globalThis.fetch = async (url, o = {}) => {
     if (s.includes('Leés el tablero')) return tool({ km: 132450, esTotal: true, nota: '' });
     if (s.includes('correa de distribución o cadena')) return tool({ tipo: 'correa' });
     if (s.includes('Leé la respuesta')) return tool({ cotiza: true, precio: 450000, cuando: 'Miércoles 18', incluye: 'Mano de obra y balanceo', disponible: '2026-12-02' });
-    if (JSON.stringify(body.messages).includes('ruido raro')) return tool({ titulo: 'Ruido en el motor', explicacion: 'Puede ser una correa o un rodamiento.', queHacer: 'Que lo revise un mecánico pronto.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'Revisar ruido en el motor' });
+    if (JSON.stringify(body.messages).includes('ruido raro')) return tool({ titulo: 'Ruido en el motor', explicacion: 'Puede ser una correa o un rodamiento.', queHacer: 'Que lo revise un mecánico pronto.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'Revisar ruido en el motor', resumenCliente: 'Cuando freno escucho un ruido raro y me preocupa' });
     if (body.messages.length === 1) return tool({ pregunta: '¿Qué marca preferís?', opciones: ['Michelin', 'La más barata'] });
     return tool({ titulo: 'Cambio de 4 cubiertas', detalle: '4 cubiertas Michelin 225/55 R18', tipoTaller: 'gomería', trabajoTaller: '4 cubiertas Michelin 225/55 R18' });
   }
@@ -298,8 +298,8 @@ let e2 = d.autos.find(x => x.id === et.id);
 assert.equal(e2.preguntar, false); assert.equal(e2.mant.service.proximoKm, 61000); assert.equal(e2.mant.service.estado, 'pronto');
 assert.equal(e2.proximoService, 61000); assert.equal(e2.mostrarService, true);
 assert.equal(e2.mant.distribucion.estado, 'nose'); assert.equal(e2.mant.cubiertas.estado, 'ok');
-assert.deepEqual(e2.recs.map(r => r.tipo + ':' + r.nivel).sort(), ['distribucion:suave', 'service:pronto']);
-ok('contadores: service pronto (51.000 + 10.000), distribución "no sé" → recomendación suave, cubiertas al día');
+assert.deepEqual(e2.recs.map(r => r.tipo + ':' + r.nivel).sort(), ['distribucion:ya', 'service:pronto']);
+ok('contadores: service pronto (51.000 + 10.000), distribución "no sé" con 60.000 km → recomendación fuerte, cubiertas al día');
 
 // Service hecho con la app: se anota solo y el contador arranca de nuevo
 const svc = await app.casoService(U, et.id);
@@ -356,5 +356,53 @@ await app.pedirCotizaciones(A, dist.id, 'ac456de');
 assert.equal(dbf.T.autos.find(x => x.id === et.id).patente, 'AC456DE');
 assert.ok(enviados.wa.slice(waAntesP).length > 0 && enviados.wa.slice(waAntesP).every(w => w.text.body.includes('patente AC456DE') && w.text.body.includes('cambiar el kit de distribución')));
 ok('patente pedida al cotizar un auto viejo y enviada a los talleres');
+
+// 18. "No sé": service ahora, distribución según km, cubiertas a la gomería; revisión; bitácora por auto
+d = await app.agregarAuto(U, { marca: 'Fiat', modelo: 'Cronos', anio: '2022', km: 30400, patente: 'AF111BB', direccion: 'Av. Maipú 900, Olivos' });
+const cr = d.autos.find(x => x.modelo === 'Cronos');
+await app.guardarMantenimientos(U, cr.id, { distribucion: 'correa', items: { service: { nose: true }, distribucion: { nose: true }, cubiertas: { nose: true } } });
+let c3 = (await app.inicio(U)).autos.find(x => x.id === cr.id);
+assert.equal(c3.proximoService, 30000, 'service "no sé": se cotiza con el km de hoy (al millar)');
+assert.equal(c3.mostrarService, true);
+const rr = Object.fromEntries(c3.recs.map(r => [r.tipo, r]));
+assert.equal(rr.service.nivel, 'pronto'); assert.ok(/ahora/.test(rr.service.texto));
+assert.equal(rr.distribucion.nivel, 'suave', 'menos de 60.000 km: suave');
+assert.equal(rr.cubiertas.accion, 'revisar'); assert.ok(/gomería/.test(rr.cubiertas.texto));
+assert.equal((await app.casoService(U, cr.id)).id && (await app.verCaso(U, (await app.casoService(U, cr.id)).id)).titulo, 'Service de los 30.000 km');
+ok('"no sé": service con el km de hoy, distribución suave con pocos km, cubiertas → gomería');
+
+const gom = await app.casoGomerias(U, cr.id);
+const cg = await app.verCaso(U, gom.id);
+assert.equal(cg.lista, true); assert.equal(cg.estado, 'listo'); assert.ok(cg.talleres.length > 0 && cg.talleres.every(t => /gomer|neum|cubiert/i.test(t.nombre)));
+ok('gomerías cerca para revisar las cubiertas (lista, sin contactar)');
+
+await tiraAviso(app.cargarRevision(U, cr.id, 'cubiertas', {}), 'revisión sin dato → aviso');
+await tiraAviso(app.cargarRevision(U, cr.id, 'service', { proximoKm: 40000 }), 'solo cubiertas → aviso');
+d = await app.cargarRevision(U, cr.id, 'cubiertas', { proximoKm: 31000 });
+c3 = d.autos.find(x => x.id === cr.id);
+assert.equal(c3.mant.cubiertas.revision, true); assert.equal(c3.mant.cubiertas.proximoKm, 31000); assert.equal(c3.mant.cubiertas.estado, 'pronto');
+assert.ok(c3.recs.some(r => r.tipo === 'cubiertas' && r.nivel === 'pronto'));
+await new Promise(r => setTimeout(r, 15));
+d = await app.cargarRevision(U, cr.id, 'cubiertas', { proximoKm: 60000, proximaFecha: '2030-01' });
+c3 = d.autos.find(x => x.id === cr.id); assert.equal(c3.mant.cubiertas.estado, 'ok'); assert.equal(c3.mant.cubiertas.proximoKm, 60000);
+ok('revisión de la gomería: lo que dijeron manda para el aviso de cubiertas');
+
+// Bitácora por auto, con taller y comprobante
+let b1 = await app.historial(U, cr.id);
+assert.ok(b1.length > 0 && b1.every(x => x.auto === 'Fiat Cronos'), 'solo ese auto');
+await tiraAviso(app.historial('otro@x.com', cr.id), 'no se ve la bitácora de un auto ajeno');
+b1 = await app.agregarBitacora(U, cr.id, { tipo: 'otro', nota: 'Cambié batería', km: 30000, taller: 'Batería Express', foto: Buffer.from('foto-de-prueba').toString('base64') });
+const eb = b1.find(x => x.nota === 'Cambié batería');
+assert.equal(eb.taller, 'Batería Express'); assert.equal(eb.comprobante, true); assert.ok(b1.every(x => x.auto === 'Fiat Cronos'));
+ok('bitácora de un solo auto, con taller y comprobante opcional');
+await tiraAviso(app.verComprobante('otro@x.com', eb.mid), 'comprobante privado: solo el dueño');
+b1 = await app.agregarBitacora(U, cr.id, { tipo: 'otro', nota: 'Lavado' });
+assert.equal(b1.find(x => x.nota === 'Lavado').comprobante, false); ok('comprobante opcional');
+
+// WhatsApp natural: Infi deja el resumen en primera persona
+const dr = await app.hablarInfi(U, cr.id, 'problema', [{ rol: 'cliente', texto: 'Tengo un ruido raro al frenar' }]);
+const cr2 = await app.verCaso(U, dr.caso.id);
+assert.ok(cr2.resumenCliente && /\bmi\b|\bme\b|\bel auto\b/i.test(cr2.resumenCliente), 'resumen en primera persona');
+ok('el problema queda resumido en primera persona para el mensaje del cliente al taller');
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

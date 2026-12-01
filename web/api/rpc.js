@@ -20,7 +20,7 @@ const CON_SESION = [
   'pedirCotizaciones', 'verTalleres', 'verCaso', 'elegirTaller', 'cortarCaso', 'modificarPedido', 'calificar', 'historial', 'enviarContacto',
   'panelAdmin', 'marcarEnvio', 'reenviarWhatsApp', 'cargarRespuesta', 'agregarTallerManual', 'marcarLista', 'marcarAvisado',
   'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos',
-  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora'
+  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora', 'casoGomerias', 'cargarRevision', 'verComprobante'
 ];
 
 async function quienEs(req) {
