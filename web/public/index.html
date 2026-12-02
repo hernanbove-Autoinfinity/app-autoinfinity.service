@@ -334,8 +334,9 @@ function formAuto() {
     <input id="pa" placeholder="Patente (ej: AB123CD)" autocapitalize="characters" autocomplete="off" maxlength="9">
     <input id="an" type="number" inputmode="numeric" placeholder="Año (ej: 2019)">
     <input id="kmi" ${KMIN} placeholder="Kilómetros actuales">
-    <label>¿Dónde duerme el auto? (para buscar talleres cerca)</label>
+    <label>Dirección del auto (para buscar talleres cerca)</label>
     <input id="di" placeholder="Calle, número y localidad">
+    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, poné la calle y la altura redondeada a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarAuto(this)">Guardar</button>`);
 }
@@ -980,6 +981,7 @@ function panelPedidos() {
     ${p.elegido ? `<div style="font-size:14px;margin-top:4px">✓ Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
     ${p.comentario ? `<div class="mu" style="font-size:13px">“${esc(p.comentario)}”</div>` : ''}</div>`).join('');
 }
+const RUBROS_PANEL = ['mecánica','gomería','chapa y pintura','sacabollos','electricidad','detailing','tapicería','cristales','aire acondicionado','alineación y tren delantero','escapes','cerrajería','audio y alarmas','lavadero','gnc','lubricentro'];
 function panelTalleres() {
   const fil = [['todos', 'Todos'], ['si', 'Anotados'], ['resp', 'Respondieron'], ['calif', 'Con calificación'], ['mail', 'Con mail'], ['cel', 'Con celular'], ['no', 'Lista negra']];
   const rubros = [...new Set(PX.talleres.map(t => t.tipo))].sort();
@@ -1003,6 +1005,12 @@ function panelTalleres() {
       x += `<div class="mu" style="font-size:14px;margin-top:6px">${t.direccion ? '📍 ' + esc(t.direccion) + '<br>' : ''}${t.telefono ? (t.wa ? '📱 ' : '☎️ ') + esc(t.telefono) + '<br>' : ''}${t.email ? '✉️ ' + esc(t.email) + '<br>' : ''}${t.contacto ? '👤 ' + esc(t.contacto) + '<br>' : ''}
         En la base desde ${t.alta}${t.invitado ? ' · invitado: ' + esc(t.invitado) : ''}${t.elegido ? ' · elegido ' + t.elegido + ' veces' : ''}</div>` +
         t.opiniones.map(o => `<div style="font-size:14px;margin-top:6px">${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)} <span class="mu">${esc(o.quien)} · ${o.fecha}</span>${o.texto ? '<br>' + esc(o.texto) : ''}</div>`).join('') +
+        `<label style="margin-top:10px">Rubro</label><select onchange="run('cambiarRubroTaller',['${t.id}',this.value],pintarAdmin,null,this)">` +
+        [...RUBROS_PANEL, 'repuestos'].map(r => `<option value="${esc(r)}"${r === t.tipo ? ' selected' : ''}>${r === 'repuestos' ? 'casa de repuestos (archivar)' : esc(r)}</option>`).join('') + `</select>
+        <label>Mail</label><input id="ce${t.id}" value="${esc(t.email)}" placeholder="mail@taller.com" autocapitalize="off">
+        <label>Teléfono</label><input id="ct${t.id}" value="${esc(t.telRaw)}" placeholder="11 1234 5678">
+        <label>WhatsApp (el que responde)</label><input id="cw${t.id}" value="${esc(t.waRaw)}" placeholder="11 1234 5678">
+        <button class="s" onclick="run('editarContactoTaller',['${t.id}',{email:$('ce${t.id}').value,telefono:$('ct${t.id}').value,whatsapp:$('cw${t.id}').value}],pintarAdmin,null,this)">Guardar contacto</button>` +
         `<div class="row">${t.wa ? `<a class="btn s" href="${t.wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.telefono ? `<a class="btn s" href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
           <a class="btn s" href="${fichaGoogle(t)}" target="_blank" rel="noopener">Google Maps</a></div>
         <div class="row">${t.lista !== 'si' ? `<button class="s" onclick="run('marcarLista',['${t.id}','si'],pintarAdmin,null,this)">✓ Anotado</button>` : ''}

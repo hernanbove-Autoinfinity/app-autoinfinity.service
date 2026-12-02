@@ -405,4 +405,14 @@ const cr2 = await app.verCaso(U, dr.caso.id);
 assert.ok(cr2.resumenCliente && /\bmi\b|\bme\b|\bel auto\b/i.test(cr2.resumenCliente), 'resumen en primera persona');
 ok('el problema queda resumido en primera persona para el mensaje del cliente al taller');
 
+// Panel: rubro y contacto a mano
+const AD = 'admin@autoinfinity.com.ar', tx = dbf.T.talleres[0];
+await app.editarContactoTaller(AD, tx.id, { email: 'Taller@Mail.com', telefono: '4799-1111', whatsapp: '11 5555 6666' });
+assert.equal(dbf.T.talleres.find(t => t.id === tx.id).email, 'taller@mail.com'); assert.equal(dbf.T.talleres.find(t => t.id === tx.id).whatsapp, '11 5555 6666');
+await tiraAviso(app.editarContactoTaller(AD, tx.id, { email: 'malmail' }), 'mail inválido rechazado');
+await tiraAviso(app.cambiarRubroTaller(AD, tx.id, 'inventado'), 'rubro inválido rechazado');
+await app.cambiarRubroTaller(AD, tx.id, 'repuestos');
+assert.equal(dbf.T.talleres.find(t => t.id === tx.id).tipo, 'repuestos'); ok('contacto y rubro "repuestos" cargados a mano desde el panel');
+await assert.rejects(app.cambiarRubroTaller(U, tx.id, 'mecánica'));
+
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

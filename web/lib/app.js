@@ -131,9 +131,10 @@ const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'Si te falta un dato clave para saber qué es o qué tan grave es, hacé UNA pregunta corta con 2 a 4 opciones para tocar. ' +
   'Si dudás de la gravedad, elegí la más alta. Si hay riesgo (humo, fuego, frenos, temperatura, luz de aceite en rojo), ' +
   'la seguridad va primero: qué hacer ya y qué NO hacer (por ejemplo, si sale vapor no abrir el capot ni el radiador porque quema). ' +
+  'Sé MUY breve y directa: nada de introducciones, repeticiones ni explicaciones largas. Qué puede ser, qué hacer ahora y el próximo paso. ' +
   'Respondé SOLO JSON, uno de estos dos: ' +
-  '{"pregunta":"...","opciones":["...","..."]} o {"titulo":"frase corta","explicacion":"qué es y qué puede pasar, 2 o 3 oraciones",' +
-  '"seguridad":"indicaciones de seguridad, o vacío si no hay riesgo","queHacer":"el siguiente paso concreto",' +
+  '{"pregunta":"...","opciones":["...","..."]} o {"titulo":"frase corta","explicacion":"qué puede ser, UNA sola oración de máximo 20 palabras, sin rodeos ni tecnicismos",' +
+  '"seguridad":"solo si hay riesgo: qué hacer o no hacer ahora, máximo 2 frases cortas; si no hay riesgo, vacío","queHacer":"el siguiente paso concreto, una frase de máximo 15 palabras",' +
   '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, escrito como acción en infinitivo que sigue a la palabra necesita (ej: revisar un ruido en el motor), máximo 12 palabras, SIN nombrar el auto",' +
   '"resumenCliente":"el problema contado en primera persona, como se lo escribiría el cliente a un taller por WhatsApp, en castellano rioplatense, 1 o 2 oraciones, sin nombrar el auto (ej: después de que me hicieron la distribución, el auto anduvo bien un tiempo y ahora tira humo azulado y tiene poca fuerza)"}';
 const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
@@ -554,7 +555,9 @@ async function buscarEnGoogle(lat, lng, tipo, radioKm) {
   const lugares0 = await buscarLugares(textoBusqueda(tipo), lat, lng, radioKm);
   const gids = lugares0.map(p => p.id);
   const ya = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', tipo).in('google_id', gids))).map(t => t.google_id) : [];
-  let lugares = lugares0.filter(p => (p.internationalPhoneNumber || p.websiteUri) && !ya.includes(p.id) &&
+  // Las casas de repuestos que Hernán archivó a mano no vuelven a entrar como talleres
+  const repu = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', 'repuestos').in('google_id', gids))).map(t => t.google_id) : [];
+  let lugares = lugares0.filter(p => (p.internationalPhoneNumber || p.websiteUri) && !ya.includes(p.id) && !repu.includes(p.id) &&
     (admiteGnc(tipo) || !esSoloGnc(p.displayName.text)) &&
     distancia(lat, lng, p.location.latitude, p.location.longitude) <= radioKm);
   // Google mezcla rubros: la IA (modelo barato) se queda solo con los que hacen este trabajo
@@ -585,14 +588,14 @@ async function buscarTalleres(a, tipo, cuantos, minimo) {
     await q(db().from('autos').update({ lat, lng }).eq('id', a.id));
     a.lat = lat; a.lng = lng;
   }
-  const cerca = async km => (await talleresCerca(lat, lng, km, tipo)).filter(t => t.en_lista !== 'no' && t.telefono && (admiteGnc(tipo) || !esSoloGnc(t.nombre)));
+  const cerca = async km => (await talleresCerca(lat, lng, km, tipo)).filter(t => t.en_lista !== 'no' && (t.telefono || t.whatsapp) && (admiteGnc(tipo) || !esSoloGnc(t.nombre)));
   let lista = [];
   for (const km of radiosDe(tipo)) {
     lista = await cerca(km);
     if (lista.length < cuantos && await buscarEnGoogle(lat, lng, tipo, km)) lista = await cerca(km);
     if (lista.length >= minimo) break;
   }
-  const puntaje = t => (t.en_lista === 'si' ? 1000 : 0) + (esCelular(t.telefono) ? 100 : 0) + Number(t.rating) * Math.log10(Number(t.resenas) + 1) - t.km;
+  const puntaje = t => (t.en_lista === 'si' ? 1000 : 0) + (esCelular(t.whatsapp || t.telefono) ? 100 : 0) + Number(t.rating) * Math.log10(Number(t.resenas) + 1) - t.km;
   const buenos = lista.filter(t => t.en_lista === 'si' || (Number(t.rating) >= 4 && Number(t.resenas) >= 10));
   const resto = lista.filter(t => !buenos.includes(t));
   return buenos.sort((x, y) => puntaje(y) - puntaje(x)).concat(resto.sort((x, y) => puntaje(y) - puntaje(x))).slice(0, cuantos);
@@ -1095,7 +1098,7 @@ export async function panelDatos(email) {
     const calif = elegidos.filter(c => c.calificacion);
     const tel = t.whatsapp || t.telefono;
     return { id: t.id, nombre: t.nombre, tipo: t.tipo, telefono: tel || '', wa: waLink(tel, ''), email: t.email || '', direccion: t.direccion || '',
-      rating: Number(t.rating) || 0, resenas: Number(t.resenas) || 0, lista: t.en_lista || '', invitado: t.invitado || '', contacto: t.contacto || '',
+      telRaw: t.telefono || '', waRaw: t.whatsapp || '', rating: Number(t.rating) || 0, resenas: Number(t.resenas) || 0, lista: t.en_lista || '', invitado: t.invitado || '', contacto: t.contacto || '',
       googleId: t.google_id || '', alta: fd(t.creado),
       pedidos: env.length, respuestas: cots.filter(c => c.taller_id === t.id).length, elegido: elegidos.length,
       calif: calif.length ? Math.round(calif.reduce((s, c) => s + c.calificacion, 0) / calif.length * 10) / 10 : 0, califN: calif.length,
@@ -1202,6 +1205,38 @@ async function marcarListaTodos(tallerId, valor, extra) {
 export async function marcarLista(email, tallerId, valor) {
   soloAdmin(email);
   await marcarListaTodos(tallerId, valor === 'no' ? 'no' : valor === 'si' ? 'si' : null);
+  return panelAdmin(email);
+}
+// Cambia el rubro de un taller a mano. 'repuestos' = casa de repuestos: queda archivada, no aparece en ningún pedido ni lista
+export async function cambiarRubroTaller(email, tallerId, rubro) {
+  soloAdmin(email);
+  rubro = String(rubro || '');
+  if (rubro !== 'repuestos' && !RUBROS.includes(rubro)) aviso('Rubro inválido');
+  const t = await q(db().from('talleres').select('id,google_id,tipo').eq('id', tallerId).maybeSingle());
+  if (!t) aviso('Taller no encontrado');
+  if (t.tipo === rubro) return panelAdmin(email);
+  // Si ya existe el mismo lugar con ese rubro (unique google_id+tipo), no se duplica: se borra el que sobra
+  if (t.google_id) {
+    const igual = await q(db().from('talleres').select('id').eq('google_id', t.google_id).eq('tipo', rubro).maybeSingle());
+    if (igual) aviso('Ese taller ya está cargado como ' + rubro);
+  }
+  await q(db().from('talleres').update({ tipo: rubro }).eq('id', t.id));
+  if (rubro === 'repuestos') await q(db().from('envios').update({ estado: 'no cotiza' }).eq('taller_id', t.id).eq('estado', 'pendiente'));
+  return panelAdmin(email);
+}
+// Mail, teléfono y WhatsApp de un taller, cargados a mano (se aplican a todas las filas del mismo lugar de Google)
+export async function editarContactoTaller(email, tallerId, d) {
+  soloAdmin(email);
+  d = d || {};
+  const mail = String(d.email || '').trim().toLowerCase().slice(0, 120);
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) aviso('Ese mail no parece válido');
+  const limpiar = x => String(x || '').replace(/[^\d+ ()-]/g, '').trim().slice(0, 30);
+  const tel = limpiar(d.telefono), wa = limpiar(d.whatsapp);
+  const t = await q(db().from('talleres').select('id,google_id').eq('id', tallerId).maybeSingle());
+  if (!t) aviso('Taller no encontrado');
+  const cambios = { email: mail, telefono: tel, whatsapp: wa };
+  if (t.google_id) await q(db().from('talleres').update(cambios).eq('google_id', t.google_id));
+  else await q(db().from('talleres').update(cambios).eq('id', t.id));
   return panelAdmin(email);
 }
 export async function marcarAvisado(email, casoId) {
