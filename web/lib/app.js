@@ -62,6 +62,7 @@ export const BUSQUEDA = {
   'lubricentro': 'lubricentro cambio de aceite y filtros'
 };
 const RUBROS = Object.keys(BUSQUEDA);
+const RUBRO_REPUESTOS = 'casa de repuestos'; // rubro cargado a mano desde el panel; todavía no se ofrece en los pedidos
 // Los talleres de GNC solo trabajan en el equipo de gas: no se ofrecen para ningún otro rubro
 const esSoloGnc = nombre => /\b(gnc|gnv|gas natural)\b/i.test(String(nombre || '')) &&
   !/mec[aá]nic|service|lubric|gomer|chapa|el[eé]ctric|multimarca|integral|repuesto/i.test(String(nombre || ''));
@@ -555,8 +556,8 @@ async function buscarEnGoogle(lat, lng, tipo, radioKm) {
   const lugares0 = await buscarLugares(textoBusqueda(tipo), lat, lng, radioKm);
   const gids = lugares0.map(p => p.id);
   const ya = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', tipo).in('google_id', gids))).map(t => t.google_id) : [];
-  // Las casas de repuestos que Hernán archivó a mano no vuelven a entrar como talleres
-  const repu = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', 'repuestos').in('google_id', gids))).map(t => t.google_id) : [];
+  // Las casas de repuestos que Hernán clasificó a mano no vuelven a entrar como talleres de otro rubro
+  const repu = gids.length ? (await q(db().from('talleres').select('google_id').eq('tipo', RUBRO_REPUESTOS).in('google_id', gids))).map(t => t.google_id) : [];
   let lugares = lugares0.filter(p => (p.internationalPhoneNumber || p.websiteUri) && !ya.includes(p.id) && !repu.includes(p.id) &&
     (admiteGnc(tipo) || !esSoloGnc(p.displayName.text)) &&
     distancia(lat, lng, p.location.latitude, p.location.longitude) <= radioKm);
@@ -1207,11 +1208,11 @@ export async function marcarLista(email, tallerId, valor) {
   await marcarListaTodos(tallerId, valor === 'no' ? 'no' : valor === 'si' ? 'si' : null);
   return panelAdmin(email);
 }
-// Cambia el rubro de un taller a mano. 'repuestos' = casa de repuestos: queda archivada, no aparece en ningún pedido ni lista
+// Cambia el rubro de un taller a mano. 'casa de repuestos' es un rubro más (para cuando haya pedidos de repuestos); Infi todavía no lo usa para los pedidos de taller
 export async function cambiarRubroTaller(email, tallerId, rubro) {
   soloAdmin(email);
   rubro = String(rubro || '');
-  if (rubro !== 'repuestos' && !RUBROS.includes(rubro)) aviso('Rubro inválido');
+  if (rubro !== RUBRO_REPUESTOS && !RUBROS.includes(rubro)) aviso('Rubro inválido');
   const t = await q(db().from('talleres').select('id,google_id,tipo').eq('id', tallerId).maybeSingle());
   if (!t) aviso('Taller no encontrado');
   if (t.tipo === rubro) return panelAdmin(email);
@@ -1221,7 +1222,6 @@ export async function cambiarRubroTaller(email, tallerId, rubro) {
     if (igual) aviso('Ese taller ya está cargado como ' + rubro);
   }
   await q(db().from('talleres').update({ tipo: rubro }).eq('id', t.id));
-  if (rubro === 'repuestos') await q(db().from('envios').update({ estado: 'no cotiza' }).eq('taller_id', t.id).eq('estado', 'pendiente'));
   return panelAdmin(email);
 }
 // Mail, teléfono y WhatsApp de un taller, cargados a mano (se aplican a todas las filas del mismo lugar de Google)

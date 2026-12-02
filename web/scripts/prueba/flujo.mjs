@@ -411,8 +411,8 @@ await app.editarContactoTaller(AD, tx.id, { email: 'Taller@Mail.com', telefono: 
 assert.equal(dbf.T.talleres.find(t => t.id === tx.id).email, 'taller@mail.com'); assert.equal(dbf.T.talleres.find(t => t.id === tx.id).whatsapp, '11 5555 6666');
 await tiraAviso(app.editarContactoTaller(AD, tx.id, { email: 'malmail' }), 'mail inválido rechazado');
 await tiraAviso(app.cambiarRubroTaller(AD, tx.id, 'inventado'), 'rubro inválido rechazado');
-await app.cambiarRubroTaller(AD, tx.id, 'repuestos');
-assert.equal(dbf.T.talleres.find(t => t.id === tx.id).tipo, 'repuestos'); ok('contacto y rubro "repuestos" cargados a mano desde el panel');
+await app.cambiarRubroTaller(AD, tx.id, 'casa de repuestos');
+assert.equal(dbf.T.talleres.find(t => t.id === tx.id).tipo, 'casa de repuestos'); ok('contacto y rubro "casa de repuestos" cargados a mano desde el panel');
 await assert.rejects(app.cambiarRubroTaller(U, tx.id, 'mecánica'));
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

@@ -1006,7 +1006,7 @@ function panelTalleres() {
         En la base desde ${t.alta}${t.invitado ? ' · invitado: ' + esc(t.invitado) : ''}${t.elegido ? ' · elegido ' + t.elegido + ' veces' : ''}</div>` +
         t.opiniones.map(o => `<div style="font-size:14px;margin-top:6px">${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)} <span class="mu">${esc(o.quien)} · ${o.fecha}</span>${o.texto ? '<br>' + esc(o.texto) : ''}</div>`).join('') +
         `<label style="margin-top:10px">Rubro</label><select onchange="run('cambiarRubroTaller',['${t.id}',this.value],pintarAdmin,null,this)">` +
-        [...RUBROS_PANEL, 'repuestos'].map(r => `<option value="${esc(r)}"${r === t.tipo ? ' selected' : ''}>${r === 'repuestos' ? 'casa de repuestos (archivar)' : esc(r)}</option>`).join('') + `</select>
+        [...RUBROS_PANEL, 'casa de repuestos'].map(r => `<option value="${esc(r)}"${r === t.tipo ? ' selected' : ''}>${esc(r)}</option>`).join('') + `</select>
         <label>Mail</label><input id="ce${t.id}" value="${esc(t.email)}" placeholder="mail@taller.com" autocapitalize="off">
         <label>Teléfono</label><input id="ct${t.id}" value="${esc(t.telRaw)}" placeholder="11 1234 5678">
         <label>WhatsApp (el que responde)</label><input id="cw${t.id}" value="${esc(t.waRaw)}" placeholder="11 1234 5678">
