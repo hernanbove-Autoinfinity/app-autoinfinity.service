@@ -415,4 +415,16 @@ await app.cambiarRubroTaller(AD, tx.id, 'casa de repuestos');
 assert.equal(dbf.T.talleres.find(t => t.id === tx.id).tipo, 'casa de repuestos'); ok('contacto y rubro "casa de repuestos" cargados a mano desde el panel');
 await assert.rejects(app.cambiarRubroTaller(U, tx.id, 'mecánica'));
 
+// Bitácora: cada usuario ve solo lo de sus autos
+const V1 = 'vecino1@gmail.com', V2 = 'vecino2@gmail.com';
+const av1 = await app.agregarAuto(V1, { marca: 'Fiat', modelo: 'Cronos', patente: 'AA111AA', anio: 2021, km: 20000, direccion: 'Libertador 1500, Olivos' });
+const av2 = await app.agregarAuto(V2, { marca: 'Ford', modelo: 'Ka', patente: 'BB222BB', anio: 2018, km: 60000, direccion: 'Libertador 1500, Olivos' });
+const id1 = (av1.autos || [])[0].id;
+await app.agregarBitacora(V1, id1, { tipo: 'otro', nota: 'nota privada del vecino 1', fecha: '2026-11-01', km: 20000 });
+const h2 = await app.historial(V2), h1 = await app.historial(V1);
+assert.ok(h1.some(f => f.nota === 'nota privada del vecino 1') && h1.every(f => !/Ka\b/.test(f.auto)), 'vecino 1 ve lo suyo');
+assert.ok(h2.every(f => f.nota !== 'nota privada del vecino 1' && !/Cronos/.test(f.auto)), 'vecino 2 no ve lo del 1');
+await assert.rejects(app.historial(V2, id1)); await assert.rejects(app.agregarBitacora(V2, id1, { tipo: 'otro', nota: 'x', fecha: '2026-11-02', km: 1 }));
+assert.deepEqual((await app.inicio(V2)).autos.map(a => a.modelo), ['Ka']); ok('bitácora y autos: cada usuario ve solo los suyos (aunque vivan en la misma dirección)');
+
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);
