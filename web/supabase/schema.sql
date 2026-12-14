@@ -51,11 +51,29 @@ alter table autos    add column if not exists aviso_vtv text not null default ''
 alter table usuarios add column if not exists licencia_vence date;
 alter table usuarios add column if not exists aviso_licencia text not null default '';
 
--- Seguro (vigencia con aviso a los 7 días), dónde está radicado el auto (patente) y cuándo se pidió precio de seguro
+-- Seguro (vigencia con aviso a los 7 días) y dónde está radicado el auto (patente)
 alter table autos add column if not exists seguro_vence date;
 alter table autos add column if not exists aviso_seguro text not null default '';
 alter table autos add column if not exists radicacion text not null default '';
-alter table autos add column if not exists seguro_pedido_en timestamptz;
+
+-- Cotizaciones de seguro con el productor: pedido -> cotizado (Hernán sube el PDF) -> contacto (el cliente pide más info)
+create table if not exists seguro_pedidos (
+  id          uuid primary key default gen_random_uuid(),
+  email       text not null,
+  auto_id     uuid not null references autos(id) on delete cascade,
+  estado      text not null default 'pedido',   -- pedido | cotizado | contacto
+  titular     text not null default '',
+  nacimiento  text not null default '',
+  cobertura   text not null default '',
+  actual      text not null default '',
+  pdf         text not null default '',         -- ruta privada en Storage
+  telefono    text not null default '',
+  creado      timestamptz not null default now(),
+  cotizado_en timestamptz,
+  contacto_en timestamptz
+);
+create index if not exists seguro_pedidos_auto on seguro_pedidos (auto_id, creado desc);
+alter table seguro_pedidos enable row level security;
 
 -- Bitácora del auto: mantenimientos (service, distribución, cubiertas) y anotaciones manuales del cliente
 -- tipo: service | distribucion | cubiertas | otro. Sin fecha = el cliente dijo "no sé".

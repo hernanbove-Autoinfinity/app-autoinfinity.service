@@ -18,13 +18,15 @@ const DEF = {
   contactos: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), nombre: '', estado: 'nuevo' }),
   busquedas: () => ({ fecha: ahora() }),
   uso_ia: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), tipo: '' }),
-  mantenimientos: () => ({ id: crypto.randomUUID(), nota: '', fuente: 'manual', creado: ahora() })
+  mantenimientos: () => ({ id: crypto.randomUUID(), nota: '', fuente: 'manual', creado: ahora() }),
+  seguro_pedidos: () => ({ id: crypto.randomUUID(), estado: 'pedido', titular: '', nacimiento: '', cobertura: '', actual: '', pdf: '', telefono: '', creado: ahora(), cotizado_en: null, contacto_en: null })
 };
 const PK = { usuarios: ['email'], auto_usuarios: ['auto_id', 'email'], envios: ['caso_id', 'taller_id'], busquedas: ['clave'] };
 // Relaciones: tabla → { embebida: [campo propio, campo de la otra, uno|muchos] }
 const REL = {
   auto_usuarios: { autos: ['auto_id', 'id', 1] },
   autos: { auto_usuarios: ['id', 'auto_id', 'n'] },
+  seguro_pedidos: { autos: ['auto_id', 'id', 1] },
   casos: { autos: ['auto_id', 'id', 1], cotizaciones: ['id', 'caso_id', 'n'] },
   envios: { talleres: ['taller_id', 'id', 1] },
   cotizaciones: { talleres: ['taller_id', 'id', 1] }

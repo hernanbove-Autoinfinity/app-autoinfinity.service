@@ -368,9 +368,9 @@ function tarjetaVenc() {
   const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
   return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail antes de que venzan.</p>` +
     D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) +
-      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + patente(a)).join('') +
+      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a)).join('') +
     fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
-    `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir precio de seguro</button></div>`;
+    `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir cotizaciones de seguro</button></div>`;
 }
 const TXT_VENC = {
   vtv: ['VTV', 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).'],
@@ -413,23 +413,48 @@ function formPatente(autoId) {
 function radicacion(autoId, r, b) {
   run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (r === 'capital' || r === 'provincia') formPatente(autoId); else if (r === 'otro') formPatente(autoId); }, 'me', b);
 }
-// ---- Pedir precio de seguro: le llega al productor de la agencia, con permiso del cliente
+// ---- Cotizaciones de seguro: 1) pedido (sin contacto) -> 2) PDF en la app -> 3) "más info o asegurar" (ahí sí se pasa el contacto)
+function segEstado(a) {
+  const p = a.seguroPedido; if (!p) return '';
+  if (p.estado === 'pedido') return `<div class="env"><div>📨 <b>Cotización de seguro</b></div><div class="mu" style="font-size:14px">Pedido enviado. Te avisamos por mail cuando lleguen las cotizaciones.</div></div>`;
+  return `<div class="env"><div>📄 <b>Cotizaciones de seguro listas</b></div>
+    <div class="row" style="margin-top:8px"><button class="p" onclick="verPdfSeguro('${p.id}',this)">Ver cotizaciones</button>
+    ${p.estado === 'contacto' ? '' : `<button class="s" onclick="formMasInfoSeguro('${p.id}')">Quiero más info o asegurar</button>`}</div>
+    ${p.estado === 'contacto' ? '<div class="mu" style="font-size:14px;margin-top:6px">✅ El productor te va a contactar.</div>' : ''}</div>`;
+}
+function verPdfSeguro(id, b) {
+  run('verCotizacionSeguro', [id], r => abrir(`<h2>Cotizaciones de seguro</h2><p class="mu">Es el PDF que nos mandó el productor, con varias compañías y tipos de cobertura. Los precios pueden cambiar: confirmalos al contratar.</p>
+    <a class="btn p" href="${r.url}" target="_blank" rel="noopener">Abrir el PDF</a><button class="s" onclick="cerrar()">Cerrar</button>`), null, b);
+}
 function formSeguro(autoId) {
   autoId = autoId || D.autos[0].id;
-  abrir(`<h2>Pedir precio de seguro</h2>
-    <p class="mu">Le pasamos tu pedido a nuestro productor de seguros. Él cotiza en varias compañías y te contacta con las opciones. No tiene costo ni compromiso.</p>
+  abrir(`<h2>Pedir cotizaciones de seguro</h2>
+    <p class="mu">Le pedimos precios a nuestro productor de seguros. Te mostramos acá las cotizaciones (varias compañías). <b>No le pasamos tu teléfono ni tu mail</b> hasta que vos lo pidas. Sin costo ni compromiso.</p>
     ${D.autos.length > 1 ? `<label>Auto</label><select id="sa">${D.autos.map(a => `<option value="${a.id}"${a.id === autoId ? ' selected' : ''}>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</option>`).join('')}</select>` : `<input type="hidden" id="sa" value="${autoId}">`}
-    <label>Tu teléfono o WhatsApp</label><input id="st" type="tel" placeholder="11 1234 5678">
+    <label>Nombre y apellido del titular del auto</label><input id="stl" value="${esc(D.perfil.nombre)}" autocomplete="name">
+    <label>Fecha de nacimiento del titular (ayuda a cotizar, opcional)</label><input id="sn" type="date">
     <label>¿Qué cobertura buscás?</label>
-    <select id="sc"><option value="">No sé, que me asesore</option><option>terceros</option><option>terceros completo</option><option>todo riesgo</option></select>
+    <select id="sc"><option value="">No sé, que cotice las tres</option><option>terceros</option><option>terceros completo</option><option>todo riesgo</option></select>
     <label>Tu seguro de hoy y cuánto pagás (opcional)</label><input id="sp" placeholder="Ej: La Caja, $45.000 por mes">
-    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase mi nombre, mail, teléfono y los datos de mi auto (marca, modelo, año, patente y dirección) al productor de seguros para que me cotice.</span></label>
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase al productor de seguros el nombre del titular y los datos de mi auto (marca, modelo, año, patente y dirección) para cotizar.</span></label>
     <div class="err" id="me"></div>
-    <button class="p" onclick="enviarSeguro(this)">Pedir precios</button>`);
+    <button class="p" onclick="enviarSeguro(this)">Pedir cotizaciones</button>`);
 }
 function enviarSeguro(b) {
-  run('pedirPrecioSeguro', [{ autoId: $('sa').value, telefono: $('st').value, cobertura: $('sc').value, actual: $('sp').value, aceptado: $('sk').checked }],
-    d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pasamos tu pedido al productor. Te va a contactar con las opciones. Te mandamos un mail de confirmación.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
+  run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, cobertura: $('sc').value, actual: $('sp').value, aceptado: $('sk').checked }],
+    d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pedimos las cotizaciones al productor. Te avisamos por mail apenas lleguen y las ves acá en la app.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
+}
+function formMasInfoSeguro(id) {
+  abrir(`<h2>Más info o asegurar</h2>
+    <p class="mu">El productor te va a escribir o llamar para seguir con la cotización que te interese. Te contacta <b>de parte de Autoinfinity</b>.</p>
+    <label>Tu teléfono o WhatsApp</label><input id="st" type="tel" placeholder="11 1234 5678">
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase mi teléfono y mi mail al productor de seguros para que me contacte.</span></label>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="enviarMasInfo('${id}',this)">Que me contacte</button>`);
+}
+function enviarMasInfo(id, b) {
+  run('pedirMasInfoSeguro', [{ id, telefono: $('st').value, aceptado: $('sk').checked }],
+    d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pasamos tu contacto al productor. Te va a escribir o llamar de parte de Autoinfinity.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function guardarVenc(tipo, autoId, b) {
   run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], setD, 'me', b);
@@ -1083,7 +1108,7 @@ function mostrarPanel(quieto) {
   cerrar();
   const y = window.scrollY;
   const n = PX ? PX.numeros : {};
-  const pend = PA ? PA.pedidos.length + PA.cierres.length : 0;
+  const pend = PA ? PA.pedidos.length + PA.cierres.length + (PA.seguros || []).length : 0;
   let h = `<div class="top">${volver()}<button class="mini" onclick="verAdmin()">Actualizar</button></div><h2>Panel de administrador</h2>
     <div class="chips" style="margin-top:0">` + PTABS.map(([k, t]) => `<button class="chip mini2${PTAB === k ? ' on' : ''}" onclick="tabPanel('${k}')">${t}${k === 'pend' && pend ? ' · ' + pend : ''}${k === 'mensajes' && PX && PX.contactos.length ? ' · ' + PX.contactos.length : ''}</button>`).join('') + `</div>`;
   if (PTAB === 'pend') return pintarPendientes(PA, h);
@@ -1175,12 +1200,26 @@ function panelMensajes() {
     <a href="mailto:${esc(c.email)}" style="color:var(--ac);font-weight:600;font-size:14px">Responder por mail</a></div>`).join('');
 }
 const quienPide = (n, m) => (n ? esc(n) + ' · ' : '') + esc(m || '');
+function subirPdfSeguro(id, inp) {
+  const fl = inp.files[0]; if (!fl) return;
+  if (fl.size > 2.8 * 1024 * 1024) { alert('El PDF pesa más de 2,8 MB. Comprimilo y probá de nuevo.'); return; }
+  const rd = new FileReader();
+  rd.onload = () => run('subirCotizacionSeguro', [id, String(rd.result).split(',')[1]], pintarAdmin, null, null);
+  rd.readAsDataURL(fl);
+}
 function pintarPendientes(d, h) {
   d = d || { pedidos: [], cierres: [], base: null, whatsapp: {} };
   const w = d.whatsapp || {};
   h += `<p class="mu">WhatsApp automático: ${w.configurado ? (w.prueba ? '<b>modo prueba</b> (los mensajes te llegan a vos)' : '<b>activo</b>') : 'sin configurar (se mandan a mano)'}</p>`;
   if (!AQUI) h += `<p class="mu">No pude saber dónde estás (permiso de ubicación). Las distancias son desde donde duerme el auto.</p>`;
-  if (!d.pedidos.length && !d.cierres.length) h += `<p class="mu">No hay nada pendiente.</p>`;
+  d.seguros = d.seguros || [];
+  if (!d.pedidos.length && !d.cierres.length && !d.seguros.length) h += `<p class="mu">No hay nada pendiente.</p>`;
+  d.seguros.forEach(x => {
+    h += `<div class="card"><div class="mu">🛡️ Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div><b>${esc(x.auto)}</b> · ${esc(x.patente)}
+      <div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)} · ${esc(x.cobertura)}</div>
+      <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá y se lo mostramos al cliente (le llega un mail).</p>
+      <label class="btnfile p">📎 Subir PDF de cotización<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label></div>`;
+  });
   // Base de talleres por zona
   const b = d.base || { zonas: [], invitarWa: [], anotados: 0 };
   h += `<details class="grupo"><summary><b>🗺️ Base de talleres<span class="cnt">${b.anotados}</span></b><span class="mu">▾</span></summary>

@@ -166,6 +166,9 @@ export async function inicio(email) {
   const u = (await q(db().from('usuarios').select('*').eq('email', email).maybeSingle())) || {};
   const autos = await misAutos(email);
   const ids = autos.map(a => a.id);
+  // Cotizaciones de seguro (si la tabla todavía no existe, la app sigue andando)
+  const sp = ids.length ? await db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false }) : { data: [] };
+  for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
   const casos = ids.length ? await q(db().from('casos')
     .select('id,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
     .in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50)) : [];
@@ -220,34 +223,97 @@ export async function guardarRadicacion(email, d) {
   return inicio(email);
 }
 
-// "Pedir precio de seguro": el pedido le llega por mail al productor de seguros de la agencia (SEGURO_BROKER_EMAIL), que cotiza y contacta al cliente.
-// Solo sale con el permiso expreso del cliente; el productor responde directo al cliente (reply-to).
-export async function pedirPrecioSeguro(email, d) {
+// ---------------- Seguro: cotización con el productor de la agencia ----------------
+// Paso 1: el cliente pide cotizaciones. Al productor (SEGURO_BROKER_EMAIL) le llegan solo los datos del auto y del titular, SIN contacto del cliente.
+//         El productor responde un PDF a la agencia (reply-to = SEGURO_REPLY_TO o el primer admin) y Hernán lo sube en el panel.
+// Paso 2: el cliente ve el PDF en la app. Si quiere más info o asegurar, toca el botón: ahí recién se le pasan su teléfono y mail al productor ("de parte de Autoinfinity").
+const corto = id => String(id).slice(0, 8).toUpperCase();
+const destinosBroker = () => { const para = (env('SEGURO_BROKER_EMAIL') || '').split(',').map(x => x.trim()).filter(Boolean); return para.length ? para : admins(); };
+const respondeA = () => env('SEGURO_REPLY_TO') || admins()[0] || undefined;
+
+async function ultimoPedidoSeguro(autoId) {
+  const r = await db().from('seguro_pedidos').select('*').eq('auto_id', autoId).order('creado', { ascending: false }).limit(1);
+  if (r.error) { console.error('seguro_pedidos (falta correr el SQL nuevo)', r.error.message); aviso('Esta función se está activando. Probá de nuevo en un rato'); }
+  return (r.data || [])[0] || null;
+}
+
+export async function pedirCotizacionSeguro(email, d) {
   d = d || {};
-  if (!d.aceptado) aviso('Tenés que aceptar que le pasemos tus datos al productor de seguros');
+  if (!d.aceptado) aviso('Tenés que aceptar que le pasemos los datos de tu auto y tu nombre al productor de seguros');
   const a = await autoDe(email, d.autoId);
+  const titular = String(d.titular || '').trim().slice(0, 80);
+  if (titular.split(/\s+/).filter(Boolean).length < 2) aviso('Poné nombre y apellido del titular del auto');
+  const nacimiento = String(d.nacimiento || '').trim();
+  if (nacimiento && (!/^\d{4}-\d{2}-\d{2}$/.test(nacimiento) || isNaN(new Date(nacimiento + 'T12:00:00Z')))) aviso('Revisá la fecha de nacimiento');
+  const cobertura = ['terceros', 'terceros completo', 'todo riesgo'].includes(d.cobertura) ? d.cobertura : 'no sabe: que cotice las tres';
+  const actual = String(d.actual || '').trim().slice(0, 200);
+  const prev = await ultimoPedidoSeguro(a.id);
+  if (prev && prev.estado === 'pedido') aviso('Ya pedimos tus cotizaciones. Apenas lleguen te avisamos por mail');
+  if (prev && prev.cotizado_en && Date.now() - new Date(prev.cotizado_en).getTime() < 30 * 864e5) aviso('Ya tenés una cotización de los últimos 30 días para este auto. Mirala en la app');
+  const fila = await q(db().from('seguro_pedidos').insert({ email, auto_id: a.id, titular, nacimiento, cobertura, actual }).select().single());
+  const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
+  const cuerpo = 'Pedido de cotización de seguro #' + corto(fila.id) + ' (Autoinfinity). Por favor respondé a este mail con el PDF de las cotizaciones (compañías y tipos de cobertura).\n\n' +
+    'Titular: ' + titular + '\n' + (nacimiento ? 'Fecha de nacimiento: ' + nacimiento.split('-').reverse().join('/') + '\n' : '') + '\n' +
+    'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección donde duerme: ' + (a.direccion || '(sin cargar)') + '\n\n' +
+    'Cobertura que busca: ' + cobertura + '\n' + (actual ? 'Seguro actual y cuánto paga: ' + actual + '\n' : '') +
+    (a.seguro_vence ? 'Su seguro actual vence: ' + String(a.seguro_vence).slice(0, 10) + '\n' : '') +
+    '\nEl cliente todavía no pidió que lo contacten: primero mandanos las cotizaciones y, si le interesa, te pasamos sus datos de contacto.';
+  const ok = await mandarMail({ to: destinosBroker(), subject: 'Cotizar seguro #' + corto(fila.id) + ': ' + auto + (a.patente ? ' (' + a.patente + ')' : ''), text: cuerpo, replyTo: respondeA() });
+  if (!ok) { await db().from('seguro_pedidos').delete().eq('id', fila.id); aviso('No pude mandar el pedido ahora. Probá de nuevo en un rato'); }
+  if (env('SEGURO_BROKER_EMAIL')) await mandarMail({ to: admins(), subject: '(copia) Cotizar seguro #' + corto(fila.id) + ': ' + auto, text: 'Cliente: ' + email + '\n\n' + cuerpo });
+  await mandarMail({ to: [email], subject: 'Pedimos cotizaciones de seguro para tu ' + auto,
+    text: 'Hola! Le pedimos cotizaciones a nuestro productor de seguros para tu ' + auto + '. Apenas las tengamos te avisamos por mail y las ves en la app. No tiene costo ni compromiso.\n\nAutoinfinity Service' });
+  return inicio(email);
+}
+
+export async function verCotizacionSeguro(email, id) {
+  const p = await q(db().from('seguro_pedidos').select('*').eq('id', id).maybeSingle());
+  if (!p || !p.pdf) aviso('Todavía no hay cotización');
+  await autoDe(email, p.auto_id);
+  return { url: await linkFotoPrivada(p.pdf) };
+}
+
+// Hernán sube el PDF que le mandó el productor (desde el panel)
+export async function subirCotizacionSeguro(email, id, base64) {
+  soloAdmin(email);
+  const p = await q(db().from('seguro_pedidos').select('*').eq('id', id).maybeSingle());
+  if (!p) aviso('Pedido no encontrado');
+  const buf = Buffer.from(String(base64 || ''), 'base64');
+  if (buf.length < 100 || buf.slice(0, 4).toString() !== '%PDF') aviso('Ese archivo no es un PDF');
+  if (buf.length > 3 * 1024 * 1024) aviso('El PDF pesa más de 3 MB. Comprimilo y probá de nuevo');
+  const ruta = 'seguros/' + p.auto_id + '/' + crypto.randomUUID() + '.pdf';
+  const { error } = await db().storage.from('fotos').upload(ruta, buf, { contentType: 'application/pdf', upsert: true });
+  if (error) { console.error('Storage', error); aviso('No pude guardar el PDF. Probá de nuevo'); }
+  await q(db().from('seguro_pedidos').update({ pdf: ruta, estado: 'cotizado', cotizado_en: new Date().toISOString() }).eq('id', id));
+  const a = await q(db().from('autos').select('marca,modelo').eq('id', p.auto_id).single());
+  await mandarMail({ to: [p.email], subject: 'Ya están tus cotizaciones de seguro',
+    text: 'Hola! Ya tenés las cotizaciones de seguro para tu ' + lindo(a.marca + ' ' + a.modelo) + '. Entrá a la app, en "Seguro", y mirá el PDF con las opciones. Si alguna te interesa, tocá "Quiero más info o asegurar" y el productor te contacta.\n\n' + appUrl() + '\n\nAutoinfinity Service' });
+  return panelAdmin(email);
+}
+
+// Paso 2: el cliente quiere más info o asegurar. Recién acá el productor recibe su contacto
+export async function pedirMasInfoSeguro(email, d) {
+  d = d || {};
+  if (!d.aceptado) aviso('Tenés que aceptar que le pasemos tu contacto al productor de seguros');
+  const p = await q(db().from('seguro_pedidos').select('*').eq('id', d.id).maybeSingle());
+  if (!p || p.estado === 'pedido') aviso('Todavía no hay cotización');
+  const a = await autoDe(email, p.auto_id);
+  if (p.estado === 'contacto') aviso('Ya le pasamos tus datos al productor. Te va a contactar');
   const tel = String(d.telefono || '').replace(/[^\d+ ()-]/g, '').trim().slice(0, 30);
   if (tel.replace(/\D/g, '').length < 8) aviso('Poné un teléfono para que el productor te pueda llamar');
-  const cobertura = ['terceros', 'terceros completo', 'todo riesgo'].includes(d.cobertura) ? d.cobertura : 'no sabe, que lo asesore';
-  const actual = String(d.actual || '').trim().slice(0, 200);
-  if (a.seguro_pedido_en && Date.now() - new Date(a.seguro_pedido_en).getTime() < 24 * 3600e3) aviso('Ya pasamos tu pedido para este auto. El productor te va a contactar');
   const u = await asegurarUsuario(email);
-  const nombre = (u && u.nombre) || '';
-  const para = (env('SEGURO_BROKER_EMAIL') || '').split(',').map(x => x.trim()).filter(Boolean);
-  const destinos = para.length ? para : admins();
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
-  const cuerpo = 'Pedido de cotización de seguro, desde Autoinfinity Service. El cliente aceptó que le pasemos estos datos. Contactalo directamente (respondiendo este mail le escribís a él).\n\n' +
-    'Cliente: ' + (nombre || '(sin nombre cargado)') + '\nMail: ' + email + '\nTeléfono / WhatsApp: ' + tel + '\n\n' +
-    'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección donde duerme: ' + (a.direccion || '(sin cargar)') + '\n' +
-    'Cobertura que busca: ' + cobertura + '\n' + (actual ? 'Seguro actual y cuánto paga: ' + actual + '\n' : '') +
-    (a.seguro_vence ? 'Su seguro actual vence: ' + String(a.seguro_vence).slice(0, 10) + '\n' : '');
-  const ok = await mandarMail({ to: destinos, subject: 'Cotizar seguro: ' + auto + (a.patente ? ' (' + a.patente + ')' : ''), text: cuerpo, replyTo: email });
+  const cuerpo = 'Hola! Te escribo de parte de Autoinfinity. El cliente del pedido #' + corto(p.id) + ' vio tus cotizaciones y quiere más información o asegurar. ' +
+    'Ya tiene el contacto tuyo: por favor escribile o llamalo directamente. Respondiendo este mail le escribís a él.\n\n' +
+    'Titular: ' + p.titular + '\nMail: ' + email + '\nTeléfono / WhatsApp: ' + tel + '\n' + (u && u.nombre ? 'Nombre en la app: ' + u.nombre + '\n' : '') +
+    'Auto: ' + auto + ' · patente ' + (a.patente || '(sin cargar)') + '\n' +
+    '\nEl cliente llega a través de Autoinfinity, por lo que corresponde la comisión que tenemos acordada por esta operación.';
+  const ok = await mandarMail({ to: destinosBroker(), subject: 'Cliente de Autoinfinity quiere asegurar #' + corto(p.id) + ': ' + auto, text: cuerpo, replyTo: email });
   if (!ok) aviso('No pude mandar el pedido ahora. Probá de nuevo en un rato');
-  if (para.length) await mandarMail({ to: admins(), subject: '(copia) Cotizar seguro: ' + auto, text: cuerpo, replyTo: email });
-  const { error } = await db().from('autos').update({ seguro_pedido_en: new Date().toISOString() }).eq('id', a.id);
-  if (error) console.error('seguro_pedido_en (falta correr el SQL nuevo)', error.message);
-  await mandarMail({ to: [email], subject: 'Pedimos precios de seguro para tu ' + auto,
-    text: 'Hola' + (nombre ? ' ' + nombre : '') + '! Le pasamos tu pedido a nuestro productor de seguros. Te va a contactar al ' + tel + ' o por mail con las opciones. No tiene ningún costo ni compromiso.\n\nAutoinfinity Service' });
+  if (env('SEGURO_BROKER_EMAIL')) await mandarMail({ to: admins(), subject: '(copia) Cliente quiere asegurar #' + corto(p.id), text: cuerpo, replyTo: email });
+  await q(db().from('seguro_pedidos').update({ estado: 'contacto', telefono: tel, contacto_en: new Date().toISOString() }).eq('id', p.id));
+  await mandarMail({ to: [email], subject: 'El productor de seguros te va a contactar',
+    text: 'Hola! Le pasamos tu contacto al productor de seguros. Te va a escribir o llamar al ' + tel + ' de parte de Autoinfinity para seguir con la cotización que elegiste.\n\nAutoinfinity Service' });
   return inicio(email);
 }
 
@@ -1183,7 +1249,10 @@ export async function panelAdmin(email) {
     talleres: cEnv.filter(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido).map(e => ({
       nombre: e.talleres.nombre, wa: waLink(e.talleres.whatsapp || e.talleres.telefono, mensajeCierre(c)) }))
   }));
-  return { pedidos, cierres, base: await resumenBase(), whatsapp: { configurado: waConfigurado(), prueba: waModoPrueba() } };
+  const sg = await db().from('seguro_pedidos').select('*, autos(marca,modelo,anio,patente)').eq('estado', 'pedido').order('creado');
+  const seguros = (sg.data || []).map(x => ({ id: x.id, corto: corto(x.id), usuarioMail: x.email, titular: x.titular, cobertura: x.cobertura,
+    auto: x.autos ? x.autos.marca + ' ' + x.autos.modelo + ' ' + x.autos.anio : '', patente: x.autos ? x.autos.patente || '' : '', fecha: f(x.creado) }));
+  return { pedidos, cierres, seguros, base: await resumenBase(), whatsapp: { configurado: waConfigurado(), prueba: waModoPrueba() } };
 }
 // Todo lo que pasa en la app, para el panel de administrador
 export async function panelDatos(email) {
