@@ -17,7 +17,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#111;--card:#1c1c1e;--tx:#f2f2f2;--mu:#9a9aa0;--ac:#ff3b45;--pri:#48484a;--ln:#2c2c2e;--wa:#ffb340;--rojo:#ff5b5b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;line-height:1.4;-webkit-text-size-adjust:100%}
-.w{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom))}
+.w{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
 h1{font-size:22px;margin:0}
 h2{font-size:20px;margin:6px 0 14px}
 p{margin:8px 0}
@@ -50,6 +50,8 @@ label{font-size:14px;color:var(--mu);display:block;margin-bottom:4px}
 .badge{display:inline-block;color:#fff;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:700}
 .err{color:var(--rojo);font-size:14px;min-height:20px;margin-bottom:6px}
 .hide{display:none!important}
+#btn-inicio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;width:60px;height:60px;border-radius:50%;padding:0;margin:0;background:var(--pri);color:#fff;border:0;box-shadow:0 2px 10px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;line-height:1}
+#btn-inicio span{font-size:10px;font-weight:600;margin-top:1px}
 .bub{padding:12px 14px;border-radius:16px;margin:8px 0;max-width:88%}
 .bub.infi{background:var(--card);border:1px solid var(--ln)}
 .bub.cliente{background:var(--ac);color:#fff;margin-left:auto}
@@ -83,12 +85,13 @@ details summary{cursor:pointer;font-weight:600}
 .pie{display:flex;gap:8px;margin-top:14px}
 .pie button{flex:1;padding:12px;font-size:15px}
 .menu button{margin-bottom:8px;text-align:left;padding:14px 16px}
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:10}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:30}
 #modal .card{width:100%;max-width:480px;margin:0 auto;border-radius:22px 22px 0 0;padding-bottom:calc(30px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
 </style>
 </head>
 <body>
 <div class="w" id="app"><p class="mu">Cargando…</p></div>
+<button id="btn-inicio" class="hide" onclick="irInicio()" aria-label="Ir al inicio">⌂<span>Inicio</span></button>
 <div id="modal" class="hide"><div class="card" id="mc"></div></div>
 
 <script>
@@ -153,12 +156,37 @@ function run(fn, args, ok, errId, btn) {
     .catch(e => { fin(); if (errId && $(errId)) $(errId).textContent = e.message; else alert(e.message); });
 }
 let ENCASO = null; // pedido abierto en pantalla (para ir actualizándolo en vivo)
-function view(h) { ENCASO = null; $('app').innerHTML = h; window.scrollTo(0, 0); }
-function cargando(t) { view('<p class="mu">' + (t || 'Cargando…') + '</p>'); }
+// ---- Navegación: "Atrás" arriba a la izquierda y botón redondo "Inicio" abajo a la izquierda en todas las pantallas
+let HIST = [], PANT = null, SIN_NAV = false;
+const llave = h => { const m = /<h2[^>]*>([^<]{1,60})/.exec(h); return m ? m[1] : (SIN_NAV ? 'inicio' : h.replace(/<[^>]+>/g, '').slice(0, 40)); };
+function pintarVista(h, esInicio) {
+  const conNav = !esInicio && !!(D && D.perfil && D.perfil.nombre !== undefined);
+  if (conNav && h.indexOf('data-nav') < 0) h = `<div class="top">${volver()}</div>` + h;
+  $('app').innerHTML = h; window.scrollTo(0, 0);
+  $('btn-inicio').classList.toggle('hide', !conNav);
+}
+function view(h) {
+  const inicio = SIN_NAV; SIN_NAV = false;
+  ENCASO = null;
+  const k = inicio ? 'inicio' : llave(h);
+  // pantalla nueva: la anterior queda en la pila (si es la misma pantalla repintada, no)
+  if (PANT && PANT.k !== k) { HIST.push(PANT); if (HIST.length > 30) HIST.shift(); history.pushState({ a: 1 }, ''); }
+  PANT = { k, h, inicio };
+  pintarVista(h, inicio);
+}
+function atras() { if (HIST.length) history.back(); else irInicio(); }
+window.addEventListener('popstate', () => {
+  cerrar();
+  const p = HIST.pop();
+  if (!p || p.inicio) { HIST = []; PANT = null; if (D && D.perfil) { SIN_NAV = true; home(); } return; }
+  PANT = p; ENCASO = null; pintarVista(p.h, false);
+});
+function irInicio() { HIST = []; PANT = null; cargar(); }
+function cargando(t) { SIN_NAV = false; pintarVista('<p class="mu">' + (t || 'Cargando…') + '</p>', true); }
 function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
 function cerrar() { $('modal').classList.add('hide'); }
 $('modal').onclick = e => { if (e.target.id === 'modal') cerrar(); };
-const volver = (t, fn) => `<button class="mini" onclick="${fn || 'cargar()'}">← ${t || 'Inicio'}</button>`;
+const volver = (t, fn) => fn ? `<button class="mini" data-nav onclick="${fn}">‹ ${t || 'Atrás'}</button>` : `<button class="mini" data-nav onclick="atras()">‹ Atrás</button>`;
 // Logo: si todavía no está el archivo, muestra el nombre en texto
 const marca = () => `<div class="marca"><picture><source srcset="/logo-service-oscuro.png" media="(prefers-color-scheme: dark)"><img src="/logo-service-claro.png" alt="Autoinfinity Service"></picture></div>`;
 
@@ -180,6 +208,7 @@ function achicar(archivo, max) {
 
 // ================= INGRESO (código de 6 números por mail) =================
 function login() {
+  D = { autos: [], perfil: null, activos: [], admin: false }; HIST = []; PANT = null; SIN_NAV = true; $('btn-inicio').classList.add('hide');
   view(`<div class="top">${marca()}</div>
     <p class="mu" style="margin-bottom:20px">Tu auto, siempre al día.</p>
     <div class="card">
@@ -220,17 +249,18 @@ async function verificar(b) {
   cargar();
 }
 async function salir() { cerrar(); await SB.auth.signOut(); login(); }
-function cargar() { cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); }); }
+function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); }); }
 function setD(d) { D = d; cerrar(); home(); }
 function pedirNombre() {
   abrir(`<h2>¡Bienvenido!</h2><p class="mu">¿Cómo te llamás?</p>
     <input id="pn1" placeholder="Tu nombre" autocomplete="given-name">
     <div class="err" id="me"></div>
-    <button class="p" onclick="run('guardarPerfil',[Object.assign({},D.perfil,{nombre:$('pn1').value.trim()})],setD,'me',this)">Listo</button>`);
+    <button class="p" onclick="run('guardarPerfil',[Object.assign({},D.perfil,{nombre:$('pn1').value.trim()})],d=>{setD(d);bienvenida()},'me',this)">Listo</button>`);
 }
 
 // ================= INICIO =================
 function home() {
+  SIN_NAV = true;
   let h = `<div class="top">${marca()}</div>`;
   // Pedidos agrupados: cada grupo es una carpeta que se abre al tocarla
   [['listo', '📋 Informes listos', true], ['esperando', '⏳ Esperando cotizaciones', false], ['calificar', '⭐ Para calificar', false]].forEach(([g, nombre, abierto]) => {
@@ -267,6 +297,7 @@ function home() {
       <button class="s" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button>
     </div>`;
   });
+  if (D.autos.length) h += tarjetaVenc();
   h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
     <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
     <div class="pie"><button class="s" onclick="verHistorial()">Bitácora</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
@@ -317,12 +348,68 @@ function menuPerfil() {
   abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
     <div class="menu">
       <button class="s" onclick="formPerfil()">👤 Mis datos, mecánico y seguro</button>
+      <button class="s" onclick="comoInstalar()">📲 Cómo instalar la app</button>
       <button class="s" onclick="formContacto()">✉️ Contactanos</button>
       <a class="btn s" href="/legal.html">📄 Términos y privacidad</a>
       ${D.admin ? `<button class="s" onclick="verAdmin()">🛠 Panel Autoinfinity</button>` : ''}
       <button class="s" onclick="salir()">Salir</button>
     </div>`);
 }
+
+// ================= VENCIMIENTOS (VTV y licencia) =================
+const fechaVenc = iso => iso ? iso.split('-').reverse().join('/') : '';
+function textoVenc(dias, iso) {
+  if (dias == null) return '<span class="mu">Tocá para cargar la fecha</span>';
+  const t = dias < 0 ? 'venció hace ' + (-dias) + (dias === -1 ? ' día' : ' días') : dias === 0 ? 'vence hoy' : 'vence en ' + dias + (dias === 1 ? ' día' : ' días');
+  return `<span class="mu">${fechaVenc(iso)} · </span><b style="color:${dias <= 30 ? 'var(--rojo)' : 'var(--tx)'}">${t}</b>`;
+}
+function tarjetaVenc() {
+  const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
+  return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail 30 y 7 días antes.</p>` +
+    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`)).join('') +
+    fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) + `</div>`;
+}
+function formVenc(tipo, autoId) {
+  const a = autoId ? D.autos.find(x => x.id === autoId) : null;
+  const actual = tipo === 'vtv' ? a.vtvVence : D.perfil.licenciaVence;
+  abrir(`<h2>${tipo === 'vtv' ? 'VTV · ' + esc(a.marca) + ' ' + esc(a.modelo) : 'Licencia de conducir'}</h2>
+    <p class="mu">${tipo === 'vtv' ? 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).' : 'Fecha de vencimiento (está en el frente de la licencia).'}</p>
+    <input id="vf" type="date" value="${esc(actual)}">
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarVenc('${tipo}','${autoId || ''}',this)">Guardar</button>
+    ${actual ? `<button class="s" style="margin-top:10px" onclick="$('vf').value='';guardarVenc('${tipo}','${autoId || ''}',this)">Borrar fecha</button>` : ''}`);
+}
+function guardarVenc(tipo, autoId, b) {
+  run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], setD, 'me', b);
+}
+
+// ================= BIENVENIDA E INSTALACIÓN =================
+let INSTALAR = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALAR = e; });
+const instalada = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+function pasosInstalar() {
+  if (instalada()) return '<p class="mu">✅ Ya la tenés instalada.</p>';
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua);
+  const enApp = /FBAN|FBAV|Instagram|WhatsApp|Line\//.test(ua);
+  let h = '<h3 style="margin:14px 0 6px">📲 Dejala en tu pantalla de inicio</h3><p class="mu" style="margin-top:0">Así la abrís como cualquier app, sin buscar el link.</p>';
+  if (enApp) h += '<p class="aviso" style="margin:8px 0">Estás en el navegador de otra app. Abrí este link en <b>' + (ios ? 'Safari' : 'Chrome') + '</b> para poder instalarla.</p>';
+  if (ios) h += '<ol style="padding-left:20px;margin:6px 0"><li>Abrila en <b>Safari</b>.</li><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elegí <b>Agregar a pantalla de inicio</b> y tocá <b>Agregar</b>.</li></ol>';
+  else if (android) h += INSTALAR ? '<button class="p" onclick="instalarApp(this)">Instalar la app</button>'
+    : '<ol style="padding-left:20px;margin:6px 0"><li>Abrila en <b>Chrome</b>.</li><li>Tocá los <b>tres puntitos ⋮</b> de arriba.</li><li>Elegí <b>Instalar app</b> o <b>Agregar a pantalla de inicio</b>.</li></ol>';
+  else h += '<p class="mu">En la computadora podés dejarla como acceso directo desde el menú de tu navegador. En el celular se instala desde Safari (iPhone) o Chrome (Android).</p>';
+  return h;
+}
+function instalarApp(b) { if (!INSTALAR) return; INSTALAR.prompt(); INSTALAR.userChoice.finally(() => { INSTALAR = null; cerrar(); }); }
+function bienvenida() {
+  try { localStorage.setItem('bienvenida', '1'); } catch (e) {}
+  abrir(`<h2>¡Bienvenido a Autoinfinity Service!</h2>
+    <p style="margin:0 0 8px">Tu auto, siempre al día:</p>
+    <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y las cubiertas.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Infi te orienta y te muestra talleres cerca.</li></ul>
+    ${pasosInstalar()}
+    <button class="p" style="margin-top:14px" onclick="cerrar()">Empezar</button>`);
+}
+function comoInstalar() { abrir(`<h2>Instalar la app</h2>${pasosInstalar()}<button class="s" style="margin-top:12px" onclick="cerrar()">Cerrar</button>`); }
+function hayBienvenida() { try { return !localStorage.getItem('bienvenida'); } catch (e) { return false; } }
 
 // ================= AUTOS =================
 function formAuto() {
@@ -604,7 +691,7 @@ function abrirCaso(id, panel) { DESDE_PANEL = !!panel; cerrar(); cargando(); ABI
 
 function pintarCaso(c) {
   CASO = c;
-  let h = `<div class="top">${DESDE_PANEL ? volver('Panel', 'mostrarPanel()') : volver()}</div><div class="mu">${esc(c.auto)} · ${c.fecha}</div><h2>${esc(c.titulo)}</h2>`;
+  let h = `<div class="top">${volver()}</div><div class="mu">${esc(c.auto)} · ${c.fecha}</div><h2>${esc(c.titulo)}</h2>`;
 
   if (c.estado === 'nuevo') {
     h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>` + (c.lista
@@ -975,7 +1062,7 @@ function panelPedidos() {
   let h = `<div class="chips">` + fil.map(([k, t]) => `<button class="chip mini2${PFIL === k ? ' on' : ''}" onclick="PFIL='${k}';mostrarPanel(true)">${t}</button>`).join('') + `</div>`;
   if (!lista.length) return h + '<p class="mu">No hay pedidos.</p>';
   return h + lista.map(p => `<div class="card tap" onclick="abrirCaso('${p.id}',true)" style="padding:12px 14px">
-    <div class="mu" style="font-size:13px">${p.fecha} · ${esc(p.usuario)} · ${esc(p.auto)}</div>
+    <div class="mu" style="font-size:13px">${p.fecha} · 👤 ${quienPide(p.usuario === p.usuarioMail ? '' : p.usuario, p.usuarioMail)} · ${esc(p.auto)}</div>
     <div class="fila"><b>${esc(p.titulo)}</b><span class="mu" style="font-size:13px;white-space:nowrap">${p.lista && p.estado === 'listo' ? 'Lista de talleres' : (ESTADOS_PED[p.estado] || p.estado)}</span></div>
     <div class="mu" style="font-size:13px">${esc(p.rubro)}${p.talleres ? ' · ' + p.talleres + ' talleres · ' + p.enviados + ' enviados · <b>' + p.respuestas + ' respuestas</b>' : ''}${p.estado === 'cotizando' ? ' · vence ' + p.vence : ''}</div>
     ${p.elegido ? `<div style="font-size:14px;margin-top:4px">✓ Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
@@ -1035,6 +1122,7 @@ function panelMensajes() {
     <div style="white-space:pre-wrap;margin-top:4px">${esc(c.texto)}</div>
     <a href="mailto:${esc(c.email)}" style="color:var(--ac);font-weight:600;font-size:14px">Responder por mail</a></div>`).join('');
 }
+const quienPide = (n, m) => (n ? esc(n) + ' · ' : '') + esc(m || '');
 function pintarPendientes(d, h) {
   d = d || { pedidos: [], cierres: [], base: null, whatsapp: {} };
   const w = d.whatsapp || {};
@@ -1060,6 +1148,7 @@ function pintarPendientes(d, h) {
     const auto = p.autoLat ? { lat: p.autoLat, lng: p.autoLng } : null;
     const pendientes = p.envios.filter(e => e.estado === 'pendiente' && e.celular).length;
     h += `<div class="card"><div class="mu">vence ${p.vence} · ${esc(p.auto)}</div>
+      <div class="mu">👤 Lo pidió: <b>${quienPide(p.usuario, p.usuarioMail)}</b></div>
       <div class="fila"><b>${esc(p.titulo)}</b><span class="tap" style="color:var(--ac);font-size:14px" onclick="abrirCaso('${p.casoId}')">ver</span></div>
       ${w.configurado && pendientes ? `<button class="s" style="margin-top:8px" onclick="run('reenviarWhatsApp',['${p.casoId}'],pintarAdmin,null,this)">Mandar WhatsApp a los ${pendientes} pendientes</button>` : ''}`;
     p.envios.forEach(e => {
@@ -1092,7 +1181,7 @@ function pintarPendientes(d, h) {
     h += `<button class="s" style="margin-top:10px" onclick="formTaller('${p.casoId}')">+ Agregar taller a mano</button></div>`;
   });
   d.cierres.forEach(c => {
-    h += `<div class="card"><div class="mu">Avisar que se cerró</div><b>${esc(c.titulo)}</b>`;
+    h += `<div class="card"><div class="mu">Avisar que se cerró${c.usuarioMail ? ' · 👤 ' + esc(c.usuarioMail) : ''}</div><b>${esc(c.titulo)}</b>`;
     c.talleres.forEach(t => {
       h += `<div class="env fila"><span>${esc(t.nombre)}</span>${t.wa ? `<a href="${t.wa}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600">WhatsApp</a>` : ''}</div>`;
     });
@@ -1134,6 +1223,7 @@ function formTaller(casoId) {
       else if (kmAuto && d.autos.some(a => a.id === kmAuto)) formKm(kmAuto);
       else if (new URLSearchParams(location.search).get('caso')) abrirCaso(new URLSearchParams(location.search).get('caso'));
       else if (d.admin && new URLSearchParams(location.search).get('panel')) verAdmin();
+      else if (hayBienvenida()) bienvenida();
       if (location.search) history.replaceState(null, '', '/');
     });
   } catch (e) {

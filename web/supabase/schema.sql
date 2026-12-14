@@ -45,6 +45,12 @@ alter table autos add column if not exists distribucion text not null default ''
 alter table autos add column if not exists preguntas_hechas timestamptz;
 alter table autos add column if not exists aviso_mant text not null default '';
 
+-- Vencimientos: VTV (por auto) y licencia de conducir (por persona), con el aviso ya mandado ("fecha|30" o "fecha|7")
+alter table autos    add column if not exists vtv_vence date;
+alter table autos    add column if not exists aviso_vtv text not null default '';
+alter table usuarios add column if not exists licencia_vence date;
+alter table usuarios add column if not exists aviso_licencia text not null default '';
+
 -- Bitácora del auto: mantenimientos (service, distribución, cubiertas) y anotaciones manuales del cliente
 -- tipo: service | distribucion | cubiertas | otro. Sin fecha = el cliente dijo "no sé".
 create table if not exists mantenimientos (

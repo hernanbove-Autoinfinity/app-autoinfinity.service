@@ -181,9 +181,32 @@ export async function inicio(email) {
   return {
     email,
     perfil: { nombre: u.nombre || '', mecanicoNombre: u.mecanico_nombre || '', mecanicoTel: u.mecanico_tel || '',
-      seguroNombre: u.seguro_nombre || '', seguroTel: u.seguro_tel || '' },
+      seguroNombre: u.seguro_nombre || '', seguroTel: u.seguro_tel || '',
+      licenciaVence: u.licencia_vence ? String(u.licencia_vence).slice(0, 10) : '', licenciaDias: diasHasta(u.licencia_vence) },
     autos, activos, admin: esAdmin(email)
   };
+}
+
+// Vencimientos: la VTV es de un auto, la licencia es de la persona. Fecha vacía = borrar.
+export async function guardarVencimiento(email, d) {
+  d = d || {};
+  const tipo = d.tipo === 'licencia' ? 'licencia' : 'vtv';
+  let fecha = String(d.fecha || '').trim();
+  if (fecha) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + 'T12:00:00Z'))) aviso('Revisá la fecha');
+    const dias = diasHasta(fecha);
+    if (dias < -366 || dias > 365 * 15) aviso('Esa fecha no parece correcta. Revisala');
+  } else fecha = null;
+  let r;
+  if (tipo === 'vtv') {
+    await autoDe(email, d.autoId);
+    r = await db().from('autos').update({ vtv_vence: fecha, aviso_vtv: '' }).eq('id', d.autoId);
+  } else {
+    await asegurarUsuario(email);
+    r = await db().from('usuarios').update({ licencia_vence: fecha, aviso_licencia: '' }).eq('email', email);
+  }
+  if (r.error) { console.error('vencimientos (falta correr el SQL nuevo)', r.error.message); aviso('Esta función se está activando. Probá de nuevo en un rato'); }
+  return inicio(email);
 }
 
 export async function guardarPerfil(email, d) {
@@ -236,6 +259,8 @@ function recomendaciones(a, ms, est) {
   else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar las cubiertas. Podés pedir presupuestos.' });
   return r;
 }
+// Días que faltan para una fecha AAAA-MM-DD (negativo = ya venció); null si no hay fecha
+const diasHasta = fecha => fecha ? Math.round((new Date(String(fecha).slice(0, 10) + 'T12:00:00Z') - new Date(hoyISO() + 'T12:00:00Z')) / 864e5) : null;
 function calcular(a, filas) {
   filas = filas || [];
   const dias = (new Date(a.fecha_ultima) - new Date(a.fecha_primera)) / 864e5;
@@ -255,6 +280,7 @@ function calcular(a, filas) {
   return {
     id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion, patente: a.patente || '',
     distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas,
+    vtvVence: a.vtv_vence ? String(a.vtv_vence).slice(0, 10) : '', vtvDias: diasHasta(a.vtv_vence),
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
     proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
     mant: ms, recs: recomendaciones(a, ms, est),
@@ -997,7 +1023,38 @@ export async function avisos() {
     if (autos.length < 500) break;
     desde += 500;
   }
+  mandados += await avisosVencimientos().catch(e => { console.error('avisosVencimientos', e.message); return 0; });
   mandados += await recordatoriosCalificar().catch(e => { console.error('recordatoriosCalificar', e.message); return 0; });
+  return mandados;
+}
+
+// VTV y licencia: un mail a los 30 días y otro a los 7 (se anota ANTES de mandar, así nunca se repite)
+async function avisosVencimientos() {
+  let mandados = 0;
+  const etapa = dias => dias <= 7 ? 7 : dias <= 30 ? 30 : 0;
+  const fraseDias = dias => dias < 0 ? 'ya venció' : dias === 0 ? 'vence hoy' : 'vence en ' + dias + ' días';
+  const cuando = fecha => { const [y, m, d] = String(fecha).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
+  const autos = await q(db().from('autos').select('id,marca,modelo,vtv_vence,aviso_vtv,auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000));
+  for (const a of autos) {
+    const dias = diasHasta(a.vtv_vence), e = etapa(dias);
+    if (!e || String(a.aviso_vtv) === a.vtv_vence + '|' + e || (e === 30 && String(a.aviso_vtv) === a.vtv_vence + '|7')) continue;
+    const { error } = await db().from('autos').update({ aviso_vtv: a.vtv_vence + '|' + e }).eq('id', a.id);
+    if (error) { console.error('aviso_vtv', error.message); continue; }
+    const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
+    if (para.length && await mandarMail({ to: para, subject: 'La VTV de tu ' + auto + ' ' + fraseDias(dias),
+      text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + '). Sacá turno con tiempo para no quedar sin circular. ' +
+        'Cuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+  }
+  const users = await q(db().from('usuarios').select('email,licencia_vence,aviso_licencia').not('licencia_vence', 'is', null).limit(5000));
+  for (const u of users) {
+    const dias = diasHasta(u.licencia_vence), e = etapa(dias);
+    if (!e || String(u.aviso_licencia) === u.licencia_vence + '|' + e || (e === 30 && String(u.aviso_licencia) === u.licencia_vence + '|7')) continue;
+    const { error } = await db().from('usuarios').update({ aviso_licencia: u.licencia_vence + '|' + e }).eq('email', u.email);
+    if (error) { console.error('aviso_licencia', error.message); continue; }
+    if (await mandarMail({ to: [u.email], subject: 'Tu licencia de conducir ' + fraseDias(dias),
+      text: 'Hola! Tu licencia de conducir ' + fraseDias(dias) + ' (' + cuando(u.licencia_vence) + '). Renovala con tiempo: manejar con la licencia vencida es multa. ' +
+        'Cuando la renueves, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+  }
   return mandados;
 }
 
@@ -1037,12 +1094,15 @@ export async function panelAdmin(email) {
   await revisarVencidos();
   const casos = await q(db().from('casos').select('*, autos(*)').eq('estado', 'cotizando').order('vence').limit(50));
   const ids = casos.map(c => c.id);
+  const mails = [...new Set(casos.map(c => c.email).filter(Boolean))];
+  const nombresU = mails.length ? await q(db().from('usuarios').select('email,nombre').in('email', mails)) : [];
   const envios = ids.length ? await q(db().from('envios').select('*, talleres(*)').in('caso_id', ids)) : [];
   const filas = await contactados([...new Set(envios.map(e => e.taller_id))]);
   const pedidos = casos.map(c => {
     const a = c.autos;
     return {
       casoId: c.id, titulo: c.titulo, modo: c.modo, vence: f(c.vence), auto: a.marca + ' ' + a.modelo,
+      usuario: (nombresU.find(u => u.email === c.email) || {}).nombre || '', usuarioMail: c.email || '',
       autoLat: a.lat || null, autoLng: a.lng || null,
       envios: envios.filter(e => e.caso_id === c.id).map(e => {
         const t = e.talleres || {};
@@ -1064,7 +1124,7 @@ export async function panelAdmin(email) {
   const cIds = cerr.map(c => c.id);
   const cEnv = cIds.length ? await q(db().from('envios').select('*, talleres(*)').in('caso_id', cIds).eq('estado', 'respondio')) : [];
   const cierres = cerr.filter(c => cEnv.some(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido)).map(c => ({
-    casoId: c.id, titulo: c.titulo,
+    casoId: c.id, titulo: c.titulo, usuarioMail: c.email || '',
     talleres: cEnv.filter(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido).map(e => ({
       nombre: e.talleres.nombre, wa: waLink(e.talleres.whatsapp || e.talleres.telefono, mensajeCierre(c)) }))
   }));
@@ -1107,7 +1167,7 @@ export async function panelDatos(email) {
   });
   const ped = casos.map(c => ({
     id: c.id, fecha: f(c.fecha), tipo: c.tipo, titulo: c.titulo, estado: c.estado, modo: c.modo, lista: c.modo === 'lista', urgencia: c.urgencia, rubro: c.tipo_taller,
-    usuario: nombreDe(c.email), auto: nomAuto(autoDeId[c.auto_id]), vence: f(c.vence),
+    usuario: nombreDe(c.email), usuarioMail: c.email || '', auto: nomAuto(autoDeId[c.auto_id]), vence: f(c.vence),
     enviados: envios.filter(e => e.caso_id === c.id && e.estado !== 'pendiente' && e.estado !== 'lista').length, talleres: envios.filter(e => e.caso_id === c.id && e.estado !== 'lista').length,
     respuestas: cots.filter(x => x.caso_id === c.id).length,
     elegido: c.taller_elegido ? (tallerDeId[c.taller_elegido] || {}).nombre || '' : '', calificacion: c.calificacion || 0, comentario: c.comentario || ''

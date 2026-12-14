@@ -427,4 +427,19 @@ assert.ok(h2.every(f => f.nota !== 'nota privada del vecino 1' && !/Cronos/.test
 await assert.rejects(app.historial(V2, id1)); await assert.rejects(app.agregarBitacora(V2, id1, { tipo: 'otro', nota: 'x', fecha: '2026-11-02', km: 1 }));
 assert.deepEqual((await app.inicio(V2)).autos.map(a => a.modelo), ['Ka']); ok('bitácora y autos: cada usuario ve solo los suyos (aunque vivan en la misma dirección)');
 
+// Vencimientos: VTV (auto) y licencia (persona), aviso a los 30 y a los 7 días, una sola vez cada uno
+const dEn = n => new Date(Date.now() + n * 864e5 - 3 * 3600e3).toISOString().slice(0, 10);
+const dv = await app.inicio(V1); const idV = dv.autos[0].id;
+await tiraAviso(app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: '31/12/2026' }), 'fecha mal escrita rechazada');
+await assert.rejects(app.guardarVencimiento(V2, { tipo: 'vtv', autoId: idV, fecha: dEn(20) }));
+let dv2 = await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: dEn(20) });
+assert.equal(dv2.autos[0].vtvDias, 20);
+dv2 = await app.guardarVencimiento(V1, { tipo: 'licencia', fecha: dEn(5) }); assert.equal(dv2.perfil.licenciaDias, 5);
+let mv = enviados.mails.length; await app.avisos();
+const nuevos = enviados.mails.slice(mv).filter(m => /VTV|licencia/.test(m.subject));
+assert.equal(nuevos.length, 2, 'un aviso de VTV y uno de licencia'); await app.avisos();
+assert.equal(enviados.mails.slice(mv).filter(m => /VTV|licencia/.test(m.subject)).length, 2, 'no se repiten');
+dv2 = await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: '' }); assert.equal(dv2.autos[0].vtvVence, '');
+ok('vencimientos: VTV y licencia se guardan, avisan una vez (30 y 7 días) y se pueden borrar');
+
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);
