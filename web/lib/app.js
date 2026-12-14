@@ -190,7 +190,7 @@ export async function inicio(email) {
 // Vencimientos: la VTV es de un auto, la licencia es de la persona. Fecha vacía = borrar.
 export async function guardarVencimiento(email, d) {
   d = d || {};
-  const tipo = d.tipo === 'licencia' ? 'licencia' : 'vtv';
+  const tipo = ['licencia', 'seguro'].includes(d.tipo) ? d.tipo : 'vtv';
   let fecha = String(d.fecha || '').trim();
   if (fecha) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || isNaN(new Date(fecha + 'T12:00:00Z'))) aviso('Revisá la fecha');
@@ -198,14 +198,56 @@ export async function guardarVencimiento(email, d) {
     if (dias < -366 || dias > 365 * 15) aviso('Esa fecha no parece correcta. Revisala');
   } else fecha = null;
   let r;
-  if (tipo === 'vtv') {
+  if (tipo === 'vtv' || tipo === 'seguro') {
     await autoDe(email, d.autoId);
-    r = await db().from('autos').update({ vtv_vence: fecha, aviso_vtv: '' }).eq('id', d.autoId);
+    r = tipo === 'vtv' ? await db().from('autos').update({ vtv_vence: fecha, aviso_vtv: '' }).eq('id', d.autoId)
+      : await db().from('autos').update({ seguro_vence: fecha, aviso_seguro: '' }).eq('id', d.autoId);
   } else {
     await asegurarUsuario(email);
     r = await db().from('usuarios').update({ licencia_vence: fecha, aviso_licencia: '' }).eq('email', email);
   }
   if (r.error) { console.error('vencimientos (falta correr el SQL nuevo)', r.error.message); aviso('Esta función se está activando. Probá de nuevo en un rato'); }
+  return inicio(email);
+}
+
+// Dónde está radicado el auto (para mandarlo a pagar la patente a ARBA o a AGIP)
+export async function guardarRadicacion(email, d) {
+  d = d || {};
+  const r = ['capital', 'provincia', 'otro'].includes(d.radicacion) ? d.radicacion : '';
+  await autoDe(email, d.autoId);
+  const { error } = await db().from('autos').update({ radicacion: r }).eq('id', d.autoId);
+  if (error) { console.error('radicacion (falta correr el SQL nuevo)', error.message); aviso('Esta función se está activando. Probá de nuevo en un rato'); }
+  return inicio(email);
+}
+
+// "Pedir precio de seguro": el pedido le llega por mail al productor de seguros de la agencia (SEGURO_BROKER_EMAIL), que cotiza y contacta al cliente.
+// Solo sale con el permiso expreso del cliente; el productor responde directo al cliente (reply-to).
+export async function pedirPrecioSeguro(email, d) {
+  d = d || {};
+  if (!d.aceptado) aviso('Tenés que aceptar que le pasemos tus datos al productor de seguros');
+  const a = await autoDe(email, d.autoId);
+  const tel = String(d.telefono || '').replace(/[^\d+ ()-]/g, '').trim().slice(0, 30);
+  if (tel.replace(/\D/g, '').length < 8) aviso('Poné un teléfono para que el productor te pueda llamar');
+  const cobertura = ['terceros', 'terceros completo', 'todo riesgo'].includes(d.cobertura) ? d.cobertura : 'no sabe, que lo asesore';
+  const actual = String(d.actual || '').trim().slice(0, 200);
+  if (a.seguro_pedido_en && Date.now() - new Date(a.seguro_pedido_en).getTime() < 24 * 3600e3) aviso('Ya pasamos tu pedido para este auto. El productor te va a contactar');
+  const u = await asegurarUsuario(email);
+  const nombre = (u && u.nombre) || '';
+  const para = (env('SEGURO_BROKER_EMAIL') || '').split(',').map(x => x.trim()).filter(Boolean);
+  const destinos = para.length ? para : admins();
+  const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
+  const cuerpo = 'Pedido de cotización de seguro, desde Autoinfinity Service. El cliente aceptó que le pasemos estos datos. Contactalo directamente (respondiendo este mail le escribís a él).\n\n' +
+    'Cliente: ' + (nombre || '(sin nombre cargado)') + '\nMail: ' + email + '\nTeléfono / WhatsApp: ' + tel + '\n\n' +
+    'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección donde duerme: ' + (a.direccion || '(sin cargar)') + '\n' +
+    'Cobertura que busca: ' + cobertura + '\n' + (actual ? 'Seguro actual y cuánto paga: ' + actual + '\n' : '') +
+    (a.seguro_vence ? 'Su seguro actual vence: ' + String(a.seguro_vence).slice(0, 10) + '\n' : '');
+  const ok = await mandarMail({ to: destinos, subject: 'Cotizar seguro: ' + auto + (a.patente ? ' (' + a.patente + ')' : ''), text: cuerpo, replyTo: email });
+  if (!ok) aviso('No pude mandar el pedido ahora. Probá de nuevo en un rato');
+  if (para.length) await mandarMail({ to: admins(), subject: '(copia) Cotizar seguro: ' + auto, text: cuerpo, replyTo: email });
+  const { error } = await db().from('autos').update({ seguro_pedido_en: new Date().toISOString() }).eq('id', a.id);
+  if (error) console.error('seguro_pedido_en (falta correr el SQL nuevo)', error.message);
+  await mandarMail({ to: [email], subject: 'Pedimos precios de seguro para tu ' + auto,
+    text: 'Hola' + (nombre ? ' ' + nombre : '') + '! Le pasamos tu pedido a nuestro productor de seguros. Te va a contactar al ' + tel + ' o por mail con las opciones. No tiene ningún costo ni compromiso.\n\nAutoinfinity Service' });
   return inicio(email);
 }
 
@@ -281,6 +323,7 @@ function calcular(a, filas) {
     id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion, patente: a.patente || '',
     distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas,
     vtvVence: a.vtv_vence ? String(a.vtv_vence).slice(0, 10) : '', vtvDias: diasHasta(a.vtv_vence),
+    seguroVence: a.seguro_vence ? String(a.seguro_vence).slice(0, 10) : '', seguroDias: diasHasta(a.seguro_vence), radicacion: a.radicacion || '',
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
     proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
     mant: ms, recs: recomendaciones(a, ms, est),
@@ -1044,6 +1087,18 @@ async function avisosVencimientos() {
     if (para.length && await mandarMail({ to: para, subject: 'La VTV de tu ' + auto + ' ' + fraseDias(dias),
       text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + '). Sacá turno con tiempo para no quedar sin circular. ' +
         'Cuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+  }
+  // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
+  const segs = await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000));
+  for (const a of segs) {
+    const dias = diasHasta(a.seguro_vence);
+    if (dias > 7 || String(a.aviso_seguro) === a.seguro_vence + '|7') continue;
+    const { error } = await db().from('autos').update({ aviso_seguro: a.seguro_vence + '|7' }).eq('id', a.id);
+    if (error) { console.error('aviso_seguro', error.message); continue; }
+    const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
+    if (para.length && await mandarMail({ to: para, subject: 'El seguro de tu ' + auto + ' ' + fraseDias(dias),
+      text: 'Hola! El seguro de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.seguro_vence) + '). Pedile a tu productor la póliza actualizada para no quedar sin cobertura. ' +
+        '¿Querés comparar precios? Entrá a la app y tocá "Pedir precio de seguro": ' + appUrl() + '\n\nCuando renueves, cargá la nueva fecha de vigencia en la app.\n\nAutoinfinity Service' })) mandados++;
   }
   const users = await q(db().from('usuarios').select('email,licencia_vence,aviso_licencia').not('licencia_vence', 'is', null).limit(5000));
   for (const u of users) {

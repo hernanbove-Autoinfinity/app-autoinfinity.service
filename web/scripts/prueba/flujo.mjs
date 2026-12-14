@@ -442,4 +442,25 @@ assert.equal(enviados.mails.slice(mv).filter(m => /VTV|licencia/.test(m.subject)
 dv2 = await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: '' }); assert.equal(dv2.autos[0].vtvVence, '');
 ok('vencimientos: VTV y licencia se guardan, avisan una vez (30 y 7 días) y se pueden borrar');
 
+// Seguro: vigencia con aviso a 7 días, patente (radicación) y pedir precio al productor
+const seg = await app.inicio(V1); const idS = seg.autos[0].id;
+let svg = await app.guardarVencimiento(V1, { tipo: 'seguro', autoId: idS, fecha: dEn(20) }); assert.equal(svg.autos[0].seguroDias, 20);
+mv = enviados.mails.length; await app.avisos(); assert.equal(enviados.mails.slice(mv).filter(m => /seguro de tu/.test(m.subject)).length, 0, 'a 20 días no avisa');
+await app.guardarVencimiento(V1, { tipo: 'seguro', autoId: idS, fecha: dEn(6) });
+await app.avisos(); await app.avisos();
+assert.equal(enviados.mails.slice(mv).filter(m => /seguro de tu/.test(m.subject)).length, 1, 'avisa una sola vez a 7 días');
+svg = await app.guardarRadicacion(V1, { autoId: idS, radicacion: 'capital' }); assert.equal(svg.autos[0].radicacion, 'capital');
+await assert.rejects(app.guardarRadicacion(V2, { autoId: idS, radicacion: 'provincia' }));
+process.env.SEGURO_BROKER_EMAIL = 'broker@seguros.com';
+await tiraAviso(app.pedirPrecioSeguro(V1, { autoId: idS, telefono: '11 5555 6666', aceptado: false }), 'sin permiso no se manda');
+await tiraAviso(app.pedirPrecioSeguro(V1, { autoId: idS, telefono: '12', aceptado: true }), 'sin teléfono no se manda');
+mv = enviados.mails.length;
+await app.pedirPrecioSeguro(V1, { autoId: idS, telefono: '11 5555 6666', cobertura: 'todo riesgo', actual: 'La Caja $40.000', aceptado: true });
+const mb = enviados.mails.slice(mv).find(m => [].concat(m.to).includes('broker@seguros.com'));
+assert.ok(mb && /AA111AA/.test(mb.text) && /todo riesgo/.test(mb.text) && mb.reply_to === V1, 'el productor recibe auto, patente, teléfono y puede responderle al cliente');
+assert.ok(enviados.mails.slice(mv).some(m => [].concat(m.to).includes(V1)), 'el cliente recibe confirmación');
+await tiraAviso(app.pedirPrecioSeguro(V1, { autoId: idS, telefono: '11 5555 6666', aceptado: true }), 'no se repite en 24 h');
+await assert.rejects(app.pedirPrecioSeguro(V2, { autoId: idS, telefono: '11 5555 6666', aceptado: true }));
+delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente por capital/provincia y pedido de precio al productor');
+
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

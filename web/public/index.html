@@ -365,19 +365,71 @@ function textoVenc(dias, iso) {
 }
 function tarjetaVenc() {
   const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
-  return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail 30 y 7 días antes.</p>` +
-    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`)).join('') +
-    fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) + `</div>`;
+  const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
+  return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail antes de que venzan.</p>` +
+    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) +
+      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + patente(a)).join('') +
+    fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
+    `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir precio de seguro</button></div>`;
 }
+const TXT_VENC = {
+  vtv: ['VTV', 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).'],
+  seguro: ['Seguro', 'Hasta cuándo está vigente tu póliza (figura en la póliza). Te avisamos 7 días antes para que le pidas la póliza actualizada a tu productor.'],
+  licencia: ['Licencia de conducir', 'Fecha de vencimiento (está en el frente de la licencia).']
+};
 function formVenc(tipo, autoId) {
   const a = autoId ? D.autos.find(x => x.id === autoId) : null;
-  const actual = tipo === 'vtv' ? a.vtvVence : D.perfil.licenciaVence;
-  abrir(`<h2>${tipo === 'vtv' ? 'VTV · ' + esc(a.marca) + ' ' + esc(a.modelo) : 'Licencia de conducir'}</h2>
-    <p class="mu">${tipo === 'vtv' ? 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).' : 'Fecha de vencimiento (está en el frente de la licencia).'}</p>
+  const actual = tipo === 'vtv' ? a.vtvVence : tipo === 'seguro' ? a.seguroVence : D.perfil.licenciaVence;
+  abrir(`<h2>${TXT_VENC[tipo][0]}${a ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : ''}</h2>
+    <p class="mu">${TXT_VENC[tipo][1]}</p>
     <input id="vf" type="date" value="${esc(actual)}">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarVenc('${tipo}','${autoId || ''}',this)">Guardar</button>
     ${actual ? `<button class="s" style="margin-top:10px" onclick="$('vf').value='';guardarVenc('${tipo}','${autoId || ''}',this)">Borrar fecha</button>` : ''}`);
+}
+// ---- Patente: se elige dónde está radicado y se abre la página oficial para ver la deuda y pagar
+const URL_PATENTE = {
+  capital: ['AGIP (Ciudad de Buenos Aires)', 'https://buenosaires.gob.ar/tramites/patentes-automotores-consulta-de-boletas-saldos-y-deuda'],
+  provincia: ['ARBA (Provincia de Buenos Aires)', 'https://www.arba.gov.ar/GuiaTramites/TramiteSeleccionado.asp?tramite=267']
+};
+function formPatente(autoId) {
+  const a = D.autos.find(x => x.id === autoId), u = URL_PATENTE[a.radicacion];
+  if (u) {
+    abrir(`<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>
+      <p>Tu patente es <b>${esc(a.patente || '(sin cargar)')}</b>. Con ese número consultás la deuda y sacás la boleta para pagar en el sitio oficial de ${u[0]}.</p>
+      <a class="btn p" href="${u[1]}" target="_blank" rel="noopener">Ver deuda y pagar</a>
+      <p class="mu" style="margin-top:12px">La app no puede saber si ya pagaste: confirmalo en el sitio oficial.</p>
+      <button class="s" onclick="radicacion('${autoId}','')">Cambiar dónde está radicado</button>`);
+    return;
+  }
+  abrir(`<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>
+    <p>¿Dónde está radicado el auto? (donde pagás la patente)</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="radicacion('${autoId}','capital',this)">Capital (Ciudad de Buenos Aires)</button>
+    <button class="p" style="margin-top:10px" onclick="radicacion('${autoId}','provincia',this)">Provincia de Buenos Aires</button>
+    <button class="s" style="margin-top:10px" onclick="radicacion('${autoId}','otro',this)">Otro lugar o municipio</button>
+    ${a.radicacion === 'otro' ? '<p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia. Consultá en la web de tu municipio o provincia.</p>' : ''}`);
+}
+function radicacion(autoId, r, b) {
+  run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (r === 'capital' || r === 'provincia') formPatente(autoId); else if (r === 'otro') formPatente(autoId); }, 'me', b);
+}
+// ---- Pedir precio de seguro: le llega al productor de la agencia, con permiso del cliente
+function formSeguro(autoId) {
+  autoId = autoId || D.autos[0].id;
+  abrir(`<h2>Pedir precio de seguro</h2>
+    <p class="mu">Le pasamos tu pedido a nuestro productor de seguros. Él cotiza en varias compañías y te contacta con las opciones. No tiene costo ni compromiso.</p>
+    ${D.autos.length > 1 ? `<label>Auto</label><select id="sa">${D.autos.map(a => `<option value="${a.id}"${a.id === autoId ? ' selected' : ''}>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</option>`).join('')}</select>` : `<input type="hidden" id="sa" value="${autoId}">`}
+    <label>Tu teléfono o WhatsApp</label><input id="st" type="tel" placeholder="11 1234 5678">
+    <label>¿Qué cobertura buscás?</label>
+    <select id="sc"><option value="">No sé, que me asesore</option><option>terceros</option><option>terceros completo</option><option>todo riesgo</option></select>
+    <label>Tu seguro de hoy y cuánto pagás (opcional)</label><input id="sp" placeholder="Ej: La Caja, $45.000 por mes">
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase mi nombre, mail, teléfono y los datos de mi auto (marca, modelo, año, patente y dirección) al productor de seguros para que me cotice.</span></label>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="enviarSeguro(this)">Pedir precios</button>`);
+}
+function enviarSeguro(b) {
+  run('pedirPrecioSeguro', [{ autoId: $('sa').value, telefono: $('st').value, cobertura: $('sc').value, actual: $('sp').value, aceptado: $('sk').checked }],
+    d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pasamos tu pedido al productor. Te va a contactar con las opciones. Te mandamos un mail de confirmación.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function guardarVenc(tipo, autoId, b) {
   run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], setD, 'me', b);

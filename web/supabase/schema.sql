@@ -51,6 +51,12 @@ alter table autos    add column if not exists aviso_vtv text not null default ''
 alter table usuarios add column if not exists licencia_vence date;
 alter table usuarios add column if not exists aviso_licencia text not null default '';
 
+-- Seguro (vigencia con aviso a los 7 días), dónde está radicado el auto (patente) y cuándo se pidió precio de seguro
+alter table autos add column if not exists seguro_vence date;
+alter table autos add column if not exists aviso_seguro text not null default '';
+alter table autos add column if not exists radicacion text not null default '';
+alter table autos add column if not exists seguro_pedido_en timestamptz;
+
 -- Bitácora del auto: mantenimientos (service, distribución, cubiertas) y anotaciones manuales del cliente
 -- tipo: service | distribucion | cubiertas | otro. Sin fecha = el cliente dijo "no sé".
 create table if not exists mantenimientos (
