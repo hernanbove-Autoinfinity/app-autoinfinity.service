@@ -457,9 +457,9 @@ await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura', a
 await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', cp: '1636', aceptado: true }), 'sin ciudad no se manda');
 await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: 'abc', aceptado: true }), 'código postal inválido no se manda');
 mv = enviados.mails.length;
-await app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', nacimiento: '1985-04-12', ciudad: 'Olivos', cp: '1636', cobertura: 'todo riesgo', actual: 'La Caja $40.000', aceptado: true });
+await app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', nacimiento: '1985-04-12', ciudad: 'Olivos', cp: '1636', aceptado: true });
 const mb = enviados.mails.slice(mv).find(m => [].concat(m.to).includes('broker@seguros.com'));
-assert.ok(mb && /Olivos/.test(mb.text) && /Código postal: 1636/.test(mb.text) && /AA111AA/.test(mb.text) && /todo riesgo/.test(mb.text) && /Laura Perez/.test(mb.text), 'el productor recibe titular, auto y patente');
+assert.ok(mb && /Olivos/.test(mb.text) && /Código postal: 1636/.test(mb.text) && /AA111AA/.test(mb.text) && /todas las coberturas/.test(mb.text) && /Laura Perez/.test(mb.text), 'el productor recibe titular, auto y patente');
 assert.ok(!/vecino1@gmail\.com|11 5555/.test(mb.text), 'el primer mail NO lleva el contacto del cliente');
 assert.ok(enviados.mails.slice(mv).some(m => [].concat(m.to).includes(V1)), 'el cliente recibe confirmación');
 await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true }), 'no se repite mientras espera');

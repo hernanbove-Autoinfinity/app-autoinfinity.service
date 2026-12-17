@@ -249,17 +249,15 @@ export async function pedirCotizacionSeguro(email, d) {
   if (ciudad.length < 3) aviso('Poné la ciudad o localidad donde vive el titular');
   const cp = String(d.cp || '').trim().toUpperCase().replace(/\s+/g, '');
   if (!/^([A-Z]?\d{4}[A-Z]{0,3})$/.test(cp)) aviso('Revisá el código postal (por ejemplo 1636)');
-  const cobertura = ['terceros', 'terceros completo', 'todo riesgo'].includes(d.cobertura) ? d.cobertura : 'no sabe: que cotice las tres';
-  const actual = String(d.actual || '').trim().slice(0, 200);
   const prev = await ultimoPedidoSeguro(a.id);
   if (prev && prev.estado === 'pedido') aviso('Ya pedimos tus cotizaciones. Apenas lleguen te avisamos por mail');
   if (prev && prev.cotizado_en && Date.now() - new Date(prev.cotizado_en).getTime() < 30 * 864e5) aviso('Ya tenés una cotización de los últimos 30 días para este auto. Mirala en la app');
-  const fila = await q(db().from('seguro_pedidos').insert({ email, auto_id: a.id, titular, nacimiento, cobertura, actual }).select().single());
+  const fila = await q(db().from('seguro_pedidos').insert({ email, auto_id: a.id, titular, nacimiento }).select().single());
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
   const cuerpo = 'Pedido de cotización de seguro #' + corto(fila.id) + ' (Autoinfinity). Por favor respondé a este mail con el PDF de las cotizaciones (compañías y tipos de cobertura).\n\n' +
     'Titular: ' + titular + '\n' + (nacimiento ? 'Fecha de nacimiento: ' + nacimiento.split('-').reverse().join('/') + '\n' : '') + '\n' +
     'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección: ' + (a.direccion || '(sin cargar)') + '\nCiudad / localidad: ' + ciudad + '\nCódigo postal: ' + cp + '\n\n' +
-    'Cobertura que busca: ' + cobertura + '\n' + (actual ? 'Seguro actual y cuánto paga: ' + actual + '\n' : '') +
+    'Cotizar todas las coberturas (terceros, terceros completo y todo riesgo), con todas las compañías.\n' +
     (a.seguro_vence ? 'Su seguro actual vence: ' + String(a.seguro_vence).slice(0, 10) + '\n' : '') +
     '\nEl cliente todavía no pidió que lo contacten: primero mandanos las cotizaciones y, si le interesa, te pasamos sus datos de contacto.';
   const ok = await mandarMail({ to: destinosBroker(), subject: 'Cotizar seguro #' + corto(fila.id) + ': ' + auto + (a.patente ? ' (' + a.patente + ')' : ''), text: cuerpo, replyTo: respondeA() });
