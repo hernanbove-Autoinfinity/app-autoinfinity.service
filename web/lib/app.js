@@ -245,6 +245,10 @@ export async function pedirCotizacionSeguro(email, d) {
   if (titular.split(/\s+/).filter(Boolean).length < 2) aviso('Poné nombre y apellido del titular del auto');
   const nacimiento = String(d.nacimiento || '').trim();
   if (nacimiento && (!/^\d{4}-\d{2}-\d{2}$/.test(nacimiento) || isNaN(new Date(nacimiento + 'T12:00:00Z')))) aviso('Revisá la fecha de nacimiento');
+  const ciudad = String(d.ciudad || '').trim().slice(0, 80);
+  if (ciudad.length < 3) aviso('Poné la ciudad o localidad donde vive el titular');
+  const cp = String(d.cp || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!/^([A-Z]?\d{4}[A-Z]{0,3})$/.test(cp)) aviso('Revisá el código postal (por ejemplo 1636)');
   const cobertura = ['terceros', 'terceros completo', 'todo riesgo'].includes(d.cobertura) ? d.cobertura : 'no sabe: que cotice las tres';
   const actual = String(d.actual || '').trim().slice(0, 200);
   const prev = await ultimoPedidoSeguro(a.id);
@@ -254,7 +258,7 @@ export async function pedirCotizacionSeguro(email, d) {
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
   const cuerpo = 'Pedido de cotización de seguro #' + corto(fila.id) + ' (Autoinfinity). Por favor respondé a este mail con el PDF de las cotizaciones (compañías y tipos de cobertura).\n\n' +
     'Titular: ' + titular + '\n' + (nacimiento ? 'Fecha de nacimiento: ' + nacimiento.split('-').reverse().join('/') + '\n' : '') + '\n' +
-    'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección donde duerme: ' + (a.direccion || '(sin cargar)') + '\n\n' +
+    'Auto: ' + auto + '\nPatente: ' + (a.patente || '(sin cargar)') + '\nDirección: ' + (a.direccion || '(sin cargar)') + '\nCiudad / localidad: ' + ciudad + '\nCódigo postal: ' + cp + '\n\n' +
     'Cobertura que busca: ' + cobertura + '\n' + (actual ? 'Seguro actual y cuánto paga: ' + actual + '\n' : '') +
     (a.seguro_vence ? 'Su seguro actual vence: ' + String(a.seguro_vence).slice(0, 10) + '\n' : '') +
     '\nEl cliente todavía no pidió que lo contacten: primero mandanos las cotizaciones y, si le interesa, te pasamos sus datos de contacto.';

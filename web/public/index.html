@@ -433,15 +433,17 @@ function formSeguro(autoId) {
     ${D.autos.length > 1 ? `<label>Auto</label><select id="sa">${D.autos.map(a => `<option value="${a.id}"${a.id === autoId ? ' selected' : ''}>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</option>`).join('')}</select>` : `<input type="hidden" id="sa" value="${autoId}">`}
     <label>Nombre y apellido del titular del auto</label><input id="stl" value="${esc(D.perfil.nombre)}" autocomplete="name">
     <label>Fecha de nacimiento del titular (ayuda a cotizar, opcional)</label><input id="sn" type="date">
+    <label>Ciudad o localidad donde vive el titular</label><input id="sci" placeholder="Ej: Olivos" autocomplete="address-level2">
+    <label>Código postal</label><input id="scp" placeholder="Ej: 1636" autocomplete="postal-code">
     <label>¿Qué cobertura buscás?</label>
     <select id="sc"><option value="">No sé, que cotice las tres</option><option>terceros</option><option>terceros completo</option><option>todo riesgo</option></select>
     <label>Tu seguro de hoy y cuánto pagás (opcional)</label><input id="sp" placeholder="Ej: La Caja, $45.000 por mes">
-    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase al productor de seguros el nombre del titular y los datos de mi auto (marca, modelo, año, patente y dirección) para cotizar.</span></label>
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase al productor de seguros el nombre del titular y los datos de mi auto (marca, modelo, año, patente, dirección, ciudad y código postal) para cotizar.</span></label>
     <div class="err" id="me"></div>
     <button class="p" onclick="enviarSeguro(this)">Pedir cotizaciones</button>`);
 }
 function enviarSeguro(b) {
-  run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, cobertura: $('sc').value, actual: $('sp').value, aceptado: $('sk').checked }],
+  run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, ciudad: $('sci').value, cp: $('scp').value, cobertura: $('sc').value, actual: $('sp').value, aceptado: $('sk').checked }],
     d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pedimos las cotizaciones al productor. Te avisamos por mail apenas lleguen y las ves acá en la app.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function formMasInfoSeguro(id) {
