@@ -280,7 +280,7 @@ function home() {
     const pct = Math.max(2, Math.min(100, (10000 - a.faltanKm) / 100));
     h += `<div class="card">
       <div class="tap" onclick="menuAuto('${a.id}')">
-        <div class="fila"><span class="mu">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</span><span class="mu">•••</span></div>
+        <div class="fila"><span class="mu">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · <span style="font-size:12px;letter-spacing:.5px">' + esc(a.patente) + '</span>' : ''}</span><span class="mu">•••</span></div>
         <div class="km">${fmt(a.kmEstimado)} km</div>
         <div class="mu">estimados · última carga ${a.ultimaLectura}</div>
         <div class="bar"><i style="width:${pct}%"></i></div>
