@@ -440,7 +440,8 @@ function segEstado(a) {
   const p = a.seguroPedido; if (!p) return '';
   if (p.estado === 'pedido') return `<div class="env"><div>📨 <b>Cotización de seguro</b></div><div class="mu" style="font-size:14px">Pedido enviado. Te avisamos por mail cuando lleguen las cotizaciones.</div></div>`;
   return `<div class="env"><div>🛡️ <b>Cotizaciones de seguro listas</b></div>
-    <div class="row" style="margin-top:8px"><button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button></div>
+    <div class="row" style="margin-top:8px"><button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button>
+    ${D.admin || p.cotizadoDias >= 30 ? `<button class="s" onclick="formSeguro('${a.id}')">Pedir de nuevo</button>` : ''}</div>
     ${p.estado === 'contacto' ? '<div class="mu" style="font-size:14px;margin-top:6px">✅ El productor te va a contactar.</div>' : ''}</div>`;
 }
 // Comparador de cotizaciones: una tarjeta por opción, la más barata primero, con filtros
