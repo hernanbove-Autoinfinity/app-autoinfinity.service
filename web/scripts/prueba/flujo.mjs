@@ -388,7 +388,10 @@ ok('gomerías cerca para revisar las cubiertas (lista, sin contactar)');
 
 await tiraAviso(app.cargarRevision(U, cr.id, 'cubiertas', {}), 'revisión sin dato → aviso');
 await tiraAviso(app.cargarRevision(U, cr.id, 'service', { proximoKm: 40000 }), 'solo cubiertas → aviso');
-d = await app.cargarRevision(U, cr.id, 'cubiertas', { proximoKm: 31000 });
+d = await app.cargarRevision(U, cr.id, 'cubiertas', { proximoKm: 31000, cuales: 'delanteras', detalle: 'la derecha más gastada' });
+{ const ar = d.autos.find(a => a.id === cr.id);
+  assert.equal(ar.mant.cubiertas.cuales, 'las 2 cubiertas de adelante', 'queda guardado cuáles hay que cambiar');
+  assert.ok(dbf.T.mantenimientos.some(m => m.auto_id === cr.id && m.nota === 'Revisión: cambiar las 2 cubiertas de adelante (la derecha más gastada)')); }
 c3 = d.autos.find(x => x.id === cr.id);
 assert.equal(c3.mant.cubiertas.revision, true); assert.equal(c3.mant.cubiertas.proximoKm, 31000); assert.equal(c3.mant.cubiertas.estado, 'pronto');
 assert.ok(c3.recs.some(r => r.tipo === 'cubiertas' && r.nivel === 'pronto'));

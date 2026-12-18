@@ -316,19 +316,26 @@ function lineaService(a) {
 }
 function gomerias(id, b) { run('casoGomerias', [id], r => { cerrar(); abrirCaso(r.id); }, null, b); }
 // "En la gomería me dijeron que las cambie a los X km o en tal fecha"
+let RV_CUALES = '4';
 function formRevision(id) {
+  RV_CUALES = '4';
+  const ops = [['4', 'Las 4'], ['delanteras', 'Las 2 de adelante'], ['traseras', 'Las 2 de atrás'], ['1', 'Solo 1'], ['auxilio', 'La de auxilio']];
   abrir(`<h2>¿Qué te dijeron de las cubiertas?</h2>
-    <p class="mu">Cargá cuándo hay que cambiarlas, como te lo dijeron. Con uno de los dos alcanza; te avisamos cuando se acerque.</p>
+    <label>¿Cuáles hay que cambiar?</label>
+    <div class="chips" id="rv-c">${ops.map(o => `<button class="chip${o[0] === '4' ? ' on' : ''}" onclick="RV_CUALES='${o[0]}';[...this.parentNode.children].forEach(x=>x.classList.toggle('on',x===this))">${o[1]}</button>`).join('')}</div>
+    <label>Detalle (opcional)</label><input id="rv-d" placeholder="Ej: la delantera derecha">
+    <p class="mu">¿Cuándo? Como te lo dijeron. Con uno de los dos alcanza; te avisamos cuando se acerque.</p>
     <label>Cambiarlas a los (km)</label><input id="rv-k" ${KMIN} placeholder="Ej: 75.000">
     <label>o en (mes y año)</label><input id="rv-f" type="month">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarRevision('${id}',this)">Guardar</button>`);
 }
-function guardarRevision(id, b) { run('cargarRevision', [id, 'cubiertas', { proximoKm: nm($('rv-k').value), proximaFecha: $('rv-f').value }], setD, 'me', b); }
+function guardarRevision(id, b) { run('cargarRevision', [id, 'cubiertas', { proximoKm: nm($('rv-k').value), proximaFecha: $('rv-f').value, cuales: RV_CUALES, detalle: $('rv-d').value }], setD, 'me', b); }
 function cotizarMant(id, tipo, b) {
   if (tipo === 'service') return cotizarService(id, b);
   if (tipo === 'distribucion') return run('casoService', [id, 'distribucion'], r => { cerrar(); abrirCaso(r.id); }, null, b);
-  nuevoInfi('presupuesto', id, 'Quiero cambiar las 4 cubiertas');
+  const a = D.autos.find(x => x.id === id), c = a && a.mant && a.mant.cubiertas;
+  nuevoInfi('presupuesto', id, 'Quiero cambiar ' + ((c && c.cuales) || 'las 4 cubiertas'));
 }
 function menuAuto(id) {
   const a = D.autos.find(x => x.id === id);

@@ -452,7 +452,9 @@ function estadoMant(tipo, filas, est, tasa) {
   const faltanDias = cand.length ? Math.max(0, Math.min(...cand)) : null;
   const vencido = (faltanKm != null && faltanKm <= 0) || (diasFecha != null && diasFecha <= 0);
   const pronto = (faltanKm != null && faltanKm <= iv.pronto[0]) || (diasFecha != null && diasFecha <= iv.pronto[1]);
-  return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', revision: rev, ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km,
+  // En una revisión de cubiertas se guarda cuáles hay que cambiar (las 4, las 2 de adelante, una, la de auxilio)
+  const mc = rev ? /^Revisión: cambiar ([^(]+?)(?: \(|$)/.exec(ult.nota || '') : null;
+  return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', revision: rev, cuales: mc ? mc[1].trim() : '', ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km,
     proximoKm, proximaFecha: proxFecha ? fd(proxFecha) : null, faltanKm, faltanDias };
 }
 // Lo que Infi le recomienda al cliente, en tono tranquilo
@@ -469,8 +471,8 @@ function recomendaciones(a, ms, est) {
     else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (60.000 km o 5 años). Es el service más importante: no lo dejes pasar.' });
   }
   if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste las cubiertas. Pasá por una gomería para que las revisen y te digan cuándo conviene cambiarlas, y cargalo acá.' });
-  else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: 'Las cubiertas ya cumplieron su vida útil. Conviene cambiarlas pronto.' });
-  else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar las cubiertas. Podés pedir presupuestos.' });
+  else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: c.cuales ? 'Ya es momento de cambiar ' + c.cuales + ', como te dijeron en la gomería. Conviene hacerlo pronto.' : 'Las cubiertas ya cumplieron su vida útil. Conviene cambiarlas pronto.' });
+  else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar ' + (c.cuales || 'las cubiertas') + '. Podés pedir presupuestos.' });
   return r;
 }
 // Días que faltan para una fecha AAAA-MM-DD (negativo = ya venció); null si no hay fecha
@@ -754,6 +756,7 @@ export async function casoGomerias(email, autoId) {
   await verTalleres(email, c.id);
   return { id: c.id };
 }
+const CUBIERTAS_CUALES = { '4': 'las 4 cubiertas', delanteras: 'las 2 cubiertas de adelante', traseras: 'las 2 cubiertas de atrás', '1': '1 cubierta', auxilio: 'la cubierta de auxilio' };
 // "En la gomería me dijeron que las cambie a los X km o en tal fecha": ese dato manda para el aviso
 export async function cargarRevision(email, autoId, tipo, d) {
   const a = await autoDe(email, autoId);
@@ -763,7 +766,10 @@ export async function cargarRevision(email, autoId, tipo, d) {
   const proxima_fecha = d.proximaFecha ? fechaFutura(d.proximaFecha) : null;
   if (proximo_km == null && !proxima_fecha) aviso('Poné a qué kilometraje o en qué fecha te dijeron que las cambies');
   if (proximo_km != null && !(proximo_km > 0)) aviso('Revisá el kilometraje');
-  await insertarMant({ auto_id: autoId, tipo, fecha: hoyISO(), km: a.km_ultima, nota: 'Revisión: te dijeron cuándo cambiarlas', fuente: 'revision', proximo_km, proxima_fecha });
+  const cuales = CUBIERTAS_CUALES[d.cuales] || '';
+  const detalle = String(d.detalle || '').replace(/[()]/g, '').trim().slice(0, 80);
+  const nota = cuales ? 'Revisión: cambiar ' + cuales + (detalle ? ' (' + detalle + ')' : '') : 'Revisión: te dijeron cuándo cambiarlas' + (detalle ? ' (' + detalle + ')' : '');
+  await insertarMant({ auto_id: autoId, tipo, fecha: hoyISO(), km: a.km_ultima, nota, fuente: 'revision', proximo_km, proxima_fecha });
   return inicio(email);
 }
 const fechaFutura = v => {   // AAAA-MM o AAAA-MM-DD; puede ser futura
@@ -1247,7 +1253,8 @@ export async function avisos() {
               'si la correa se corta, se rompe el motor. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
           } else {
             asunto = 'Se acerca el cambio de cubiertas de tu ' + auto;
-            texto = 'Hola! Las cubiertas de tu ' + auto + ' están llegando a los 40.000 km o a los 5 años. Pedí presupuestos desde la app, comparás precios de talleres cerca: ' + appUrl();
+            texto = (m.revision ? 'Hola! Se acerca el momento de cambiar ' + (m.cuales || 'las cubiertas') + ' de tu ' + auto + ', como te dijeron en la gomería.'
+              : 'Hola! Las cubiertas de tu ' + auto + ' están llegando a los 40.000 km o a los 5 años.') + ' Pedí presupuestos desde la app, comparás precios de talleres cerca: ' + appUrl();
           }
           break;
         }
