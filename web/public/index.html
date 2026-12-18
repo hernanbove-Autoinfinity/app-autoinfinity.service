@@ -17,7 +17,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#111;--card:#1c1c1e;--tx:#f2f2f2;--mu:#9a9aa0;--ac:#ff3b45;--pri:#48484a;--ln:#2c2c2e;--wa:#ffb340;--rojo:#ff5b5b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;line-height:1.4;-webkit-text-size-adjust:100%}
-.w{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+.w{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
 h1{font-size:22px;margin:0}
 h2{font-size:20px;margin:6px 0 14px}
 p{margin:8px 0}
@@ -26,6 +26,24 @@ p{margin:8px 0}
 .fotoauto{display:block;width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:12px;cursor:pointer}
 .mini.chico{display:inline-block;padding:5px 10px;font-size:12px;color:var(--mu);border-radius:14px}
 .marca img{height:44px;width:auto;display:block}
+/* Inicio: tarjeta del auto y semáforo (un renglón por tema, un punto de color) */
+.hero .nom{font-size:17px;font-weight:600}
+.hero .km{font-size:38px;margin-top:2px}
+.hero .pat{font-size:13px;letter-spacing:.5px}
+.sem{background:var(--card);border:1px solid var(--ln);border-radius:18px;margin-bottom:12px;overflow:hidden}
+.sem .it{display:flex;align-items:center;gap:12px;padding:15px 16px;border-top:1px solid var(--ln);cursor:pointer}
+.sem .it:first-child{border-top:0}
+.sem .ic{font-size:22px;width:30px;text-align:center;flex:none}
+.sem .tt{flex:1;min-width:0}
+.sem .tt b{display:block;font-size:16px}
+.sem .tt span{display:block;font-size:14px;color:var(--mu);margin-top:1px}
+.sem .tt span.urg{color:var(--rojo);font-weight:600}
+.sem .tt span.ok{color:#1a8f3c;font-weight:600}
+.sem .chev{color:var(--mu);font-size:20px;flex:none}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.dot.r{background:var(--rojo)}.dot.a{background:var(--wa)}.dot.v{background:#1a8f3c}.dot.g{background:var(--ln)}
+.sem .cab{padding:12px 16px 0;font-weight:600;font-size:15px;color:var(--mu)}
+.menu .btn{text-align:left;padding:14px 16px;margin-bottom:8px;font-weight:500}
 .top.centro{justify-content:center;margin:4px 0 18px}
 .top.centro .marca img{height:64px}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-bottom:12px}
@@ -40,7 +58,7 @@ button:disabled{opacity:.6}
 .p{background:var(--pri);color:#fff;font-weight:600}
 .s{background:transparent;color:var(--tx);border:1px solid var(--ln);font-weight:500}
 .mini{width:auto;padding:8px 12px;font-size:14px;background:transparent;color:var(--tx);border:1px solid var(--ln)}
-.big{padding:20px;font-size:18px;font-weight:700;background:var(--tx);color:var(--bg);margin:6px 0 10px}
+.big{padding:20px;font-size:18px;font-weight:700;background:var(--tx);color:var(--bg);margin:0 0 10px}
 .alt{background:var(--card);color:var(--tx);border:1px solid var(--ln)}
 .rojo{background:var(--rojo);color:#fff}
 .row{display:flex;gap:8px;margin-top:10px}
@@ -263,49 +281,17 @@ function pedirNombre() {
 }
 
 // ================= INICIO =================
+// Una pantalla: el auto, un semáforo de cuatro renglones (una línea cada uno) y los tres botones grandes.
+// El detalle vive en pantallas propias: verAuto, verVencimientos, verPedidos.
 function home() {
   SIN_NAV = true;
   let h = `<div class="top centro">${marca()}</div>`;
-  // Pedidos agrupados: cada grupo es una carpeta que se abre al tocarla
-  [['listo', '📋 Informes listos', true], ['esperando', '⏳ Esperando cotizaciones', false], ['calificar', '⭐ Para calificar', false]].forEach(([g, nombre, abierto]) => {
-    const lista = D.activos.filter(c => c.grupo === g);
-    if (!lista.length) return;
-    h += `<details class="grupo" ${abierto || D.activos.length <= 2 ? 'open' : ''}><summary><b>${nombre}<span class="cnt">${lista.length}</span></b><span class="mu">▾</span></summary>` +
-      lista.map(c => `<div class="linea" onclick="abrirCaso('${c.id}')"><b>${esc(c.titulo)}</b>
-        <span class="mu" style="text-align:right;white-space:nowrap">${g === 'esperando' && c.venceMs
-          ? `<span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span>` : esc(c.estadoTexto)}</span></div>`).join('') + `</details>`;
-  });
   if (!D.autos.length) {
     h += `<div class="card"><p style="margin-top:0">Todavía no cargaste ningún auto.</p>
       <button class="p" onclick="formAuto()">Agregar mi auto</button></div>`;
   }
-  // Cada auto: un solo botón. Al tocar el auto se abren las demás opciones.
-  D.autos.forEach(a => {
-    const pct = Math.max(2, Math.min(100, (10000 - a.faltanKm) / 100));
-    h += `<div class="card">
-      ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()" onclick="menuAuto('${a.id}')">` : ''}
-      <div class="tap" onclick="menuAuto('${a.id}')">
-        <div class="fila"><span class="mu">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · <span style="font-size:12px;letter-spacing:.5px">' + esc(a.patente) + '</span>' : ''}</span><span class="mu">•••</span></div>
-        <div class="km">${fmt(a.kmEstimado)} km</div>
-        <div class="mu">estimados · última carga ${a.ultimaLectura}</div>
-        <div class="bar"><i style="width:${pct}%"></i></div>
-        ${lineaService(a)}
-      </div>
-      ${a.preguntar ? `<div class="aviso">Contanos cuándo fue el último service, la distribución y los neumáticos, así te avisamos a tiempo.
-        <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>` : ''}
-      ${(a.recs || []).map(r => `<div class="aviso">${r.nivel === 'ya' ? '⚠️ ' : ''}${esc(r.texto)}
-        ${r.accion === 'revisar'
-          ? `<button class="s" style="margin-top:8px" onclick="gomerias('${a.id}',this)">Ver gomerías cerca</button>
-             <button class="s" style="margin-top:8px" onclick="formRevision('${a.id}')">Cargar lo que me dijeron</button>`
-          : `<button class="s" style="margin-top:8px" onclick="cotizarMant('${a.id}','${r.tipo}',this)">Pedir presupuestos</button>`}</div>`).join('')}
-      ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km.</div>` : ''}
-      <button class="s" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button>
-      ${!a.fotoUrl || D.admin ? `<div class="fila" style="margin-top:8px;align-items:center">
-        ${a.fotoUrl ? '<span></span>' : `<label class="mini chico" style="cursor:pointer">📷 Agregar foto<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>`}
-        ${D.admin ? `<button class="mini chico" onclick="formBorrarAuto('${a.id}')">🗑 Borrar auto</button>` : ''}</div>` : ''}
-    </div>`;
-  });
-  if (D.autos.length) h += tarjetaVenc();
+  D.autos.forEach(a => { h += heroAuto(a); });
+  if (D.autos.length) h += semaforo();
   h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
     <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
     ${D.autos.length ? `<button class="big alt" onclick="anotarDesdeInicio()">Anotar algo que le hice</button>` : ''}
@@ -313,14 +299,186 @@ function home() {
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
   view(h);
 }
-// Línea del próximo service en la tarjeta del auto
-function lineaService(a) {
-  const sv = a.mant.service;
-  if (sv.estado === 'nose') return `<div>Service: <b>sin dato</b></div><div class="mu">No sabemos cuándo fue el último</div>`;
-  if (['ok', 'pronto', 'vencido'].includes(sv.estado) && sv.proximoKm == null)
-    return `<div>Próximo service: <b>${sv.proximaFecha}</b></div><div class="mu">${sv.estado === 'vencido' ? 'Ya pasó el año del último' : 'Unos ' + a.faltanDias + ' días'}</div>`;
-  const sub = sv.estado === 'vencido' ? 'Ya te pasaste ' + fmt(Math.abs(a.faltanKm)) + ' km' : 'Faltan ' + fmt(a.faltanKm) + ' km · unos ' + a.faltanDias + ' días';
-  return `<div>Próximo service: <b>${fmt(a.proximoService)} km</b>${sv.proximaFecha ? ' o el ' + sv.proximaFecha : ''}</div><div class="mu">${sub}</div>`;
+function heroAuto(a) {
+  return `<div class="card hero tap" onclick="verAuto('${a.id}')">
+    ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">` : ''}
+    <div class="fila"><span class="nom">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</span><span class="mu pat">${esc(a.patente || '')}</span></div>
+    <div class="km">${fmt(a.kmEstimado)} km</div>
+    <div class="fila"><span class="mu">${a.pedirLectura ? `<span style="color:var(--rojo);font-weight:600">Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'estimados · última carga ' + esc(a.ultimaLectura)}</span><span class="mu" style="white-space:nowrap">Ver el auto ›</span></div>
+  </div>`;
+}
+// Un renglón del semáforo. nivel: rojo (hay que hacer algo ya), naranja (algo en marcha o próximo), verde (todo bien), gris (sin dato)
+const DOT = { rojo: 'r', naranja: 'a', verde: 'v', gris: 'g' };
+function semRow(ic, nivel, titulo, sub, onclick) {
+  return `<div class="it" onclick="${onclick}"><div class="ic">${ic}</div><div class="tt"><b>${titulo}</b><span class="${nivel === 'rojo' ? 'urg' : nivel === 'verde' ? 'ok' : ''}">${sub}</span></div><div class="dot ${DOT[nivel]}"></div><div class="chev">›</div></div>`;
+}
+const PESO = { rojo: 3, naranja: 2, gris: 1, verde: 0 };
+const peor = (x, y) => PESO[x] >= PESO[y] ? x : y;
+const conAuto = (a, txt) => (D.autos.length > 1 ? esc(a.modelo) + ' · ' : '') + txt;
+// Estado de un mantenimiento, en una línea
+function lineaMant(a, tipo) {
+  const m = a.mant[tipo] || {}, rec = (a.recs || []).find(r => r.tipo === tipo);
+  if (tipo === 'distribucion' && a.distribucion === 'cadena') return ['verde', 'Cadena: no hace falta cambiarla'];
+  if (m.estado === 'vencido') return ['rojo', tipo === 'service' ? 'Vencido · ya tocaba' : tipo === 'cubiertas' ? 'Ya es momento de cambiar ' + (m.cuales || 'los neumáticos') : 'Vencida · cambiarla pronto'];
+  if (m.estado === 'nose') {
+    if (tipo === 'service') return ['rojo', 'Sin dato · conviene hacerlo ahora'];
+    if (tipo === 'distribucion') return [rec && rec.nivel === 'ya' ? 'rojo' : 'naranja', rec && rec.nivel === 'ya' ? 'Sin dato · conviene hacerla ya' : 'Sin dato · hacela revisar'];
+    return ['naranja', 'Sin dato · que los revisen en una gomería'];
+  }
+  if (m.estado === 'sinDato' || !m.estado) return ['gris', 'No sabemos cuándo fue · contanos'];
+  const cuando = m.proximoKm != null ? 'a los ' + fmt(m.proximoKm) + ' km' : m.proximaFecha ? 'el ' + m.proximaFecha : '';
+  if (m.estado === 'pronto') return ['naranja', 'Se acerca · ' + (m.faltanKm != null && m.faltanKm > 0 ? 'faltan ' + fmt(m.faltanKm) + ' km' : 'unos ' + m.faltanDias + ' días')];
+  return ['verde', 'Al día · próximo ' + cuando];
+}
+const MANT_ROWS = [['service', '🔧', 'Service'], ['distribucion', '⚙️', 'Distribución'], ['cubiertas', '🛞', 'Neumáticos']];
+function semaforo() {
+  // Mantenimiento: el peor de todos los autos
+  let mNivel = 'verde', mTexto = '';
+  D.autos.forEach(a => {
+    if (a.preguntar) { if (PESO.naranja > PESO[mNivel] || !mTexto) { mNivel = peor(mNivel, 'naranja'); mTexto = conAuto(a, 'Contanos cuándo hiciste cada cosa'); } return; }
+    MANT_ROWS.forEach(([t, , nom]) => {
+      const [n, txt] = lineaMant(a, t);
+      if (n === 'verde') return;
+      if (PESO[n] > PESO[mNivel] || !mTexto) { mNivel = peor(mNivel, n); mTexto = conAuto(a, nom + ': ' + txt.replace(/^Sin dato · /, '').replace(/^Se acerca · /, 'se acerca, ').replace(/^Ya es/, 'ya es').replace(/^Vencid/, 'vencid').replace(/^Conviene/, 'conviene').replace(/^Hacela/, 'hacela').replace(/^Que los/, 'que los').replace(/^No sabemos/, 'no sabemos')); }
+    });
+  });
+  if (mNivel === 'verde') { const a0 = D.autos[0]; mTexto = 'Todo al día' + (D.autos.length === 1 && a0.mant.service.proximoKm != null ? ' · próximo service a los ' + fmt(a0.mant.service.proximoKm) + ' km' : ''); }
+  // Vencimientos: el más próximo entre VTV, seguro y licencia
+  const vs = [];
+  D.autos.forEach(a => { if (a.vtvDias != null) vs.push([a.vtvDias, conAuto(a, 'VTV'), 30, 60]); if (a.seguroDias != null) vs.push([a.seguroDias, conAuto(a, 'Seguro'), 7, 30]); });
+  if (D.perfil.licenciaDias != null) vs.push([D.perfil.licenciaDias, 'Licencia', 30, 60]);
+  vs.sort((x, y) => x[0] - y[0]);
+  let vNivel = 'gris', vTexto = 'Cargá la VTV, el seguro y la licencia';
+  if (vs.length) {
+    const [d, nom, r, n] = vs[0];
+    vNivel = d <= r ? 'rojo' : d <= n ? 'naranja' : 'verde';
+    const t = d < 0 ? 'venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'vence hoy' : 'vence en ' + d + (d === 1 ? ' día' : ' días');
+    vTexto = vNivel === 'verde' ? 'Todo al día · lo más próximo: ' + nom + ', ' + t : nom + ' ' + t;
+    if (vs.length < D.autos.length * 2 + 1 && vNivel === 'verde') vTexto += ' · faltan fechas';
+  }
+  // Seguro: cotizaciones y vigencia
+  let sNivel = 'gris', sTexto = 'Pedí cotizaciones o cargá hasta cuándo está vigente';
+  D.autos.forEach(a => {
+    const p = a.seguroPedido; let n = 'gris', t = '';
+    if (p && p.estado === 'cotizado') { n = 'naranja'; t = 'Cotizaciones listas: compará'; }
+    else if (p && p.estado === 'pedido') { n = 'naranja'; t = 'Cotizaciones pedidas, te avisamos'; }
+    else if (p && p.estado === 'contacto') { n = 'verde'; t = 'El productor te va a contactar'; }
+    else if (a.seguroDias != null) { n = a.seguroDias <= 7 ? 'rojo' : 'verde'; t = a.seguroDias <= 7 ? (a.seguroDias < 0 ? 'Vencido' : 'Vence en ' + a.seguroDias + ' días') + ' · pedí cotizaciones' : 'Vigente hasta el ' + fechaVenc(a.seguroVence); }
+    if (t && (PESO[n] > PESO[sNivel] || sNivel === 'gris')) { sNivel = n; sTexto = conAuto(a, t); }
+  });
+  // Presupuestos
+  const listos = D.activos.filter(c => c.grupo === 'listo').length, esperando = D.activos.filter(c => c.grupo === 'esperando').length, calif = D.activos.filter(c => c.grupo === 'calificar').length;
+  let pNivel = 'gris', pTexto = 'Sin pedidos abiertos';
+  if (listos) { pNivel = 'naranja'; pTexto = listos === 1 ? 'Informe listo: mirá los presupuestos' : listos + ' informes listos para ver'; }
+  else if (esperando) { pNivel = 'naranja'; pTexto = esperando === 1 ? '1 pedido esperando respuestas' : esperando + ' pedidos esperando respuestas'; }
+  else if (calif) { pNivel = 'naranja'; pTexto = 'Contanos cómo te fue en el taller'; }
+  const unoOElegir = fn => D.autos.length === 1 ? `${fn}('${D.autos[0].id}')` : `elegirAuto('${fn}')`;
+  return `<div class="sem">` +
+    semRow('🔧', mNivel, 'Mantenimiento', mTexto, unoOElegir('verAuto')) +
+    semRow('📅', vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
+    semRow('🛡️', sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
+    semRow('📋', pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('presupuesto')") +
+    `</div>`;
+}
+function elegirAuto(fn) {
+  abrir(`<h2>¿Qué auto?</h2><div class="menu">` + D.autos.map(a => `<button class="s" onclick="cerrar();${fn}('${a.id}')">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</button>`).join('') + `</div>`);
+}
+
+// ================= MI AUTO =================
+function verAuto(id) {
+  const a = D.autos.find(x => x.id === id); if (!a) return home();
+  cerrar();
+  let h = `<div class="top">${volver()}</div><h2>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · <span class="pat">' + esc(a.patente) + '</span>' : ''}</h2>`;
+  if (a.fotoUrl) h += `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">`;
+  h += `<div class="card"><div class="km" style="font-size:34px">${fmt(a.kmEstimado)} km</div><div class="mu">estimados · última carga ${esc(a.ultimaLectura)}</div>
+    ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km. Con el número real te avisamos mejor.</div>` : ''}
+    <button class="p" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button></div>`;
+  if (a.preguntar) h += `<div class="aviso" style="margin:0 0 12px">Contanos cuándo fue el último service, la distribución y los neumáticos, así te avisamos a tiempo.
+    <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>`;
+  h += `<div class="sem">` + MANT_ROWS.filter(([t]) => t !== 'distribucion' || a.distribucion !== 'cadena').map(([t, ic, nom]) => { const [n, txt] = lineaMant(a, t); return semRow(ic, n, nom, txt, `detalleMant('${a.id}','${t}')`); }).join('') + `</div>
+    <p class="mu" style="margin-top:-4px">Tocá cada uno para pedir presupuestos, anotar que lo hiciste o corregir la fecha.</p>
+    <div class="menu">
+      <label class="btn s">📷 ${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>
+      ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${a.id}'],setD,null,this)">Quitar la foto</button>` : ''}
+      <button class="s" onclick="formCompartir('${a.id}')">👥 Compartir con otra persona</button>
+      <button class="s" onclick="formEditarAuto('${a.id}')">✏️ Patente y dirección</button>
+      <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
+      ${D.admin ? `<button class="s" style="color:var(--rojo)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar este auto (administrador)</button>` : ''}
+    </div>`;
+  view(h);
+}
+const NOM_MANT_LARGO = { service: 'Service', distribucion: 'Distribución', cubiertas: 'Neumáticos' };
+function detalleMant(id, tipo) {
+  const a = D.autos.find(x => x.id === id), m = a.mant[tipo] || {}, rec = (a.recs || []).find(r => r.tipo === tipo);
+  const [n, txt] = lineaMant(a, tipo);
+  let h = `<h2>${NOM_MANT_LARGO[tipo]} · ${esc(a.modelo)}</h2>`;
+  h += rec ? `<div class="${n === 'rojo' ? 'alerta' : 'aviso'}" style="margin:0 0 12px">${esc(rec.texto)}</div>` : `<p>${esc(txt)}${m.ultimaFecha ? '<br><span class="mu">Último: ' + esc(m.ultimaFecha) + (m.ultimoKm != null ? ' · ' + fmt(m.ultimoKm) + ' km' : '') + '</span>' : ''}</p>`;
+  h += `<div class="menu">`;
+  if (tipo === 'cubiertas' && (m.estado === 'nose' || m.estado === 'sinDato' || !m.estado)) h += `<button class="p" onclick="gomerias('${id}',this)">Ver gomerías cerca</button><button class="s" onclick="formRevision('${id}')">Cargar lo que me dijeron en la gomería</button>`;
+  else {
+    h += `<button class="p" onclick="cotizarMant('${id}','${tipo}',this)">Pedir presupuestos</button>`;
+    if (tipo === 'cubiertas') h += `<button class="s" onclick="formRevision('${id}')">Cargar lo que me dijeron en la gomería</button>`;
+  }
+  h += `<button class="s" onclick="BIT_AUTO='${id}';formBitacora('${tipo}')">✅ Ya lo hice: anotarlo</button>
+    <button class="s" onclick="preguntasMant('${id}')">📋 Corregir cuándo hice cada cosa</button></div>`;
+  abrir(h);
+}
+function formEditarAuto(id) {
+  const a = D.autos.find(x => x.id === id);
+  abrir(`<h2>Patente y dirección</h2>
+    <label>Patente</label><input id="ea-p" value="${esc(a.patente || '')}" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">
+    <label>Dirección del auto (para buscar talleres cerca)</label><input id="ea-d" value="${esc(a.direccion || '')}" placeholder="Calle, número y localidad">
+    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, redondeá la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,direccion:$('ea-d').value}],d=>{setD(d);verAuto('${id}')},'me',this)">Guardar</button>`);
+}
+
+// ================= VENCIMIENTOS =================
+const nivelDias = (d, rojo, naranja) => d == null ? 'gris' : d <= rojo ? 'rojo' : d <= naranja ? 'naranja' : 'verde';
+function verVencimientos() {
+  cerrar();
+  let h = `<div class="top">${volver()}</div><h2>Vencimientos</h2><p class="mu" style="margin-top:-8px">Te avisamos por mail antes de que venzan. Tocá cada uno para cargar o cambiar la fecha.</p>`;
+  let botones = '';
+  D.autos.forEach(a => {
+    h += `<div class="sem">${D.autos.length > 1 ? `<div class="cab">${esc(a.marca)} ${esc(a.modelo)}${a.patente ? ' · ' + esc(a.patente) : ''}</div>` : ''}` +
+      semRow('🧾', nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `formVenc('vtv','${a.id}')`) +
+      semRow('🛡️', nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
+      semRow('💳', 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) +
+      semRow('🚦', 'gris', 'Infracciones', 'Ver si tiene multas', `formInfracciones('${a.id}')`) + `</div>`;
+    if (a.vtvDias != null && a.vtvDias <= 30) botones += turnoVtv(a);
+  });
+  h += `<div class="sem">` + semRow('🪪', nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `formVenc('licencia')`) + `</div>`;
+  if (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60) botones += `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>`;
+  view(h + botones);
+}
+// Seguro de un auto: vigencia y cotizaciones, en un solo lugar
+function menuSeguro(id) {
+  const a = D.autos.find(x => x.id === id), p = a.seguroPedido;
+  let h = `<h2>Seguro · ${esc(a.marca)} ${esc(a.modelo)}</h2>`;
+  h += `<p>${a.seguroDias == null ? 'No cargaste hasta cuándo está vigente tu póliza.' : 'Tu seguro: ' + textoVencPlano(a.seguroDias, a.seguroVence) + '.'}</p>`;
+  if (p && p.estado === 'pedido') h += `<div class="aviso" style="margin:0 0 12px">📨 Ya pedimos tus cotizaciones. Te avisamos por mail cuando lleguen.</div>`;
+  if (p && p.estado === 'contacto') h += `<div class="aviso" style="margin:0 0 12px">✅ El productor te va a contactar de parte de Autoinfinity.</div>`;
+  h += `<div class="menu">`;
+  if (p && (p.estado === 'cotizado' || p.estado === 'contacto')) h += `<button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button>`;
+  if (!p) h += `<button class="p" onclick="formSeguro('${a.id}')">Pedir cotizaciones de seguro</button>`;
+  else if (p.estado !== 'pedido' && (D.admin || p.cotizadoDias >= 30)) h += `<button class="s" onclick="formSeguro('${a.id}')">Pedir cotizaciones de nuevo</button>`;
+  h += `<button class="s" onclick="formVenc('seguro','${a.id}')">📅 ${a.seguroDias == null ? 'Cargar' : 'Cambiar'} hasta cuándo está vigente</button></div>`;
+  abrir(h);
+}
+
+// ================= PRESUPUESTOS ABIERTOS =================
+function verPedidos() {
+  cerrar();
+  let h = `<div class="top">${volver()}</div><h2>Presupuestos</h2>`;
+  [['listo', '📋 Informes listos'], ['esperando', '⏳ Esperando respuestas'], ['calificar', '⭐ Para contar cómo te fue']].forEach(([g, nombre]) => {
+    const lista = D.activos.filter(c => c.grupo === g);
+    if (!lista.length) return;
+    h += `<div class="card"><b>${nombre}</b>` + lista.map(c => `<div class="linea" onclick="abrirCaso('${c.id}')"><b>${esc(c.titulo)}</b>
+      <span class="mu" style="text-align:right;white-space:nowrap">${g === 'esperando' && c.venceMs ? `<span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span>` : esc(c.estadoTexto)}</span></div>`).join('') + `</div>`;
+  });
+  if (!D.activos.length) h += `<p class="mu">No tenés pedidos abiertos.</p>`;
+  h += `<button class="p" onclick="nuevoInfi('presupuesto')">Pedir un presupuesto nuevo</button>`;
+  view(h);
 }
 function gomerias(id, b) { run('casoGomerias', [id], r => { cerrar(); abrirCaso(r.id); }, null, b); }
 // "En la gomería me dijeron que las cambie a los X km o en tal fecha"
@@ -351,23 +509,6 @@ async function fotoAuto(id, inp) {
   try { const f = await achicar(fl, 1000); run('subirFotoAuto', [id, f.base64], setD, null, null); }
   catch (e) { alert(e.message); }
 }
-function menuAuto(id) {
-  const a = D.autos.find(x => x.id === id);
-  abrir(`<h2>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</h2>
-    <p class="mu">Duerme en: ${esc(a.direccion)}</p>
-    <div class="menu">
-      <button class="s" onclick="formKm('${id}')">📷 Actualizar km</button>
-      <button class="s" onclick="cotizarService('${id}', this)">🔧 Cotizar el service de los ${fmt(a.proximoService)} km</button>
-      ${a.distribucion === 'correa' ? `<button class="s" onclick="cotizarMant('${id}','distribucion',this)">⚙️ Cotizar el cambio de distribución</button>` : ''}
-      <button class="s" onclick="cotizarMant('${id}','cubiertas',this)">🛞 Cotizar cambio de neumáticos</button>
-      <button class="s" onclick="formRevision('${id}')">🛞 Cargar lo que me dijeron de los neumáticos</button>
-      <button class="s" onclick="preguntasMant('${id}')">📋 Mantenimiento: cuándo hice cada cosa</button>
-      <label class="btnfile" style="color:var(--tx);font-weight:500">📷 ${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${id}',this)"></label>
-      ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${id}'],setD,null,this)">Quitar la foto</button>` : ''}
-      <button class="s" onclick="formCompartir('${id}')">👥 Compartir con otra persona</button>
-      <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
-    </div>`);
-}
 function formBorrarAuto(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>¿Borrar ${esc(a.marca)} ${esc(a.modelo)}?</h2>
@@ -383,7 +524,7 @@ function menuPerfil() {
       <button class="s" onclick="formPerfil()">👤 Mis datos, mecánico y seguro</button>
       <button class="s" onclick="comoInstalar()">📲 Cómo instalar la app</button>
       <button class="s" onclick="formContacto()">✉️ Contactanos</button>
-      <a class="btn s" href="/legal.html">📄 Términos y privacidad</a>
+      <a class="btn s" href="/legal.html" style="text-align:left">📄 Términos y privacidad</a>
       ${D.admin ? `<button class="s" onclick="verAdmin()">🛠 Panel Autoinfinity</button>` : ''}
       <button class="s" onclick="salir()">Salir</button>
     </div>`);
@@ -391,6 +532,11 @@ function menuPerfil() {
 
 // ================= VENCIMIENTOS (VTV y licencia) =================
 const fechaVenc = iso => iso ? iso.split('-').reverse().join('/') : '';
+function textoVencPlano(dias, iso) {
+  if (dias == null) return 'Tocá para cargar la fecha';
+  const t = dias < 0 ? 'venció hace ' + (-dias) + (dias === -1 ? ' día' : ' días') : dias === 0 ? 'vence hoy' : 'vence en ' + dias + (dias === 1 ? ' día' : ' días');
+  return fechaVenc(iso) + ' · ' + t;
+}
 function textoVenc(dias, iso) {
   if (dias == null) return '<span class="mu">Tocá para cargar la fecha</span>';
   const t = dias < 0 ? 'venció hace ' + (-dias) + (dias === -1 ? ' día' : ' días') : dias === 0 ? 'vence hoy' : 'vence en ' + dias + (dias === 1 ? ' día' : ' días');
@@ -460,17 +606,6 @@ function licMuni() {
   const m = $('lm').value.trim(); $('me').textContent = '';
   $('lmb').href = m ? 'https://www.google.com/search?q=' + encodeURIComponent('renovar licencia de conducir municipio de ' + m + ' provincia de Buenos Aires turno') : '#';
 }
-function tarjetaVenc() {
-  const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
-  const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
-  return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail antes de que venzan.</p>` +
-    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) + turnoVtv(a) +
-      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a) +
-      `<div class="env tap" onclick="formInfracciones('${a.id}')"><div>🚦 <b>Infracciones ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><b>Ver si tiene multas</b></div></div>`).join('') +
-    fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
-    (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60 ? `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>` : '') +
-    `</div>`;
-}
 const TXT_VENC = {
   vtv: ['VTV', 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).'],
   seguro: ['Seguro', 'Hasta cuándo está vigente tu póliza (figura en la póliza). Te avisamos 7 días antes para que le pidas la póliza actualizada a tu productor.'],
@@ -513,15 +648,6 @@ function radicacion(autoId, r, b, para) {
   run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (para === 'vtv') formTurnoVtv(autoId); else formPatente(autoId); }, 'me', b);
 }
 // ---- Cotizaciones de seguro: 1) pedido (sin contacto) -> 2) PDF en la app -> 3) "más info o asegurar" (ahí sí se pasa el contacto)
-function segEstado(a) {
-  const p = a.seguroPedido;
-  if (!p) return `<div style="padding-bottom:10px"><button class="s" style="padding:11px;font-size:15px" onclick="formSeguro('${a.id}')">Pedir cotizaciones de seguro</button></div>`;
-  if (p.estado === 'pedido') return `<div class="mu" style="font-size:14px;padding-bottom:10px">📨 Cotizaciones pedidas. Te avisamos por mail cuando lleguen.</div>`;
-  return `<div style="padding-bottom:10px"><div style="font-size:14px">✅ <b>Ya tenés cotizaciones de seguro</b></div>
-    <div class="row" style="margin-top:8px"><button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button>
-    ${D.admin || p.cotizadoDias >= 30 ? `<button class="s" onclick="formSeguro('${a.id}')">Pedir de nuevo</button>` : ''}</div>
-    ${p.estado === 'contacto' ? '<div class="mu" style="font-size:14px;margin-top:6px">✅ El productor te va a contactar.</div>' : ''}</div>`;
-}
 // Comparador de cotizaciones: una tarjeta por opción, la más barata primero, con filtros
 const plataS = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
 const TIPO_CORTO = { 'responsabilidad civil': 'Resp. civil', 'terceros básico': 'Terceros básico', 'terceros completo': 'Terceros completo', 'todo riesgo': 'Todo riesgo', 'otro': 'Otras' };
@@ -675,7 +801,7 @@ function pmNose(k) {
 function pintarPreguntas(id, dist) {
   const a = D.autos.find(x => x.id === id) || {};
   abrir(`<h2>Mantenimiento de tu ${esc(a.marca || 'auto')}</h2>
-    <p class="mu">Contanos cuándo hiciste cada cosa y te avisamos a tiempo. Son 30 segundos. Si no sabés, tocá "No sé" y te damos una recomendación tranquila.</p>
+    <p class="mu">Contanos cuándo hiciste cada cosa y te avisamos a tiempo. Son 30 segundos. Si no sabés, tocá "No sé" y te decimos qué conviene.</p>
     ${filaMant('service', '🔧 Último service o cambio de aceite')}
     ${dist === 'cadena' ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
       <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
@@ -795,8 +921,10 @@ function bloqueResenas(r) {
 function falta(ms) {
   let m = Math.max(0, Math.round((ms - Date.now()) / 60000));
   if (!m) return 'llegando…';
-  const d = Math.floor(m / 1440), hs = Math.floor((m % 1440) / 60), mi = m % 60;
-  return 'faltan ' + (d ? d + ' d ' : '') + (d || hs ? hs + ' h ' : '') + mi + ' min';
+  const hs = Math.round(m / 60), d = Math.round(m / 1440);
+  if (m < 60) return 'quedan ' + m + ' min';
+  if (hs < 36) return hs === 1 ? 'queda 1 hora' : 'quedan ' + hs + ' horas';
+  return 'quedan ' + d + ' días';
 }
 setInterval(() => document.querySelectorAll('[data-vence]').forEach(el => el.textContent = falta(Number(el.dataset.vence))), 30000);
 
@@ -811,7 +939,7 @@ function pintarInfi() {
   const titulo = INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.tipo === 'problema'
     ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
-    : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si vas a cambiar neumáticos, mandame una foto del costado del neumático y saco la medida. O si sabés la medida, escribila. Y si no la sabés ni podés sacar la foto, no importa: la averigua el taller.';
+    : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
   let h = `<div class="top">${volver()}</div><h2>${titulo}</h2>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
     h += `<label>¿Qué auto?</label><select onchange="INFI.autoId=this.value">` +
@@ -1189,7 +1317,7 @@ function anotarDesdeInicio(autoId) {
   }
   BIT_AUTO = autoId || D.autos[0].id; formBitacora();
 }
-function formBitacora() {
+function formBitacora(tipo) {
   BT_FOTO = null;
   const au = D.autos.find(x => x.id === BIT_AUTO);
   abrir(`<h2>Anotar en la bitácora</h2>
@@ -1205,6 +1333,7 @@ function formBitacora() {
     <p class="mu">Service, distribución y neumáticos reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarBit(this)">Guardar</button>`);
+  if (tipo && $('bt-t').querySelector('option[value="' + tipo + '"]')) $('bt-t').value = tipo;
 }
 async function fotoComp(inp) {
   const fl = inp.files[0]; if (!fl) return;

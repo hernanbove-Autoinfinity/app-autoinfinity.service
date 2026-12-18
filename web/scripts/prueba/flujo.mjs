@@ -606,6 +606,14 @@ delete dbf.sinColumna.seguro_pedidos;
 ok('seguro: publicación sola solo si todo coincide con el PDF; sin lectura o sin el SQL nuevo, se muestra el PDF');
 delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente y pedido de cotización al productor');
 
+// Editar patente y dirección del auto
+{ await assert.rejects(app.editarAuto(V2, idS, { patente: 'AC111DD' }), 'otro usuario no edita un auto ajeno');
+  await tiraAviso(app.editarAuto(V1, idS, { patente: '12' }), 'patente inválida');
+  await tiraAviso(app.editarAuto(V1, idS, { direccion: 'x' }), 'dirección muy corta');
+  const de = await app.editarAuto(V1, idS, { patente: 'ac 111 dd', direccion: 'Av. Maipú 2500, Olivos' });
+  const ae = de.autos.find(a => a.id === idS); assert.equal(ae.patente, 'AC111DD'); assert.equal(ae.direccion, 'Av. Maipú 2500, Olivos');
+  ok('editar auto: patente y dirección'); }
+
 // Foto del auto: la sube quien tiene el auto, la ven solo sus dueños, se puede quitar
 { const jpg = Buffer.from('x'.repeat(400)).toString('base64');
   assert.equal((await app.inicio(V1)).autos.find(a => a.id === idS).fotoUrl, '', 'sin foto no hay link');

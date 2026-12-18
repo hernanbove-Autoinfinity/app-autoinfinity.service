@@ -590,6 +590,29 @@ export async function agregarAuto(email, d) {
   return d2;
 }
 
+// Corregir la patente o la dirección del auto (desde la pantalla del auto)
+export async function editarAuto(email, autoId, d) {
+  const a = await autoDe(email, autoId);
+  d = d || {};
+  const cambios = {};
+  if (d.patente !== undefined) {
+    const patente = limpiarPatente(d.patente);
+    if (!patenteValida(patente)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
+    cambios.patente = patente;
+  }
+  if (d.direccion !== undefined) {
+    const direccion = String(d.direccion || '').trim().slice(0, 200);
+    if (direccion.length < 5) aviso('Poné calle, número y localidad');
+    if (direccion !== a.direccion) {
+      const [lat, lng] = await geocodificar(direccion);
+      Object.assign(cambios, { direccion, lat, lng });
+      if (lat) await crearZona(lat, lng, direccion).catch(e => console.error('crearZona', e));
+    }
+  }
+  if (Object.keys(cambios).length) await q(db().from('autos').update(cambios).eq('id', a.id));
+  return inicio(email);
+}
+
 // Si el número no tiene sentido (por ejemplo 50.000 km en dos semanas), pide confirmación antes de guardar
 export async function cargarKm(email, id, km, fuente, confirmado) {
   km = Math.round(Number(km));
