@@ -421,7 +421,7 @@ function tarjetaVenc() {
       fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a)).join('') +
     fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
     (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60 ? `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>` : '') +
-    `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir cotizaciones de seguro</button></div>`;
+    `</div>`;
 }
 const TXT_VENC = {
   vtv: ['VTV', 'Fecha de vencimiento de la VTV (está en la oblea del parabrisas y en el certificado).'],
@@ -466,9 +466,10 @@ function radicacion(autoId, r, b, para) {
 }
 // ---- Cotizaciones de seguro: 1) pedido (sin contacto) -> 2) PDF en la app -> 3) "más info o asegurar" (ahí sí se pasa el contacto)
 function segEstado(a) {
-  const p = a.seguroPedido; if (!p) return '';
-  if (p.estado === 'pedido') return `<div class="env"><div>📨 <b>Cotización de seguro</b></div><div class="mu" style="font-size:14px">Pedido enviado. Te avisamos por mail cuando lleguen las cotizaciones.</div></div>`;
-  return `<div class="env"><div>🛡️ <b>Cotizaciones de seguro listas</b></div>
+  const p = a.seguroPedido;
+  if (!p) return `<div style="padding-bottom:10px"><button class="s" style="padding:11px;font-size:15px" onclick="formSeguro('${a.id}')">Pedir cotizaciones de seguro</button></div>`;
+  if (p.estado === 'pedido') return `<div class="mu" style="font-size:14px;padding-bottom:10px">📨 Cotizaciones pedidas. Te avisamos por mail cuando lleguen.</div>`;
+  return `<div style="padding-bottom:10px"><div style="font-size:14px">✅ <b>Ya tenés cotizaciones de seguro</b></div>
     <div class="row" style="margin-top:8px"><button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button>
     ${D.admin || p.cotizadoDias >= 30 ? `<button class="s" onclick="formSeguro('${a.id}')">Pedir de nuevo</button>` : ''}</div>
     ${p.estado === 'contacto' ? '<div class="mu" style="font-size:14px;margin-top:6px">✅ El productor te va a contactar.</div>' : ''}</div>`;
