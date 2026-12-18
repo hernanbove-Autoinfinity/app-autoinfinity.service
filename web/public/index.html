@@ -24,6 +24,8 @@ p{margin:8px 0}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px;min-height:40px}
 .marca{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px}
 .marca img{height:44px;width:auto;display:block}
+.top.centro{justify-content:center;margin:4px 0 18px}
+.top.centro .marca img{height:64px}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-bottom:12px}
 .tap{cursor:pointer}
 .km{font-size:34px;font-weight:700;letter-spacing:-.5px}
@@ -209,7 +211,7 @@ function achicar(archivo, max) {
 // ================= INGRESO (código de 6 números por mail) =================
 function login() {
   D = { autos: [], perfil: null, activos: [], admin: false }; HIST = []; PANT = null; SIN_NAV = true; $('btn-inicio').classList.add('hide');
-  view(`<div class="top">${marca()}</div>
+  view(`<div class="top centro">${marca()}</div>
     <p class="mu" style="margin-bottom:20px">Tu auto, siempre al día.</p>
     <div class="card">
       <label>Tu email</label>
@@ -228,7 +230,7 @@ async function pedirCodigo(b) {
   b.disabled = false; b.textContent = 'Recibir código';
   if (error) { $('er').textContent = /rate|seconds/i.test(error.message) ? 'Esperá un minuto y pedí el código de nuevo.' : 'No pudimos mandar el código: ' + error.message; return; }
   LOGIN_EMAIL = email;
-  view(`<div class="top">${marca()}</div>
+  view(`<div class="top centro">${marca()}</div>
     <div class="card">
       <p style="margin-top:0">Te mandamos un código a <b>${esc(email)}</b>. Revisá también la carpeta de spam.</p>
       <input id="cod" class="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="······">
@@ -261,7 +263,7 @@ function pedirNombre() {
 // ================= INICIO =================
 function home() {
   SIN_NAV = true;
-  let h = `<div class="top">${marca()}</div>`;
+  let h = `<div class="top centro">${marca()}</div>`;
   // Pedidos agrupados: cada grupo es una carpeta que se abre al tocarla
   [['listo', '📋 Informes listos', true], ['esperando', '⏳ Esperando cotizaciones', false], ['calificar', '⭐ Para calificar', false]].forEach(([g, nombre, abierto]) => {
     const lista = D.activos.filter(c => c.grupo === g);
