@@ -19,7 +19,7 @@ const DEF = {
   busquedas: () => ({ fecha: ahora() }),
   uso_ia: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), tipo: '' }),
   mantenimientos: () => ({ id: crypto.randomUUID(), nota: '', fuente: 'manual', creado: ahora() }),
-  seguro_pedidos: () => ({ id: crypto.randomUUID(), estado: 'pedido', titular: '', nacimiento: '', cobertura: '', actual: '', pdf: '', telefono: '', creado: ahora(), cotizado_en: null, contacto_en: null })
+  seguro_pedidos: () => ({ id: crypto.randomUUID(), estado: 'pedido', titular: '', nacimiento: '', cobertura: '', actual: '', pdf: '', telefono: '', creado: ahora(), cotizado_en: null, contacto_en: null, lectura: null })
 };
 const PK = { usuarios: ['email'], auto_usuarios: ['auto_id', 'email'], envios: ['caso_id', 'taller_id'], busquedas: ['clave'] };
 // Relaciones: tabla → { embebida: [campo propio, campo de la otra, uno|muchos] }
@@ -45,7 +45,7 @@ const km = (a, b, c, d) => { const r = x => x * Math.PI / 180; const h = Math.si
 
 export function crearDbFalsa() {
   const T = Object.fromEntries(Object.keys(DEF).map(k => [k, []]));
-  const archivos = {}, tipos = {};
+  const archivos = {}, tipos = {}, bytes = {}, sinColumna = {};
   function proyectar(tabla, fila, sel) {
     if (!sel || sel === '*') return { ...fila };
     const o = {};
@@ -105,6 +105,8 @@ export function crearDbFalsa() {
           if (!st.retSel) return { data: null, error: null };
           filas = res.map(x => proyectar(tabla, x, st.retSel));
         } else if (st.op === 'update') {
+          const falta = Object.keys(st.datos).find(k => (sinColumna[tabla] || []).includes(k));   // simula que no se corrió el SQL nuevo
+          if (falta) return { data: null, error: { message: "Could not find the '" + falta + "' column of '" + tabla + "' in the schema cache" } };
           filas.forEach(x => Object.assign(x, st.datos));
           if (!st.retSel) return { data: null, error: null };
           filas = filas.map(x => proyectar(tabla, x, st.retSel));
@@ -126,7 +128,7 @@ export function crearDbFalsa() {
     return b;
   }
   return {
-    T, archivos,
+    T, archivos, sinColumna,
     from,
     auth: { getUser: async token => token && token.includes('@') ? { data: { user: { email: token } }, error: null } : { data: null, error: { message: 'token' } } },
     rpc(nombre, p) {
@@ -143,8 +145,9 @@ export function crearDbFalsa() {
           upload: async (ruta, buf, o) => {
             const ct = (o && o.contentType) || '';
             if (!(tipos[b] || ['image/jpeg']).includes(ct)) return { error: { message: 'mime type ' + ct + ' is not supported' } };
-            archivos[b + '/' + ruta] = buf.length; return { error: null };
+            archivos[b + '/' + ruta] = buf.length; bytes[b + '/' + ruta] = buf; return { error: null };
           },
+          download: async ruta => bytes[b + '/' + ruta] ? { data: new Blob([bytes[b + '/' + ruta]]), error: null } : { data: null, error: { message: 'no existe' } },
           createSignedUrl: async ruta => ({ data: { signedUrl: 'https://firmado/' + b + '/' + ruta } }),
           getPublicUrl: ruta => ({ data: { publicUrl: 'https://publico/' + b + '/' + ruta } })
         };

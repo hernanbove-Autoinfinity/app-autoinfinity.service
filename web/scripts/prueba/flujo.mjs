@@ -2,6 +2,7 @@
 // Correr con:  node scripts/prueba/flujo.mjs
 import assert from 'node:assert/strict';
 import { crearDbFalsa } from './db-falsa.mjs';
+import { pdfFalso } from './pdf-falso.mjs';
 
 Object.assign(process.env, {
   SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', ANTHROPIC_API_KEY: 'k', PLACES_API_KEY: 'k',
@@ -11,7 +12,7 @@ Object.assign(process.env, {
 });
 
 const enviados = { mails: [], wa: [] };
-let iaLlamadas = 0;
+let iaLlamadas = 0, lecturaSeguro = null;
 const tool = input => ({ ok: true, json: async () => ({ content: [{ type: 'tool_use', name: 'responder', input }] }), text: async () => JSON.stringify({ content: [{ type: 'tool_use', name: 'responder', input }] }) });
 globalThis.fetch = async (url, o = {}) => {
   url = String(url);
@@ -19,6 +20,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.includes('anthropic.com')) {
     iaLlamadas++;
     const s = body.system;
+    if (s.includes('presupuesto de seguro')) { if (lecturaSeguro === 'falla') return tool({ opciones: [] }); return tool(lecturaSeguro); }
     if (s.includes('Filtrás negocios')) return tool({ sirven: [0, 1, 2, 3] });
     if (s.includes('Leés el tablero')) return tool({ km: 132450, esTotal: true, nota: '' });
     if (s.includes('correa de distribución o cadena')) return tool({ tipo: 'correa' });
@@ -469,18 +471,88 @@ await tiraAviso(app.verCotizacionSeguro(V1, pid), 'sin PDF no hay nada para ver'
 await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', aceptado: true }), 'no se puede pedir contacto antes de la cotización');
 await assert.rejects(app.subirCotizacionSeguro(V1, pid, 'JVBERi0='));
 await tiraAviso(app.subirCotizacionSeguro(AD, pid, Buffer.from('no soy un pdf '.repeat(20)).toString('base64')), 'solo PDF');
+// El PDF del productor: dos compañías, cada una con su suma asegurada y sus precios
+const pdfSeg = pdfFalso(['Presupuesto Automotor - Productor: QUICK', 'Refacturacion: Mensual Plan de pago: 1 CUOTA Suma asegurada: $20.550.000,00',
+  'TERCEROS COMPLETO PREMIUM (PREMIUM MAX) $87.346,46', 'TODO RIESGO FRANQUICIA 3% $147.613,60',
+  'Refacturacion: Mensual Plan de pago: 1 CUOTA Suma asegurada: $21.147.000,00', 'TODO RIESGO FRANQUICIA 4% (DV) Sin rastreo Zurich Go $218.895,48',
+  'Daños parciales por accidente con una franquicia del 3% con un minimo de 450.000. Auxilio mecanico y remolque las 24hs. Granizo sin limite.'.repeat(2)]).toString('base64');
+const opsOk = [
+  { compania: 'Sancor', tipo: 'terceros completo', plan: 'TERCEROS COMPLETO PREMIUM (PREMIUM MAX)', precio: 87346.46, periodo: 'mes', suma: 20550000, cubre: ['Granizo sin límite', 'Cristales'] },
+  { compania: 'Sancor', tipo: 'todo riesgo', plan: 'TODO RIESGO FRANQUICIA 3%', precio: 147613.6, periodo: 'mes', franquicia: '3%, mínimo $450.000', suma: 20550000 },
+  { compania: 'Zurich', tipo: 'todo riesgo', plan: 'TODO RIESGO FRANQUICIA 4% (DV)', precio: 218895.48, periodo: 'mes', franquicia: '4%', suma: 21147000 }];
+// 1) La IA lee mal un precio: el control lo detecta y queda para revisar; el cliente no ve nada todavía
+lecturaSeguro = { broker: 'Quick', fecha: '2026-12-17', opciones: opsOk.map((o, i) => i === 1 ? { ...o, precio: 147618.6 } : o) };
 mv = enviados.mails.length;
-await app.subirCotizacionSeguro(AD, pid, Buffer.from('%PDF-1.4 ' + 'x'.repeat(500)).toString('base64'));
+let pa = await app.subirCotizacionSeguro(AD, pid, pdfSeg);
+let sr = pa.seguros.find(x => x.id === pid);
+assert.equal(sr.estado, 'revision'); assert.equal(sr.lectura.opciones.length, 3);
+assert.equal(sr.lectura.control.ok, false); assert.equal(sr.lectura.control.verificadas, 2);
+assert.ok(sr.lectura.opciones[1].v === false && /no figura/.test(sr.lectura.opciones[1].nota), 'el precio mal leído queda marcado');
+assert.equal(enviados.mails.length, mv, 'en revisión no se le avisa al cliente');
+assert.equal((await app.inicio(V1)).autos[0].seguroPedido.estado, 'pedido', 'el cliente sigue viendo "pedido enviado"');
+await tiraAviso(app.verCotizacionSeguro(V1, pid), 'en revisión el cliente no ve la cotización');
+await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', aceptado: true }), 'ni puede pedir contacto');
+await assert.rejects(app.publicarCotizacionSeguro(V1, pid, { opciones: opsOk })); await assert.rejects(app.releerCotizacionSeguro(V1, pid)); await assert.rejects(app.verPdfSeguroAdmin(V1, pid));
+assert.ok((await app.verPdfSeguroAdmin(AD, pid)).url.includes('seguros/'), 'Hernán puede abrir el PDF para comparar');
+// 2) Leer de nuevo: ahora la IA lee bien y el control da todo verificado
+lecturaSeguro = { broker: 'Quick', fecha: '2026-12-17', opciones: opsOk };
+pa = await app.releerCotizacionSeguro(AD, pid); sr = pa.seguros.find(x => x.id === pid);
+assert.deepEqual([sr.lectura.control.ok, sr.lectura.control.verificadas, sr.lectura.control.total], [true, 3, 3]);
+assert.equal(sr.estado, 'revision', 'sin SEGURO_PUBLICAR_SOLO espera a Hernán aunque esté todo verificado');
+// 3) Hernán corrige un precio y publica
+await tiraAviso(app.publicarCotizacionSeguro(AD, pid, { opciones: [{ compania: '', precio: 10 }] }), 'no se publica sin opciones válidas');
+mv = enviados.mails.length;
+pa = await app.publicarCotizacionSeguro(AD, pid, { opciones: sr.lectura.opciones.map((o, i) => i === 2 ? { ...o, precio: '218.900,00' } : o) });
 assert.ok(enviados.mails.slice(mv).some(m => [].concat(m.to).includes(V1) && /cotizaciones de seguro/.test(m.subject)), 'se avisa al cliente');
-assert.equal((await app.panelAdmin(AD)).seguros.length, 0, 'sale de pendientes del panel');
+assert.equal(pa.seguros.length, 0, 'sale de pendientes del panel');
+await tiraAviso(app.publicarCotizacionSeguro(AD, pid, { opciones: opsOk }), 'no se publica dos veces');
 const iv = await app.inicio(V1); assert.equal(iv.autos[0].seguroPedido.estado, 'cotizado');
-assert.ok((await app.verCotizacionSeguro(V1, pid)).url.includes('seguros/')); await assert.rejects(app.verCotizacionSeguro(V2, pid));
+const vc = await app.verCotizacionSeguro(V1, pid); await assert.rejects(app.verCotizacionSeguro(V2, pid));
+assert.equal(vc.url, undefined, 'con el comparador el cliente NO recibe el PDF'); assert.equal(vc.opciones.length, 3);
+assert.equal(vc.opciones[2].precio, 218900, 'vale el precio corregido por Hernán'); assert.equal(vc.opciones[0].v, undefined, 'las marcas del control no van al cliente');
+assert.equal(vc.opciones[1].franquicia, '3%, mínimo $450.000');
 await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '12', aceptado: true }), 'teléfono obligatorio');
+await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', opcion: 9, aceptado: true }), 'opción inexistente');
 mv = enviados.mails.length;
-await app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', aceptado: true });
+await app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', opcion: 1, aceptado: true });
 const mc = enviados.mails.slice(mv).find(m => [].concat(m.to).includes('broker@seguros.com'));
 assert.ok(mc && /de parte de Autoinfinity/.test(mc.text) && /11 5555 6666/.test(mc.text) && /comisión/.test(mc.text) && mc.reply_to === V1, 'ahora sí el productor recibe el contacto, de parte de Autoinfinity, y puede responderle al cliente');
+assert.ok(/Le interesa: Sancor · TODO RIESGO FRANQUICIA 3% · \$147\.614 por mes/.test(mc.text), 'el productor sabe qué opción eligió');
+assert.equal((await app.verCotizacionSeguro(V1, pid)).elegida, 1);
 await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', aceptado: true }), 'no se manda dos veces');
-delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente, y circuito de cotización con el productor (pedido, PDF, más info)');
+ok('seguro: la IA lee el PDF, el control marca el precio mal leído, Hernán corrige y publica, el cliente compara sin ver el PDF');
+
+// 4) Publicación sola: con SEGURO_PUBLICAR_SOLO=si y todo verificado, no espera a Hernán. Si algo no coincide, sí.
+const pedidoNuevo = async () => { dbf.T.seguro_pedidos.forEach(x => { x.cotizado_en = '2026-01-01T00:00:00Z'; });
+  await app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true });
+  return (await app.panelAdmin(AD)).seguros.at(-1).id; };
+process.env.SEGURO_PUBLICAR_SOLO = 'si';
+let p2 = await pedidoNuevo();
+lecturaSeguro = { opciones: opsOk.slice(0, 2) };   // falta una opción del PDF
+pa = await app.subirCotizacionSeguro(AD, p2, pdfSeg);
+assert.equal(pa.seguros.find(x => x.id === p2).estado, 'revision', 'si faltan opciones no se publica sola');
+assert.ok(pa.seguros.find(x => x.id === p2).lectura.control.avisos.some(t => /tiene 3 precios/.test(t)));
+lecturaSeguro = { opciones: opsOk.map((o, i) => i === 2 ? { ...o, suma: 20550000 } : o) };   // Zurich con la suma de Sancor
+pa = await app.releerCotizacionSeguro(AD, p2);
+assert.ok(/otra compañía/.test(pa.seguros.find(x => x.id === p2).lectura.opciones[2].nota), 'detecta una opción pegada a la tabla de otra compañía');
+lecturaSeguro = { opciones: opsOk }; mv = enviados.mails.length;
+pa = await app.releerCotizacionSeguro(AD, p2);
+assert.ok(!pa.seguros.some(x => x.id === p2), 'todo verificado: se publica sola');
+assert.ok(enviados.mails.slice(mv).some(m => [].concat(m.to).includes(V1)) && enviados.mails.slice(mv).some(m => [].concat(m.to).includes(AD) && /publicada sola/.test(m.subject)), 'avisa al cliente y le deja copia a Hernán');
+assert.equal((await app.verCotizacionSeguro(V1, p2)).opciones.length, 3);
+// 5) La IA no puede leer: queda en revisión con el error; se puede publicar solo el PDF
+p2 = await pedidoNuevo(); lecturaSeguro = 'falla';
+pa = await app.subirCotizacionSeguro(AD, p2, pdfSeg); sr = pa.seguros.find(x => x.id === p2);
+assert.equal(sr.estado, 'revision'); assert.equal(sr.lectura.opciones.length, 0);
+await app.publicarCotizacionSeguro(AD, p2, { opciones: [], soloPdf: true });
+assert.ok((await app.verCotizacionSeguro(V1, p2)).url.includes('seguros/'), 'sin opciones, el cliente ve el PDF');
+delete process.env.SEGURO_PUBLICAR_SOLO;
+// 6) Sin el SQL nuevo (falta la columna lectura): funciona como antes, con el PDF
+p2 = await pedidoNuevo(); dbf.sinColumna.seguro_pedidos = ['lectura']; lecturaSeguro = { opciones: opsOk };
+pa = await app.subirCotizacionSeguro(AD, p2, pdfSeg);
+assert.ok(/SQL/.test(pa.avisoSeguro)); assert.ok((await app.verCotizacionSeguro(V1, p2)).url.includes('seguros/'));
+delete dbf.sinColumna.seguro_pedidos;
+ok('seguro: publicación sola solo si todo coincide con el PDF; sin lectura o sin el SQL nuevo, se muestra el PDF');
+delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente y pedido de cotización al productor');
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

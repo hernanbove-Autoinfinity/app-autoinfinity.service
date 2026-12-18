@@ -74,6 +74,9 @@ create table if not exists seguro_pedidos (
 );
 create index if not exists seguro_pedidos_auto on seguro_pedidos (auto_id, creado desc);
 alter table seguro_pedidos enable row level security;
+-- Lo que la IA leyó del PDF (opciones por compañía), el control automático y la opción que eligió el cliente.
+-- El estado 'revision' es: PDF subido y leído, esperando que Hernán lo publique.
+alter table seguro_pedidos add column if not exists lectura jsonb;
 
 -- Bitácora del auto: mantenimientos (service, distribución, cubiertas) y anotaciones manuales del cliente
 -- tipo: service | distribucion | cubiertas | otro. Sin fecha = el cliente dijo "no sé".

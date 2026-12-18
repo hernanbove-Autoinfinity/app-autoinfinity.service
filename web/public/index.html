@@ -417,14 +417,46 @@ function radicacion(autoId, r, b) {
 function segEstado(a) {
   const p = a.seguroPedido; if (!p) return '';
   if (p.estado === 'pedido') return `<div class="env"><div>📨 <b>Cotización de seguro</b></div><div class="mu" style="font-size:14px">Pedido enviado. Te avisamos por mail cuando lleguen las cotizaciones.</div></div>`;
-  return `<div class="env"><div>📄 <b>Cotizaciones de seguro listas</b></div>
-    <div class="row" style="margin-top:8px"><button class="p" onclick="verPdfSeguro('${p.id}',this)">Ver cotizaciones</button>
-    ${p.estado === 'contacto' ? '' : `<button class="s" onclick="formMasInfoSeguro('${p.id}')">Quiero más info o asegurar</button>`}</div>
+  return `<div class="env"><div>🛡️ <b>Cotizaciones de seguro listas</b></div>
+    <div class="row" style="margin-top:8px"><button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button></div>
     ${p.estado === 'contacto' ? '<div class="mu" style="font-size:14px;margin-top:6px">✅ El productor te va a contactar.</div>' : ''}</div>`;
 }
-function verPdfSeguro(id, b) {
-  run('verCotizacionSeguro', [id], r => abrir(`<h2>Cotizaciones de seguro</h2><p class="mu">Es el PDF que nos mandó el productor, con varias compañías y tipos de cobertura. Los precios pueden cambiar: confirmalos al contratar.</p>
-    <a class="btn p" href="${r.url}" target="_blank" rel="noopener">Abrir el PDF</a><button class="s" onclick="cerrar()">Cerrar</button>`), null, b);
+// Comparador de cotizaciones: una tarjeta por opción, la más barata primero, con filtros
+const plataS = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+const TIPO_CORTO = { 'responsabilidad civil': 'Resp. civil', 'terceros básico': 'Terceros básico', 'terceros completo': 'Terceros completo', 'todo riesgo': 'Todo riesgo', 'otro': 'Otras' };
+const TIPO_QUE = { 'responsabilidad civil': 'Solo cubre los daños que le hagas a otros.', 'terceros básico': 'Daños a otros, más robo, incendio y destrucción total de tu auto.',
+  'terceros completo': 'Daños a otros, más robo e incendio total y parcial de tu auto. No cubre choques de tu auto.', 'todo riesgo': 'Suma los daños de tu propio auto en un choque. La franquicia es la parte que pagás vos en cada arreglo.' };
+let SV = null;
+function verSeguros(id, estado, b) {
+  run('verCotizacionSeguro', [id], r => {
+    if (!r.opciones) return abrir(`<h2>Cotizaciones de seguro</h2><p class="mu">Es el PDF que nos mandó el productor, con varias compañías y tipos de cobertura. Los precios pueden cambiar: confirmalos al contratar.</p>
+      <a class="btn p" href="${r.url}" target="_blank" rel="noopener">Abrir el PDF</a>${estado === 'contacto' ? '' : `<button class="s" onclick="formMasInfoSeguro('${id}')">Quiero más info o asegurar</button>`}`);
+    SV = { id, estado, ops: r.opciones, fecha: r.fecha, elegida: r.elegida, tipo: '', cia: '' };
+    view(`<h2>Cotizaciones de seguro</h2><div id="sv"></div>`);
+    pintarSeguros();
+  }, null, b);
+}
+function pintarSeguros() {
+  const el = $('sv'); if (!el || !SV) return;
+  const tipos = Object.keys(TIPO_CORTO).filter(t => SV.ops.some(o => o.tipo === t));
+  const cias = [...new Set(SV.ops.map(o => o.compania))];
+  const lista = SV.ops.filter(o => (!SV.tipo || o.tipo === SV.tipo) && (!SV.cia || o.compania === SV.cia)).sort((a, z) => a.precio - z.precio);
+  const chip = (txt, on, js) => `<button class="chip${on ? ' on' : ''}" onclick="${js}">${esc(txt)}</button>`;
+  el.innerHTML = `<p class="mu">${SV.ops.length} opciones de ${cias.length} compañías${SV.fecha ? ', cotizadas el ' + esc(SV.fecha.split('-').reverse().join('/')) : ''}. La más barata primero.</p>
+    <div class="chips">${chip('Todas', !SV.tipo, "SV.tipo='';pintarSeguros()")}${tipos.map(t => chip(TIPO_CORTO[t], SV.tipo === t, `SV.tipo='${t}';pintarSeguros()`)).join('')}</div>
+    ${SV.tipo && TIPO_QUE[SV.tipo] ? `<p class="mu" style="margin-top:-2px">${TIPO_QUE[SV.tipo]}</p>` : ''}
+    ${cias.length > 1 ? `<select onchange="SV.cia=this.value;pintarSeguros()"><option value="">Todas las compañías</option>${cias.map(c => `<option${SV.cia === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+    ${lista.length ? '' : '<p class="mu">No hay opciones con ese filtro.</p>'}` +
+    lista.map((o, k) => `<div class="card"${SV.elegida === o.i ? ' style="border-color:var(--ac)"' : ''}>
+      <div class="fila"><b style="font-size:17px">${esc(o.compania)}</b><span class="mu">${esc(TIPO_CORTO[o.tipo] || '')}</span></div>
+      <div class="fila" style="margin-top:4px"><span class="km" style="font-size:26px">${plataS(o.precio)}</span><span class="mu">por ${esc(o.periodo || 'mes')}${k === 0 && lista.length > 1 ? ' · la más barata' : ''}</span></div>
+      <div style="font-size:15px;margin-top:4px">${esc(o.plan)}</div>
+      <div class="mu" style="margin-top:6px">${o.franquicia ? 'Franquicia: ' + esc(o.franquicia) + '<br>' : ''}${o.suma ? 'Suma asegurada: ' + plataS(o.suma) : ''}</div>
+      ${o.cubre.length ? `<div class="mu" style="margin-top:6px">${o.cubre.map(c => '✓ ' + esc(c)).join('<br>')}</div>` : ''}
+      ${SV.estado === 'contacto' ? (SV.elegida === o.i ? '<div class="mu" style="margin-top:8px">✅ Elegiste esta. El productor te va a contactar.</div>' : '')
+        : `<div class="row"><button class="p" onclick="formMasInfoSeguro('${SV.id}',${o.i})">Me interesa esta</button></div>`}</div>`).join('') +
+    `<p class="mu">Los precios son los que cotizó el productor de seguros en esa fecha y pueden cambiar: se confirman al contratar. Autoinfinity no es la aseguradora ni te recomienda una opción: te las ordena para que compares.</p>
+    ${SV.estado === 'contacto' ? '' : `<button class="s" onclick="formMasInfoSeguro('${SV.id}')">No sé cuál elegir: que me asesore el productor</button>`}`;
 }
 function formSeguro(autoId) {
   autoId = autoId || D.autos[0].id;
@@ -443,17 +475,20 @@ function enviarSeguro(b) {
   run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, ciudad: $('sci').value, cp: $('scp').value, aceptado: $('sk').checked }],
     d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pedimos las cotizaciones al productor. Te avisamos por mail apenas lleguen y las ves acá en la app.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
-function formMasInfoSeguro(id) {
-  abrir(`<h2>Más info o asegurar</h2>
-    <p class="mu">El productor te va a escribir o llamar para seguir con la cotización que te interese. Te contacta <b>de parte de Autoinfinity</b>.</p>
+function formMasInfoSeguro(id, opcion) {
+  const o = opcion != null && SV ? SV.ops.find(x => x.i === opcion) : null;
+  abrir(`<h2>${o ? 'Me interesa esta' : 'Más info o asegurar'}</h2>
+    ${o ? `<p><b>${esc(o.compania)}</b> · ${esc(o.plan)}<br>${plataS(o.precio)} por ${esc(o.periodo || 'mes')}</p>` : ''}
+    <p class="mu">El productor te va a escribir o llamar para ${o ? 'confirmarte el precio y seguir con esta opción' : 'asesorarte y seguir con la opción que te interese'}. Te contacta <b>de parte de Autoinfinity</b>.</p>
     <label>Tu teléfono o WhatsApp</label><input id="st" type="tel" placeholder="11 1234 5678">
     <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase mi teléfono y mi mail al productor de seguros para que me contacte.</span></label>
     <div class="err" id="me"></div>
-    <button class="p" onclick="enviarMasInfo('${id}',this)">Que me contacte</button>`);
+    <button class="p" onclick="enviarMasInfo('${id}',${o ? opcion : 'null'},this)">Que me contacte</button>`);
 }
-function enviarMasInfo(id, b) {
-  run('pedirMasInfoSeguro', [{ id, telefono: $('st').value, aceptado: $('sk').checked }],
-    d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pasamos tu contacto al productor. Te va a escribir o llamar de parte de Autoinfinity.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
+function enviarMasInfo(id, opcion, b) {
+  run('pedirMasInfoSeguro', [{ id, opcion, telefono: $('st').value, aceptado: $('sk').checked }],
+    d => { setD(d); if (SV && SV.id === id) { SV.estado = 'contacto'; SV.elegida = opcion; pintarSeguros(); }
+      abrir(`<h2>¡Listo!</h2><p>Le pasamos tu contacto al productor. Te va a escribir o llamar de parte de Autoinfinity.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function guardarVenc(tipo, autoId, b) {
   run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], setD, 'me', b);
@@ -1202,9 +1237,46 @@ const quienPide = (n, m) => (n ? esc(n) + ' · ' : '') + esc(m || '');
 function subirPdfSeguro(id, inp) {
   const fl = inp.files[0]; if (!fl) return;
   if (fl.size > 2.8 * 1024 * 1024) { alert('El PDF pesa más de 2,8 MB. Comprimilo y probá de nuevo.'); return; }
+  const lb = inp.parentNode; if (lb && lb.firstChild) lb.firstChild.textContent = '⏳ Subiendo y leyendo el PDF (puede tardar un minuto)…';
   const rd = new FileReader();
-  rd.onload = () => run('subirCotizacionSeguro', [id, String(rd.result).split(',')[1]], pintarAdmin, null, null);
+  rd.onload = () => run('subirCotizacionSeguro', [id, String(rd.result).split(',')[1]], d => { pintarAdmin(d); if (d.avisoSeguro) alert(d.avisoSeguro); }, null, null);
   rd.readAsDataURL(fl);
+}
+// Revisión de lo que la IA leyó del PDF, antes de publicarlo
+const SEGL = {};
+const TIPOS_SEG = ['responsabilidad civil', 'terceros básico', 'terceros completo', 'todo riesgo', 'otro'];
+const plataEd = n => (Number(n) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function segSet(id, i, k, v) { SEGL[id][i][k] = k === 'cubre' ? v.split(',').map(x => x.trim()).filter(Boolean) : v; }
+function segQuitar(id, i, b) { SEGL[id][i].borrada = true; b.closest('details').classList.add('hide'); }
+function segPublicar(id, soloPdf, b) {
+  const ops = (SEGL[id] || []).filter(o => !o.borrada);
+  if (!confirm(soloPdf ? 'El cliente va a ver el PDF completo (con los datos del productor). ¿Publicar?' : 'Se publican ' + ops.length + ' opciones y le avisamos al cliente por mail. ¿Publicar?')) return;
+  run('publicarCotizacionSeguro', [id, { opciones: soloPdf ? [] : ops, soloPdf }], pintarAdmin, null, b);
+}
+function tarjetaSeguroPanel(x) {
+  const cab = `<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
+  const archivo = txt => `<label class="btnfile${txt.startsWith('📎') ? ' p' : ''}">${txt}<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label>`;
+  if (x.estado !== 'revision') return `<div class="card"><div class="mu">🛡️ Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div>${cab}
+    <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Infi lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('📎 Subir PDF de cotización')}</div>`;
+  const l = x.lectura || {}, ops = SEGL[x.id] = (l.opciones || []).map(o => ({ ...o })), c = l.control || { avisos: [] };
+  const estado = l.error ? `<div class="alerta">⚠️ ${esc(l.error)}</div>` : l.leyendo ? `<div class="alerta">⚠️ La lectura no terminó. Tocá "Leer de nuevo".</div>`
+    : !ops.length ? `<div class="alerta">⚠️ Infi no encontró opciones en ese PDF.</div>`
+    : c.ok ? `<div class="aviso" style="border-color:#1a8f3c">✅ <b>Control automático: las ${c.total} opciones coinciden con el PDF</b> (precio, plan y suma asegurada). La compañía se lee del logo: mirá que esté bien.</div>`
+    : `<div class="alerta">⚠️ <b>Revisá antes de publicar.</b> ${c.verificadas || 0} de ${c.total || ops.length} opciones coinciden con el PDF.<br>${(c.avisos || []).map(esc).join('<br>')}</div>`;
+  const campo = (i, k, et, val, extra) => `<label>${et}</label><input value="${esc(val)}" ${extra || ''} oninput="segSet('${x.id}',${i},'${k}',this.value)">`;
+  return `<div class="card"><div class="mu">🛡️ Seguro para revisar #${esc(x.corto)} · ${esc(x.fecha)}${l.broker ? ' · ' + esc(l.broker) : ''}</div>${cab}${estado}` +
+    ops.map((o, i) => `<details class="env"><summary style="font-weight:500">${o.v === false ? '⚠️' : '✓'} ${esc(o.compania)} · ${plataS(o.precio)}<br><span class="mu">${esc(TIPO_CORTO[o.tipo] || o.tipo)} · ${esc(o.plan)}${o.nota ? ' · <b style="color:var(--rojo)">' + esc(o.nota) + '</b>' : ''}</span></summary>
+      <div style="margin-top:10px">${campo(i, 'compania', 'Compañía', o.compania)}
+      <label>Tipo</label><select onchange="segSet('${x.id}',${i},'tipo',this.value)">${TIPOS_SEG.map(t => `<option${o.tipo === t ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      ${campo(i, 'plan', 'Plan', o.plan)}${campo(i, 'precio', 'Precio por ' + esc(o.periodo || 'mes') + ' ($)', plataEd(o.precio), 'inputmode="decimal"')}
+      ${campo(i, 'franquicia', 'Franquicia', o.franquicia || '')}${campo(i, 'suma', 'Suma asegurada ($)', plataEd(o.suma), 'inputmode="decimal"')}
+      ${campo(i, 'cubre', 'Qué cubre (separado por comas)', (o.cubre || []).join(', '))}
+      <button class="mini" onclick="segQuitar('${x.id}',${i},this)">🗑 Quitar esta opción</button></div></details>`).join('') +
+    `<div style="margin-top:12px">${ops.length ? `<button class="p" onclick="segPublicar('${x.id}',false,this)">Publicar para el cliente</button>` : ''}
+    <div class="row"><button class="s" onclick="run('verPdfSeguroAdmin',['${x.id}'],r=>abrir('<h2>PDF del productor</h2><a class=&quot;btn p&quot; href=&quot;'+r.url+'&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>Abrir el PDF</a>'),null,this)">Ver el PDF</button>
+    <button class="s" onclick="this.textContent='Leyendo…';run('releerCotizacionSeguro',['${x.id}'],pintarAdmin,null,this)">Leer de nuevo</button></div>
+    <div style="margin-top:10px">${archivo('Subir otro PDF')}</div>
+    ${ops.length ? '' : `<button class="s" onclick="segPublicar('${x.id}',true,this)">Publicar solo el PDF</button>`}</div></div>`;
 }
 function pintarPendientes(d, h) {
   d = d || { pedidos: [], cierres: [], base: null, whatsapp: {} };
@@ -1213,12 +1285,8 @@ function pintarPendientes(d, h) {
   if (!AQUI) h += `<p class="mu">No pude saber dónde estás (permiso de ubicación). Las distancias son desde donde duerme el auto.</p>`;
   d.seguros = d.seguros || [];
   if (!d.pedidos.length && !d.cierres.length && !d.seguros.length) h += `<p class="mu">No hay nada pendiente.</p>`;
-  d.seguros.forEach(x => {
-    h += `<div class="card"><div class="mu">🛡️ Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div><b>${esc(x.auto)}</b> · ${esc(x.patente)}
-      <div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)} · ${esc(x.cobertura)}</div>
-      <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá y se lo mostramos al cliente (le llega un mail).</p>
-      <label class="btnfile p">📎 Subir PDF de cotización<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label></div>`;
-  });
+  if (d.seguros.length) h += `<p class="mu">Seguros: ${d.seguroSolo ? 'si todo coincide con el PDF, la cotización <b>se publica sola</b>' : 'cada cotización <b>espera tu revisión</b> antes de que la vea el cliente'}.</p>`;
+  d.seguros.forEach(x => { h += tarjetaSeguroPanel(x); });
   // Base de talleres por zona
   const b = d.base || { zonas: [], invitarWa: [], anotados: 0 };
   h += `<details class="grupo"><summary><b>🗺️ Base de talleres<span class="cnt">${b.anotados}</span></b><span class="mu">▾</span></summary>

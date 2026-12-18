@@ -12,6 +12,7 @@ import {
   ia, MODELO_BARATO, MODELO_BUENO, controlarUsoIA, geocodificar, barrioDe, buscarLugares, mandarMail,
   mandarWhatsApp, waConfigurado, waModoPrueba, subirFoto, linkFotoPrivada, linkFotoPublica
 } from './externos.js';
+import { leerPdfSeguro, textoPdf, controlarOpciones, limpiarOpciones, opcionesPublicas, textoOpcion } from './seguros.js';
 
 // ================== CONFIGURACIÓN ==================
 const KM_SERVICE = 10000;
@@ -168,7 +169,7 @@ export async function inicio(email) {
   const ids = autos.map(a => a.id);
   // Cotizaciones de seguro (si la tabla todavía no existe, la app sigue andando)
   const sp = ids.length ? await db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false }) : { data: [] };
-  for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
+  for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado === 'revision' ? 'pedido' : x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
   const casos = ids.length ? await q(db().from('casos')
     .select('id,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
     .in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50)) : [];
@@ -250,7 +251,7 @@ export async function pedirCotizacionSeguro(email, d) {
   const cp = String(d.cp || '').trim().toUpperCase().replace(/\s+/g, '');
   if (!/^([A-Z]?\d{4}[A-Z]{0,3})$/.test(cp)) aviso('Revisá el código postal (por ejemplo 1636)');
   const prev = await ultimoPedidoSeguro(a.id);
-  if (prev && prev.estado === 'pedido') aviso('Ya pedimos tus cotizaciones. Apenas lleguen te avisamos por mail');
+  if (prev && (prev.estado === 'pedido' || prev.estado === 'revision')) aviso('Ya pedimos tus cotizaciones. Apenas lleguen te avisamos por mail');
   if (prev && prev.cotizado_en && Date.now() - new Date(prev.cotizado_en).getTime() < 30 * 864e5) aviso('Ya tenés una cotización de los últimos 30 días para este auto. Mirala en la app');
   const fila = await q(db().from('seguro_pedidos').insert({ email, auto_id: a.id, titular, nacimiento }).select().single());
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
@@ -270,16 +271,51 @@ export async function pedirCotizacionSeguro(email, d) {
 
 export async function verCotizacionSeguro(email, id) {
   const p = await q(db().from('seguro_pedidos').select('*').eq('id', id).maybeSingle());
-  if (!p || !p.pdf) aviso('Todavía no hay cotización');
+  if (!p || !p.pdf || !['cotizado', 'contacto'].includes(p.estado)) aviso('Todavía no hay cotización');
   await autoDe(email, p.auto_id);
+  const l = p.lectura || {};
+  // Con las opciones leídas el cliente ve el comparador y NO el PDF. Sin opciones (no se pudo leer), ve el PDF
+  if (l.opciones && l.opciones.length) return { opciones: opcionesPublicas(l.opciones), fecha: l.fecha || String(p.cotizado_en || '').slice(0, 10), elegida: l.elegida == null ? null : l.elegida };
   return { url: await linkFotoPrivada(p.pdf) };
 }
 
-// Hernán sube el PDF que le mandó el productor (desde el panel)
+const publicarSolo = () => /^(si|sí|true|1)$/i.test(env('SEGURO_PUBLICAR_SOLO') || '');
+const faltaLectura = r => r.error && /lectura/.test(r.error.message || '');
+
+// La IA lee el PDF y el control automático compara cada precio con el texto del PDF
+async function leerCotizacion(buf) {
+  let l;
+  try { l = await leerPdfSeguro(buf); }
+  catch (e) { console.error('Lectura del PDF de seguro', e); return { opciones: [], control: { ok: false, verificadas: 0, total: 0, avisos: [] }, error: 'No pude leer el PDF (' + (e.name === 'TimeoutError' ? 'tardó demasiado' : 'falló la lectura') + '). Tocá "Leer de nuevo".' }; }
+  const c = controlarOpciones(l.opciones, await textoPdf(buf));
+  return { broker: l.broker, fecha: l.fecha, opciones: c.opciones, control: c.control };
+}
+
+async function avisarCotizacionLista(p) {
+  const a = await q(db().from('autos').select('marca,modelo').eq('id', p.auto_id).single());
+  await mandarMail({ to: [p.email], subject: 'Ya están tus cotizaciones de seguro',
+    text: 'Hola! Ya tenés las cotizaciones de seguro para tu ' + lindo(a.marca + ' ' + a.modelo) + '. Entrá a la app, en "Seguro", y compará las opciones de cada compañía. Si alguna te interesa, tocá "Me interesa" y el productor te contacta.\n\n' + appUrl() + '\n\nAutoinfinity Service' });
+}
+
+// Guarda lo leído. Si está prendido SEGURO_PUBLICAR_SOLO y el control dio todo bien, se publica sin esperar a Hernán
+async function guardarLectura(p, lectura) {
+  const sola = publicarSolo() && lectura.control && lectura.control.ok && lectura.opciones.length > 0;
+  const cambios = sola ? { lectura: { ...lectura, publico: 'sola' }, estado: 'cotizado', cotizado_en: new Date().toISOString() } : { lectura, estado: 'revision' };
+  await q(db().from('seguro_pedidos').update(cambios).eq('id', p.id));
+  if (sola) {
+    await avisarCotizacionLista(p);
+    await mandarMail({ to: admins(), subject: 'Cotización de seguro #' + corto(p.id) + ' publicada sola',
+      text: 'Se publicó sin revisión la cotización #' + corto(p.id) + ' (' + p.email + '): ' + lectura.opciones.length + ' opciones, todas coinciden con el PDF.\n\n' +
+        lectura.opciones.map(textoOpcion).join('\n') });
+  }
+}
+
+// Hernán sube el PDF que le mandó el productor (desde el panel). La IA lo lee y queda para revisar
 export async function subirCotizacionSeguro(email, id, base64) {
   soloAdmin(email);
   const p = await q(db().from('seguro_pedidos').select('*').eq('id', id).maybeSingle());
   if (!p) aviso('Pedido no encontrado');
+  if (!['pedido', 'revision'].includes(p.estado)) aviso('Esa cotización ya está publicada');
   const buf = Buffer.from(String(base64 || ''), 'base64');
   if (buf.length < 100 || buf.slice(0, 4).toString() !== '%PDF') aviso('Ese archivo no es un PDF');
   if (buf.length > 3 * 1024 * 1024) aviso('El PDF pesa más de 3 MB. Comprimilo y probá de nuevo');
@@ -293,10 +329,56 @@ export async function subirCotizacionSeguro(email, id, base64) {
     ({ error } = await subir());
   }
   if (error) { console.error('Storage', error); aviso('No pude guardar el PDF. Probá de nuevo'); }
-  await q(db().from('seguro_pedidos').update({ pdf: ruta, estado: 'cotizado', cotizado_en: new Date().toISOString() }).eq('id', id));
-  const a = await q(db().from('autos').select('marca,modelo').eq('id', p.auto_id).single());
-  await mandarMail({ to: [p.email], subject: 'Ya están tus cotizaciones de seguro',
-    text: 'Hola! Ya tenés las cotizaciones de seguro para tu ' + lindo(a.marca + ' ' + a.modelo) + '. Entrá a la app, en "Seguro", y mirá el PDF con las opciones. Si alguna te interesa, tocá "Quiero más info o asegurar" y el productor te contacta.\n\n' + appUrl() + '\n\nAutoinfinity Service' });
+  // Primero queda guardado el PDF (por si la lectura tarda o falla); después se lee
+  const r = await db().from('seguro_pedidos').update({ pdf: ruta, estado: 'revision', lectura: { opciones: [], leyendo: true } }).eq('id', id);
+  if (faltaLectura(r)) {   // todavía no está el SQL nuevo: como antes, el cliente ve el PDF
+    await q(db().from('seguro_pedidos').update({ pdf: ruta, estado: 'cotizado', cotizado_en: new Date().toISOString() }).eq('id', id));
+    await avisarCotizacionLista(p);
+    return { ...(await panelAdmin(email)), avisoSeguro: 'Falta correr el SQL nuevo en Supabase: por ahora el cliente ve el PDF, sin el comparador.' };
+  }
+  if (r.error) throw new Error(r.error.message);
+  await db().from('uso_ia').insert({ email, tipo: 'seguro_pdf' });
+  await guardarLectura(p, await leerCotizacion(buf));
+  return panelAdmin(email);
+}
+
+async function pedidoEnRevision(id) {
+  const p = await q(db().from('seguro_pedidos').select('*').eq('id', id).maybeSingle());
+  if (!p || !p.pdf) aviso('Pedido no encontrado');
+  if (p.estado !== 'revision') aviso('Esa cotización ya está publicada');
+  return p;
+}
+
+// Vuelve a leer el PDF ya guardado (si la primera lectura falló o salió mal)
+export async function releerCotizacionSeguro(email, id) {
+  soloAdmin(email);
+  const p = await pedidoEnRevision(id);
+  const { data, error } = await db().storage.from('fotos').download(p.pdf);
+  if (error || !data) { console.error('Storage', error); aviso('No pude abrir el PDF guardado. Subilo de nuevo'); }
+  await db().from('uso_ia').insert({ email, tipo: 'seguro_pdf' });
+  await guardarLectura(p, await leerCotizacion(Buffer.from(await data.arrayBuffer())));
+  return panelAdmin(email);
+}
+
+// Hernán mira el PDF original para comparar
+export async function verPdfSeguroAdmin(email, id) {
+  soloAdmin(email);
+  const p = await q(db().from('seguro_pedidos').select('pdf').eq('id', id).maybeSingle());
+  if (!p || !p.pdf) aviso('Ese pedido no tiene PDF');
+  return { url: await linkFotoPrivada(p.pdf) };
+}
+
+// Hernán revisó (y corrigió si hacía falta) y publica: recién ahora lo ve el cliente
+export async function publicarCotizacionSeguro(email, id, d) {
+  soloAdmin(email);
+  d = d || {};
+  const p = await pedidoEnRevision(id);
+  const opciones = limpiarOpciones(d.opciones);
+  if (!opciones.length && !d.soloPdf) aviso('No hay ninguna opción con compañía y precio. Corregilas, o publicá solo el PDF');
+  const l = p.lectura || {};
+  await q(db().from('seguro_pedidos').update({ lectura: { broker: l.broker || '', fecha: l.fecha || '', opciones, control: l.control || null, publico: email },
+    estado: 'cotizado', cotizado_en: new Date().toISOString() }).eq('id', id));
+  await avisarCotizacionLista(p);
   return panelAdmin(email);
 }
 
@@ -305,22 +387,27 @@ export async function pedirMasInfoSeguro(email, d) {
   d = d || {};
   if (!d.aceptado) aviso('Tenés que aceptar que le pasemos tu contacto al productor de seguros');
   const p = await q(db().from('seguro_pedidos').select('*').eq('id', d.id).maybeSingle());
-  if (!p || p.estado === 'pedido') aviso('Todavía no hay cotización');
+  if (!p || p.estado === 'pedido' || p.estado === 'revision') aviso('Todavía no hay cotización');
   const a = await autoDe(email, p.auto_id);
   if (p.estado === 'contacto') aviso('Ya le pasamos tus datos al productor. Te va a contactar');
   const tel = String(d.telefono || '').replace(/[^\d+ ()-]/g, '').trim().slice(0, 30);
   if (tel.replace(/\D/g, '').length < 8) aviso('Poné un teléfono para que el productor te pueda llamar');
   const u = await asegurarUsuario(email);
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
+  const ops = (p.lectura && p.lectura.opciones) || [];
+  const elegida = d.opcion == null || d.opcion === '' ? null : Number(d.opcion);
+  const op = elegida != null ? ops[elegida] : null;
+  if (elegida != null && !op) aviso('Esa opción ya no está. Volvé a abrir las cotizaciones');
   const cuerpo = 'Hola! Te escribo de parte de Autoinfinity. El cliente del pedido #' + corto(p.id) + ' vio tus cotizaciones y quiere más información o asegurar. ' +
     'Ya tiene el contacto tuyo: por favor escribile o llamalo directamente. Respondiendo este mail le escribís a él.\n\n' +
     'Titular: ' + p.titular + '\nMail: ' + email + '\nTeléfono / WhatsApp: ' + tel + '\n' + (u && u.nombre ? 'Nombre en la app: ' + u.nombre + '\n' : '') +
     'Auto: ' + auto + ' · patente ' + (a.patente || '(sin cargar)') + '\n' +
+    (op ? 'Le interesa: ' + textoOpcion(op) + '\n' : '') +
     '\nEl cliente llega a través de Autoinfinity, por lo que corresponde la comisión que tenemos acordada por esta operación.';
   const ok = await mandarMail({ to: destinosBroker(), subject: 'Cliente de Autoinfinity quiere asegurar #' + corto(p.id) + ': ' + auto, text: cuerpo, replyTo: email });
   if (!ok) aviso('No pude mandar el pedido ahora. Probá de nuevo en un rato');
   if (env('SEGURO_BROKER_EMAIL')) await mandarMail({ to: admins(), subject: '(copia) Cliente quiere asegurar #' + corto(p.id), text: cuerpo, replyTo: email });
-  await q(db().from('seguro_pedidos').update({ estado: 'contacto', telefono: tel, contacto_en: new Date().toISOString() }).eq('id', p.id));
+  await q(db().from('seguro_pedidos').update({ estado: 'contacto', telefono: tel, contacto_en: new Date().toISOString(), ...(op ? { lectura: { ...p.lectura, elegida } } : {}) }).eq('id', p.id));
   await mandarMail({ to: [email], subject: 'El productor de seguros te va a contactar',
     text: 'Hola! Le pasamos tu contacto al productor de seguros. Te va a escribir o llamar al ' + tel + ' de parte de Autoinfinity para seguir con la cotización que elegiste.\n\nAutoinfinity Service' });
   return inicio(email);
@@ -1173,7 +1260,7 @@ async function avisosVencimientos() {
     const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
     if (para.length && await mandarMail({ to: para, subject: 'El seguro de tu ' + auto + ' ' + fraseDias(dias),
       text: 'Hola! El seguro de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.seguro_vence) + '). Pedile a tu productor la póliza actualizada para no quedar sin cobertura. ' +
-        '¿Querés comparar precios? Entrá a la app y tocá "Pedir precio de seguro": ' + appUrl() + '\n\nCuando renueves, cargá la nueva fecha de vigencia en la app.\n\nAutoinfinity Service' })) mandados++;
+        '¿Querés comparar precios? Entrá a la app y tocá "Pedir cotizaciones de seguro": ' + appUrl() + '\n\nCuando renueves, cargá la nueva fecha de vigencia en la app.\n\nAutoinfinity Service' })) mandados++;
   }
   const users = await q(db().from('usuarios').select('email,licencia_vence,aviso_licencia').not('licencia_vence', 'is', null).limit(5000));
   for (const u of users) {
@@ -1258,10 +1345,11 @@ export async function panelAdmin(email) {
     talleres: cEnv.filter(e => e.caso_id === c.id && e.taller_id !== c.taller_elegido).map(e => ({
       nombre: e.talleres.nombre, wa: waLink(e.talleres.whatsapp || e.talleres.telefono, mensajeCierre(c)) }))
   }));
-  const sg = await db().from('seguro_pedidos').select('*, autos(marca,modelo,anio,patente)').eq('estado', 'pedido').order('creado');
-  const seguros = (sg.data || []).map(x => ({ id: x.id, corto: corto(x.id), usuarioMail: x.email, titular: x.titular, cobertura: x.cobertura,
+  const sg = await db().from('seguro_pedidos').select('*, autos(marca,modelo,anio,patente)').in('estado', ['pedido', 'revision']).order('creado');
+  const seguros = (sg.data || []).map(x => ({ id: x.id, corto: corto(x.id), usuarioMail: x.email, titular: x.titular, estado: x.estado,
+    lectura: x.estado === 'revision' ? x.lectura || { opciones: [] } : null,
     auto: x.autos ? x.autos.marca + ' ' + x.autos.modelo + ' ' + x.autos.anio : '', patente: x.autos ? x.autos.patente || '' : '', fecha: f(x.creado) }));
-  return { pedidos, cierres, seguros, base: await resumenBase(), whatsapp: { configurado: waConfigurado(), prueba: waModoPrueba() } };
+  return { pedidos, cierres, seguros, seguroSolo: publicarSolo(), base: await resumenBase(), whatsapp: { configurado: waConfigurado(), prueba: waModoPrueba() } };
 }
 // Todo lo que pasa en la app, para el panel de administrador
 export async function panelDatos(email) {

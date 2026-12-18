@@ -18,10 +18,10 @@ export async function controlarUsoIA(email, tipo) {
 }
 
 // La IA responde con una "herramienta": así devuelve datos ordenados y no texto suelto
-export async function ia(modelo, sistema, mensajes, max, esquema) {
+export async function ia(modelo, sistema, mensajes, max, esquema, op) {
   if (!env('ANTHROPIC_API_KEY')) throw new Error('Falta ANTHROPIC_API_KEY en Vercel');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
+    method: 'POST', signal: op && op.tiempo ? AbortSignal.timeout(op.tiempo) : undefined,   // corta si tarda más que eso (ms)
     headers: { 'content-type': 'application/json', 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
       model: modelo, max_tokens: max || 2000, system: sistema + ' Respondé SIEMPRE usando la herramienta responder.', messages: mensajes,
