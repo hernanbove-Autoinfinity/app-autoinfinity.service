@@ -395,6 +395,15 @@ function formTurnoVtv(autoId) {
     <button class="p" style="margin-top:10px" onclick="radicacion('${autoId}','provincia',this,'vtv')">Provincia de Buenos Aires</button>
     <p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia.</p>`);
 }
+// Licencia: la da el lugar donde vivís (según el DNI), no donde está radicado el auto. Por ahora solo Capital tiene link directo.
+const URL_LICENCIA_CABA = 'https://tramitesdigitales.buenosaires.gob.ar/formulario/formularioTemplate/renovacionlicenciadeconducir';
+function formRenovarLicencia() {
+  abrir(`<h2>Renovar la licencia</h2>
+    <p><b>Si vivís en Capital</b> (según tu DNI), el trámite se inicia online y después elegís sede y turno. Se puede desde 60 días antes del vencimiento.</p>
+    <a class="btn p" href="${URL_LICENCIA_CABA}" target="_blank" rel="noopener">Capital: iniciar la renovación</a>
+    <p class="mu" style="margin-top:14px"><b>Si vivís en Provincia:</b> por ahora solo ayudamos con Capital. En Provincia la licencia se renueva en tu municipio: buscá "licencia de conducir" y el nombre de tu municipio.</p>
+    <p class="mu">Cuando la renueves, cargá acá la nueva fecha de vencimiento.</p>`);
+}
 function tarjetaVenc() {
   const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
   const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
@@ -402,6 +411,7 @@ function tarjetaVenc() {
     D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) + turnoVtv(a) +
       fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a)).join('') +
     fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
+    (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60 ? `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>` : '') +
     `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir cotizaciones de seguro</button></div>`;
 }
 const TXT_VENC = {
