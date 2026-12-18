@@ -447,7 +447,7 @@ function formInfracciones(autoId) {
     <input id="ip" placeholder="Ej: Córdoba" oninput="infProv()">
     <div class="err" id="me"></div>
     <a class="btn s" id="ipb" href="#" target="_blank" rel="noopener" onclick="if(!$('ip').value.trim()){event.preventDefault();$('me').textContent='Escribí el nombre de la provincia';}">Buscar dónde consultar</a>
-    <p class="mu"><b>Es solo orientativo.</b> La app no revisa las multas: te lleva a los buscadores oficiales. Puede haber multas de municipios o de otras provincias que no aparezcan ahí. Si necesitás el detalle de todo el país (por ejemplo, para vender el auto), se pide por internet el <b>informe de infracciones</b> del Registro del Automotor (DNRPA): tiene costo y llega por mail.</p>`);
+    <p class="mu"><b>Es solo orientativo.</b> La app no revisa las multas: te lleva a los buscadores oficiales. Puede haber multas de municipios o de otras provincias que no aparezcan ahí. Para el detalle de todo el país (por ejemplo, para vender el auto) existe el <b>informe de infracciones</b> del Registro del Automotor, que lo tramita un gestor.</p>`);
 }
 function infProv() {
   const m = $('ip').value.trim(); $('me').textContent = '';
