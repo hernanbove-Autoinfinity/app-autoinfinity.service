@@ -410,8 +410,15 @@ function formRenovarLicencia() {
   abrir(`<h2>Renovar la licencia</h2>
     <p><b>Si vivís en Capital</b> (según tu DNI), el trámite se inicia online y después elegís sede y turno. Se puede desde 60 días antes del vencimiento.</p>
     <a class="btn p" href="${URL_LICENCIA_CABA}" target="_blank" rel="noopener">Capital: iniciar la renovación</a>
-    <p class="mu" style="margin-top:14px"><b>Si vivís en Provincia:</b> por el momento no podemos ayudarte, porque la licencia se renueva en tu municipio.</p>
+    <p style="margin-top:16px"><b>Si vivís en Provincia</b>, es un poco más complejo, porque la licencia se renueva en tu municipio. Te ayudamos así: decinos tu municipio y te buscamos en Google dónde y cómo renovarla.</p>
+    <label>¿En qué municipio vivís? (según tu DNI)</label><input id="lm" placeholder="Ej: Vicente López" autocomplete="address-level2" oninput="licMuni()">
+    <div class="err" id="me"></div>
+    <a class="btn s" id="lmb" href="#" target="_blank" rel="noopener" onclick="if(!$('lm').value.trim()){event.preventDefault();$('me').textContent='Escribí el nombre de tu municipio';}">Buscar dónde renovarla</a>
     <p class="mu">Cuando la renueves, cargá acá la nueva fecha de vencimiento.</p>`);
+}
+function licMuni() {
+  const m = $('lm').value.trim(); $('me').textContent = '';
+  $('lmb').href = m ? 'https://www.google.com/search?q=' + encodeURIComponent('renovar licencia de conducir municipio de ' + m + ' provincia de Buenos Aires turno') : '#';
 }
 function tarjetaVenc() {
   const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
