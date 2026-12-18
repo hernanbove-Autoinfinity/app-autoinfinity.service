@@ -441,13 +441,13 @@ let mv = enviados.mails.length; await app.avisos();
 const nuevos = enviados.mails.slice(mv).filter(m => /VTV|licencia/.test(m.subject));
 assert.equal(nuevos.length, 2, 'un aviso de VTV y uno de licencia'); await app.avisos();
 const mVtv = nuevos.find(m => /VTV/.test(m.subject));
-assert.ok(/buenosaires\.gob\.ar\/tramites\/vtv/.test(mVtv.text) && /vtv\.gba\.gob\.ar/.test(mVtv.text), 'sin radicación cargada, el mail lleva los dos links de turno');
+assert.ok(/suvtv\.com\.ar\/turnos/.test(mVtv.text) && /vtv\.gba\.gob\.ar/.test(mVtv.text), 'sin radicación cargada, el mail lleva los dos links de turno');
 assert.equal(enviados.mails.slice(mv).filter(m => /VTV|licencia/.test(m.subject)).length, 2, 'no se repiten');
 // Con el auto radicado en Provincia, el aviso de los 7 días lleva solo el link de Provincia
 await app.guardarRadicacion(V1, { autoId: idV, radicacion: 'provincia' });
 await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: dEn(5) }); let mv7 = enviados.mails.length; await app.avisos();
 const m7 = enviados.mails.slice(mv7).find(m => /VTV/.test(m.subject));
-assert.ok(m7 && /vtv\.gba\.gob\.ar/.test(m7.text) && !/buenosaires\.gob\.ar/.test(m7.text), 'radicado en Provincia: link de turno de Provincia');
+assert.ok(m7 && /vtv\.gba\.gob\.ar/.test(m7.text) && !/suvtv\.com\.ar/.test(m7.text), 'radicado en Provincia: link de turno de Provincia');
 await app.guardarRadicacion(V1, { autoId: idV, radicacion: '' });
 dv2 = await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idV, fecha: '' }); assert.equal(dv2.autos[0].vtvVence, '');
 ok('vencimientos: VTV y licencia se guardan, avisan una vez (30 y 7 días) y se pueden borrar');

@@ -1243,7 +1243,7 @@ async function avisosVencimientos() {
   const etapa = dias => dias <= 7 ? 7 : dias <= 30 ? 30 : 0;
   const fraseDias = dias => dias < 0 ? 'ya venció' : dias === 0 ? 'vence hoy' : 'vence en ' + dias + ' días';
   const cuando = fecha => { const [y, m, d] = String(fecha).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
-  const TURNO_VTV = { capital: 'Sacá turno en el sitio oficial de la Ciudad: https://buenosaires.gob.ar/tramites/vtv', provincia: 'Sacá turno en el sitio oficial de la Provincia: https://vtv.gba.gob.ar' };
+  const TURNO_VTV = { capital: 'Sacá turno en el sitio oficial de la Ciudad: https://www.suvtv.com.ar/turnos/', provincia: 'Sacá turno en el sitio oficial de la Provincia: https://vtv.gba.gob.ar' };
   const autos = await q(db().from('autos').select('*, auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000));
   for (const a of autos) {
     const dias = diasHasta(a.vtv_vence), e = etapa(dias);
@@ -1253,7 +1253,7 @@ async function avisosVencimientos() {
     const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
     if (para.length && await mandarMail({ to: para, subject: 'La VTV de tu ' + auto + ' ' + fraseDias(dias),
       text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + ').\n\n' +
-        (TURNO_VTV[a.radicacion] || 'Sacá turno con tiempo en el sitio oficial.\nCiudad de Buenos Aires: https://buenosaires.gob.ar/tramites/vtv\nProvincia de Buenos Aires: https://vtv.gba.gob.ar') +
+        (TURNO_VTV[a.radicacion] || 'Sacá turno con tiempo en el sitio oficial.\nCiudad de Buenos Aires: https://www.suvtv.com.ar/turnos/\nProvincia de Buenos Aires: https://vtv.gba.gob.ar') +
         '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
   }
   // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
