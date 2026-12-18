@@ -252,7 +252,8 @@ export async function pedirCotizacionSeguro(email, d) {
   if (!/^([A-Z]?\d{4}[A-Z]{0,3})$/.test(cp)) aviso('Revisá el código postal (por ejemplo 1636)');
   const prev = await ultimoPedidoSeguro(a.id);
   if (prev && (prev.estado === 'pedido' || prev.estado === 'revision')) aviso('Ya pedimos tus cotizaciones. Apenas lleguen te avisamos por mail');
-  if (prev && prev.cotizado_en && Date.now() - new Date(prev.cotizado_en).getTime() < 30 * 864e5) aviso('Ya tenés una cotización de los últimos 30 días para este auto. Mirala en la app');
+  // El límite de 30 días no corre para el administrador, así puede probar el circuito las veces que quiera
+  if (!esAdmin(email) && prev && prev.cotizado_en && Date.now() - new Date(prev.cotizado_en).getTime() < 30 * 864e5) aviso('Ya tenés una cotización de los últimos 30 días para este auto. Mirala en la app');
   const fila = await q(db().from('seguro_pedidos').insert({ email, auto_id: a.id, titular, nacimiento }).select().single());
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
   const cuerpo = 'Pedido de cotización de seguro #' + corto(fila.id) + ' (Autoinfinity). Por favor respondé a este mail con el PDF de las cotizaciones (compañías y tipos de cobertura).\n\n' +

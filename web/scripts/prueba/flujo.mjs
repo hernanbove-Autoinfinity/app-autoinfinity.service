@@ -530,6 +530,14 @@ assert.equal((await app.verCotizacionSeguro(V1, pid)).elegida, 1);
 await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', aceptado: true }), 'no se manda dos veces');
 ok('seguro: la IA lee el PDF, el control marca el precio mal leído, Hernán corrige y publica, el cliente compara sin ver el PDF');
 
+await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true }), 'un cliente no puede pedir de nuevo dentro de los 30 días');
+// El administrador sí puede repetir el pedido aunque tenga una cotización reciente (para probar)
+{ const da = await app.agregarAuto(AD, { marca: 'TOYOTA', modelo: 'ETIOS', anio: '2020', patente: 'AC333DD', km: 40000, direccion: 'Av. Maipú 100, Olivos' });
+  const ida = da.autos.at(-1).id, pide = () => app.pedirCotizacionSeguro(AD, { autoId: ida, titular: 'Admin Prueba', ciudad: 'Olivos', cp: '1636', aceptado: true });
+  await pide(); const fa = dbf.T.seguro_pedidos.find(x => x.auto_id === ida); fa.estado = 'cotizado'; fa.cotizado_en = new Date().toISOString(); fa.pdf = 'seguros/x.pdf';
+  assert.equal((await pide()).autos.find(x => x.id === ida).seguroPedido.estado, 'pedido', 'el admin pide de nuevo sin esperar 30 días');
+  await tiraAviso(pide(), 'pero no mientras hay uno esperando');
+  dbf.T.seguro_pedidos = dbf.T.seguro_pedidos.filter(x => x.auto_id !== ida); }
 // 4) Publicación sola: con SEGURO_PUBLICAR_SOLO=si y todo verificado, no espera a Hernán. Si algo no coincide, sí.
 const pedidoNuevo = async () => { dbf.T.seguro_pedidos.forEach(x => { x.cotizado_en = '2026-01-01T00:00:00Z'; });
   await app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true });
