@@ -430,6 +430,32 @@ function formRenovarLicencia() {
     <a class="btn s" id="lmb" href="#" target="_blank" rel="noopener" onclick="if(!$('lm').value.trim()){event.preventDefault();$('me').textContent='Escribí el nombre de tu municipio';}">Buscar dónde renovarla</a>
     <p class="mu">Cuando la renueves, cargá acá la nueva fecha de vencimiento.</p>`);
 }
+// Infracciones: la app no las consulta. Abre el buscador oficial de cada lugar para que la persona ponga su patente.
+// Una multa figura donde se cometió la infracción, no donde está radicado el auto: por eso se muestran Capital y Provincia juntas.
+const URL_INFRACCIONES = {
+  capital: 'https://buenosaires.gob.ar/licenciasdeconducir/consulta-de-infracciones/?actas=transito',
+  provincia: 'https://infraccionesba.gba.gob.ar/consulta-infraccion'
+};
+function formInfracciones(autoId) {
+  const a = D.autos.find(x => x.id === autoId), pat = a.patente || '';
+  abrir(`<h2>Infracciones · ${esc(a.marca)} ${esc(a.modelo)}</h2>
+    <p>Las multas figuran <b>donde se cometió la infracción</b>, no donde está radicado el auto. Si andás por Capital y por Provincia, mirá en los dos.</p>
+    ${pat ? `<p>Tu patente: <b>${esc(pat)}</b> <button class="mini chico" onclick="copiarPatente('${esc(pat)}',this)">Copiar</button></p>` : ''}
+    <a class="btn p" href="${URL_INFRACCIONES.capital}" target="_blank" rel="noopener">Ver multas en Capital</a>
+    <a class="btn p" href="${URL_INFRACCIONES.provincia}" target="_blank" rel="noopener">Ver multas en Provincia de Buenos Aires</a>
+    <label style="margin-top:6px">¿Anduviste por otra provincia? Escribí cuál y te lo buscamos en Google</label>
+    <input id="ip" placeholder="Ej: Córdoba" oninput="infProv()">
+    <div class="err" id="me"></div>
+    <a class="btn s" id="ipb" href="#" target="_blank" rel="noopener" onclick="if(!$('ip').value.trim()){event.preventDefault();$('me').textContent='Escribí el nombre de la provincia';}">Buscar dónde consultar</a>
+    <p class="mu"><b>Es solo orientativo.</b> La app no revisa las multas: te lleva a los buscadores oficiales. Puede haber multas de municipios o de otras provincias que no aparezcan ahí. Si necesitás el detalle de todo el país (por ejemplo, para vender el auto), se pide por internet el <b>informe de infracciones</b> del Registro del Automotor (DNRPA): tiene costo y llega por mail.</p>`);
+}
+function infProv() {
+  const m = $('ip').value.trim(); $('me').textContent = '';
+  $('ipb').href = m ? 'https://www.google.com/search?q=' + encodeURIComponent('consultar infracciones de tránsito por patente provincia de ' + m + ' sitio oficial') : '#';
+}
+function copiarPatente(pat, b) {
+  try { navigator.clipboard.writeText(pat).then(() => { b.textContent = 'Copiada ✓'; }, () => { b.textContent = 'No se pudo'; }); } catch (e) { b.textContent = 'No se pudo'; }
+}
 function licMuni() {
   const m = $('lm').value.trim(); $('me').textContent = '';
   $('lmb').href = m ? 'https://www.google.com/search?q=' + encodeURIComponent('renovar licencia de conducir municipio de ' + m + ' provincia de Buenos Aires turno') : '#';
@@ -439,7 +465,8 @@ function tarjetaVenc() {
   const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
   return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail antes de que venzan.</p>` +
     D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) + turnoVtv(a) +
-      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a)).join('') +
+      fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a) +
+      `<div class="env tap" onclick="formInfracciones('${a.id}')"><div>🚦 <b>Infracciones ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><b>Ver si tiene multas</b></div></div>`).join('') +
     fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
     (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60 ? `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>` : '') +
     `</div>`;
