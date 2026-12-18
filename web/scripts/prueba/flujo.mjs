@@ -538,7 +538,7 @@ await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Per
 // El administrador sí puede repetir el pedido aunque tenga una cotización reciente (para probar)
 { const da = await app.agregarAuto(AD, { marca: 'TOYOTA', modelo: 'ETIOS', anio: '2020', patente: 'AC333DD', km: 40000, direccion: 'Av. Maipú 100, Olivos' });
   const ida = da.autos.at(-1).id, pide = () => app.pedirCotizacionSeguro(AD, { autoId: ida, titular: 'Admin Prueba', ciudad: 'Olivos', cp: '1636', aceptado: true });
-  await pide(); const fa = dbf.T.seguro_pedidos.find(x => x.auto_id === ida); fa.estado = 'cotizado'; fa.cotizado_en = new Date().toISOString(); fa.pdf = 'seguros/x.pdf';
+  await pide(); const fa = dbf.T.seguro_pedidos.find(x => x.auto_id === ida); fa.estado = 'cotizado'; fa.cotizado_en = new Date().toISOString(); fa.pdf = 'seguros/x.pdf'; fa.creado = '2026-12-01T00:00:00Z';   // el primero es de antes (si no, los dos nacen en el mismo milisegundo)
   assert.equal((await pide()).autos.find(x => x.id === ida).seguroPedido.estado, 'pedido', 'el admin pide de nuevo sin esperar 30 días');
   await tiraAviso(pide(), 'pero no mientras hay uno esperando');
   // Pedido de prueba: al productor no le llega nada, ni el pedido ni el contacto
