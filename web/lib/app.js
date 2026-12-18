@@ -1311,7 +1311,7 @@ async function avisosVencimientos() {
     if (error) { console.error('aviso_licencia', error.message); continue; }
     if (await mandarMail({ to: [u.email], subject: 'Tu licencia de conducir ' + fraseDias(dias),
       text: 'Hola! Tu licencia de conducir ' + fraseDias(dias) + ' (' + cuando(u.licencia_vence) + '). Renovala con tiempo: manejar con la licencia vencida es multa.\n\n' +
-        'Si vivís en Capital, el trámite se inicia acá: https://tramitesdigitales.buenosaires.gob.ar/formulario/formularioTemplate/renovacionlicenciadeconducir\nSi vivís en Provincia, se renueva en tu municipio.\n\n' +
+        'Si vivís en Capital, el trámite se inicia acá: https://tramitesdigitales.buenosaires.gob.ar/formulario/formularioTemplate/renovacionlicenciadeconducir\nSi vivís en Provincia, por el momento no podemos ayudarte, porque la licencia se renueva en tu municipio.\n\n' +
         'Cuando la renueves, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
   }
   return mandados;
