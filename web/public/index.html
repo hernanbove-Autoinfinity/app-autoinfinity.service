@@ -286,7 +286,7 @@ function home() {
         <div class="bar"><i style="width:${pct}%"></i></div>
         ${lineaService(a)}
       </div>
-      ${a.preguntar ? `<div class="aviso">Contanos cuándo fue el último service, la distribución y las cubiertas, así te avisamos a tiempo.
+      ${a.preguntar ? `<div class="aviso">Contanos cuándo fue el último service, la distribución y los neumáticos, así te avisamos a tiempo.
         <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>` : ''}
       ${(a.recs || []).map(r => `<div class="aviso">${r.nivel === 'ya' ? '⚠️ ' : ''}${esc(r.texto)}
         ${r.accion === 'revisar'
@@ -319,13 +319,13 @@ function gomerias(id, b) { run('casoGomerias', [id], r => { cerrar(); abrirCaso(
 let RV_CUALES = '4';
 function formRevision(id) {
   RV_CUALES = '4';
-  const ops = [['4', 'Las 4'], ['delanteras', 'Las 2 de adelante'], ['traseras', 'Las 2 de atrás'], ['1', 'Solo 1'], ['auxilio', 'La de auxilio']];
-  abrir(`<h2>¿Qué te dijeron de las cubiertas?</h2>
+  const ops = [['4', 'Los 4'], ['delanteras', 'Los 2 de adelante'], ['traseras', 'Los 2 de atrás'], ['1', 'Solo 1'], ['auxilio', 'El de auxilio']];
+  abrir(`<h2>¿Qué te dijeron de los neumáticos?</h2>
     <label>¿Cuáles hay que cambiar?</label>
     <div class="chips" id="rv-c">${ops.map(o => `<button class="chip${o[0] === '4' ? ' on' : ''}" onclick="RV_CUALES='${o[0]}';[...this.parentNode.children].forEach(x=>x.classList.toggle('on',x===this))">${o[1]}</button>`).join('')}</div>
-    <label>Detalle (opcional)</label><input id="rv-d" placeholder="Ej: la delantera derecha">
+    <label>Detalle (opcional)</label><input id="rv-d" placeholder="Ej: el delantero derecho">
     <p class="mu">¿Cuándo? Como te lo dijeron. Con uno de los dos alcanza; te avisamos cuando se acerque.</p>
-    <label>Cambiarlas a los (km)</label><input id="rv-k" ${KMIN} placeholder="Ej: 75.000">
+    <label>Cambiarlos a los (km)</label><input id="rv-k" ${KMIN} placeholder="Ej: 75.000">
     <label>o en (mes y año)</label><input id="rv-f" type="month">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarRevision('${id}',this)">Guardar</button>`);
@@ -335,7 +335,7 @@ function cotizarMant(id, tipo, b) {
   if (tipo === 'service') return cotizarService(id, b);
   if (tipo === 'distribucion') return run('casoService', [id, 'distribucion'], r => { cerrar(); abrirCaso(r.id); }, null, b);
   const a = D.autos.find(x => x.id === id), c = a && a.mant && a.mant.cubiertas;
-  nuevoInfi('presupuesto', id, 'Quiero cambiar ' + ((c && c.cuales) || 'las 4 cubiertas'));
+  nuevoInfi('presupuesto', id, 'Quiero cambiar ' + ((c && c.cuales) || 'los 4 neumáticos'));
 }
 function menuAuto(id) {
   const a = D.autos.find(x => x.id === id);
@@ -345,8 +345,8 @@ function menuAuto(id) {
       <button class="s" onclick="formKm('${id}')">📷 Actualizar km</button>
       <button class="s" onclick="cotizarService('${id}', this)">🔧 Cotizar el service de los ${fmt(a.proximoService)} km</button>
       ${a.distribucion === 'correa' ? `<button class="s" onclick="cotizarMant('${id}','distribucion',this)">⚙️ Cotizar el cambio de distribución</button>` : ''}
-      <button class="s" onclick="cotizarMant('${id}','cubiertas',this)">🛞 Cotizar cambio de cubiertas</button>
-      <button class="s" onclick="formRevision('${id}')">🛞 Cargar lo que me dijeron de las cubiertas</button>
+      <button class="s" onclick="cotizarMant('${id}','cubiertas',this)">🛞 Cotizar cambio de neumáticos</button>
+      <button class="s" onclick="formRevision('${id}')">🛞 Cargar lo que me dijeron de los neumáticos</button>
       <button class="s" onclick="preguntasMant('${id}')">📋 Mantenimiento: cuándo hice cada cosa</button>
       <button class="s" onclick="formCompartir('${id}')">👥 Compartir con otra persona</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
@@ -566,7 +566,7 @@ function bienvenida() {
   try { localStorage.setItem('bienvenida', '1'); } catch (e) {}
   abrir(`<h2>¡Bienvenido a Autoinfinity Service!</h2>
     <p style="margin:0 0 8px">Tu auto, siempre al día:</p>
-    <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y las cubiertas.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Infi te orienta y te muestra talleres cerca.</li></ul>
+    <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y los neumáticos.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Infi te orienta y te muestra talleres cerca.</li></ul>
     ${pasosInstalar()}
     <button class="p" style="margin-top:14px" onclick="cerrar()">Empezar</button>`);
 }
@@ -630,7 +630,7 @@ function pintarPreguntas(id, dist) {
       <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
       <p class="mu">Solo si tiene correa te preguntamos la distribución: completá abajo.</p>` : '') +
       filaMant('distribucion', '⚙️ Último cambio de distribución (correa)')}
-    ${filaMant('cubiertas', '🛞 Último cambio de cubiertas')}
+    ${filaMant('cubiertas', '🛞 Último cambio de neumáticos')}
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPreguntas('${id}','${dist}',this)">Guardar</button>
     <button class="s" style="margin-top:8px" onclick="saltearPreguntas('${id}',this)">Ahora no</button>`);
@@ -760,7 +760,7 @@ function pintarInfi() {
   const titulo = INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.tipo === 'problema'
     ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
-    : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar las 4 cubiertas. Si es por cubiertas, mandame una foto del costado de la goma y saco la medida.';
+    : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si vas a cambiar neumáticos, mandame una foto del costado del neumático y saco la medida. O si sabés la medida, escribila. Y si no la sabés ni podés sacar la foto, no importa: la averigua el taller.';
   let h = `<div class="top">${volver()}</div><h2>${titulo}</h2>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
     h += `<label>¿Qué auto?</label><select onchange="INFI.autoId=this.value">` +
@@ -1054,7 +1054,7 @@ const fichaGoogle = e => 'https://www.google.com/maps/search/?api=1&query=' + en
   (e.googleId ? '&query_place_id=' + e.googleId : '');
 function formModificar() {
   abrir(`<h2>Modificar pedido</h2>
-    <p class="mu">Cambiá lo que necesitás (por ejemplo, 2 cubiertas en vez de 4). Les avisamos a los talleres y las cotizaciones anteriores se borran.</p>
+    <p class="mu">Cambiá lo que necesitás (por ejemplo, 2 neumáticos en vez de 4). Les avisamos a los talleres y las cotizaciones anteriores se borran.</p>
     <textarea id="mp" rows="3">${esc(CASO.pedido)}</textarea>
     <div class="err" id="me"></div>
     <button class="p" onclick="run('modificarPedido',[CASO.id,$('mp').value],c=>{cerrar();pintarCaso(c)},'me',this)">Guardar cambio</button>`);
@@ -1072,7 +1072,7 @@ function cortar(id, b) {
   run('cortarCaso', [id], pintarCaso, null, b);
 }
 let OPINION = {}, HIZO = true;
-const NOM_MANT = { service: 'el service', distribucion: 'el cambio de distribución', cubiertas: 'el cambio de cubiertas' };
+const NOM_MANT = { service: 'el service', distribucion: 'el cambio de distribución', cubiertas: 'el cambio de neumáticos' };
 function hizo(v) { HIZO = v; $('hz-si').classList.toggle('on', v); $('hz-no').classList.toggle('on', !v); $('hz-km').classList.toggle('hide', !v); }
 const OPCIONES = { precio: [['barato', 'Barato'], ['normal', 'Normal'], ['caro', 'Caro']], tiempo: [['rapido', 'Rápido'], ['enplazo', 'En el plazo'], ['tardo', 'Tardó mucho']] };
 const chipsOpinion = k => OPCIONES[k].map(([v, t]) => `<button class="chip mini2 ${OPINION[k] === v ? 'on' : ''}" onclick="opinion('${k}','${v}')">${t}</button>`).join('');
@@ -1136,14 +1136,14 @@ function formBitacora() {
   abrir(`<h2>Anotar en la bitácora</h2>
     ${au ? `<p class="mu">${esc(au.marca)} ${esc(au.modelo)} ${esc(au.anio)}</p>` : ''}
     <label>¿Qué le hiciste?</label>
-    <select id="bt-t"><option value="otro">Otra cosa (frenos, batería, arreglo…)</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de cubiertas</option></select>
+    <select id="bt-t"><option value="otro">Otra cosa (frenos, batería, arreglo…)</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de neumáticos</option></select>
     <textarea id="bt-n" rows="2" placeholder="Detalle (ej: cambié las pastillas de freno)"></textarea>
     <input id="bt-w" placeholder="¿Dónde lo hiciste? Taller (opcional)" maxlength="80">
     <label>¿Cuándo?</label>
     <input id="bt-f" type="date" value="${new Date().toLocaleDateString('en-CA')}" max="${new Date().toLocaleDateString('en-CA')}">
     <input id="bt-k" ${KMIN} placeholder="Kilómetros en ese momento (opcional)">
     <label class="btnfile" id="bt-fl">📎 Subir comprobante (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoComp(this)"></label>
-    <p class="mu">Service, distribución y cubiertas reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
+    <p class="mu">Service, distribución y neumáticos reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarBit(this)">Guardar</button>`);
 }

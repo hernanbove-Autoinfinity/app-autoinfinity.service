@@ -23,7 +23,7 @@ const INTERVALOS = {
   cubiertas: { km: 40000, meses: 60, pronto: [3000, 60] }
 };
 const MANT_TIPOS = ['service', 'distribucion', 'cubiertas'];
-const NOMBRE_MANT = { service: 'Service', distribucion: 'Cambio de distribución', cubiertas: 'Cambio de cubiertas', otro: 'Anotación' };
+const NOMBRE_MANT = { service: 'Service', distribucion: 'Cambio de distribución', cubiertas: 'Cambio de neumáticos', otro: 'Anotación' };
 const hoyISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());   // AAAA-MM-DD en hora argentina
 const sumarMeses = (fecha, m) => { const d = new Date(fecha); d.setUTCMonth(d.getUTCMonth() + m); return d; };
 // Patentes argentinas: ABC123 (vieja), AB123CD (Mercosur), A123BCD (moto)
@@ -69,7 +69,7 @@ const esSoloGnc = nombre => /\b(gnc|gnv|gas natural)\b/i.test(String(nombre || '
   !/mec[aá]nic|service|lubric|gomer|chapa|el[eé]ctric|multimarca|integral|repuesto/i.test(String(nombre || ''));
 const admiteGnc = tipo => tipo === 'gnc';
 const TALLERES = RUBROS.join('|');
-const GUIA_RUBRO = ' Elegí bien el rubro del taller: cubiertas/neumáticos → gomería; choque o pintura → chapa y pintura; ' +
+const GUIA_RUBRO = ' Elegí bien el rubro del taller: neumáticos → gomería; choque o pintura → chapa y pintura; ' +
   'bollo sin pintura dañada → sacabollos; luces, batería, arranque, tablero → electricidad; pulido, encerado, limpieza profunda → detailing; ' +
   'butacas, alfombras, techo interior → tapicería; parabrisas o vidrios → cristales; aire que no enfría → aire acondicionado; ' +
   'el auto tira para un lado o vibra el volante → alineación y tren delantero; ruido de caño de escape → escapes; ' +
@@ -77,7 +77,7 @@ const GUIA_RUBRO = ' Elegí bien el rubro del taller: cubiertas/neumáticos → 
   'instalar, revisar o reparar el equipo de GNC (gas) → gnc (los talleres de GNC SOLO trabajan en el equipo de gas, nunca en el resto del auto); ' +
   'alineación y balanceo → alineación y tren delantero (lo hace una gomería); motor, frenos, embrague, service, ruidos → mecánica.';
 const EJEMPLO_RUBRO = {
-  'gomería': ['cambiar 4 cubiertas', 'gomerías'], 'mecánica': ['hacer el cambio de distribución', 'talleres mecánicos'],
+  'gomería': ['cambiar 4 neumáticos', 'gomerías'], 'mecánica': ['hacer el cambio de distribución', 'talleres mecánicos'],
   'chapa y pintura': ['pintar un paragolpe', 'talleres de chapa y pintura'], 'sacabollos': ['sacar un bollo de una puerta', 'sacabollos'],
   'electricidad': ['revisar una falla en las luces', 'talleres de electricidad'], 'detailing': ['pulir el auto', 'centros de detailing'],
   'tapicería': ['arreglar una butaca', 'tapicerías'], 'cristales': ['cambiar el parabrisas', 'casas de cristales'],
@@ -119,10 +119,10 @@ const ESQ_TABLERO = { type: 'object', properties: {
   nota: { type: 'string', description: 'si no se ve bien o es un parcial, qué tiene que hacer el cliente, en una frase' } }, required: ['km', 'esTotal'] };
 
 const BASE_INFI = 'Sos Infi, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
-  'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. ';
+  'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. Decí siempre "neumáticos", nunca "cubiertas" ni "gomas". ';
 // Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
 const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto. ' +
-  'Sí se cotiza: service (lo hacen los talleres oficiales), cambio de aceite y filtros (lubricentros), cubiertas, batería, pastillas o discos de freno, ' +
+  'Sí se cotiza: service (lo hacen los talleres oficiales), cambio de aceite y filtros (lubricentros), neumáticos, batería, pastillas o discos de freno, ' +
   'alineación y balanceo (gomerías), lámparas, escobillas, kit de distribución, embrague, cristales, polarizado, pulido, lavado, ' +
   'tapizado (por fotos), sacabollos y pintura (por fotos), instalación de un equipo de GNC (rubro gnc), cerrajería. ' +
   'NO se cotiza (cotizable false, se le muestra una lista de talleres): ESCAPE (hay que revisarlo en persona), reparación de un equipo de GNC que ya tiene, ' +
@@ -140,13 +140,15 @@ const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, escrito como acción en infinitivo que sigue a la palabra necesita (ej: revisar un ruido en el motor), máximo 12 palabras, SIN nombrar el auto",' +
   '"resumenCliente":"el problema contado en primera persona, como se lo escribiría el cliente a un taller por WhatsApp, en castellano rioplatense, 1 o 2 oraciones, sin nombrar el auto (ej: después de que me hicieron la distribución, el auto anduvo bien un tiempo y ahora tira humo azulado y tiene poca fuerza)"}';
 const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
-  'El cliente quiere pedir presupuesto para un trabajo que ya sabe (por ejemplo, cambiar cubiertas). ' +
+  'El cliente quiere pedir presupuesto para un trabajo que ya sabe (por ejemplo, cambiar neumáticos). ' +
   'Si falta un dato clave para que un taller pueda cotizar (marca preferida, cantidad, medida, para cuándo), ' +
-  'hacé UNA pregunta corta con opciones. La medida de cubiertas la podés leer de una foto del costado de la goma. ' +
+  'hacé UNA pregunta corta con opciones. La medida de los neumáticos la podés leer de una foto del costado del neumático, o te la puede escribir el cliente (ej: 215/60 R16). ' +
+  'La medida NO es obligatoria: si preguntás por ella, una de las opciones tiene que ser "No la sé, que la averigüe el taller". ' +
+  'Si el cliente no la sabe o no puede mandar la foto, no insistas ni vuelvas a preguntarla: seguí, y en detalle y trabajoTaller aclará "medida a confirmar por el taller". ' +
   'Respondé SOLO JSON, uno de estos dos: {"pregunta":"...","opciones":["...","..."]} o ' +
   '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '","cotizable":true o false,' +
-  '"trabajoTaller":"el pedido para el taller escrito como acción en infinitivo que sigue a la palabra necesita (ej: cambiar 4 cubiertas Michelin 215/60 R16), máximo 15 palabras, SIN nombrar el auto",' +
-  '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar las cubiertas por desgaste o edad; vacío en cualquier otro caso"}';
+  '"trabajoTaller":"el pedido para el taller escrito como acción en infinitivo que sigue a la palabra necesita (ej: cambiar 4 neumáticos Michelin 215/60 R16), máximo 15 palabras, SIN nombrar el auto",' +
+  '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar los neumáticos por desgaste o edad; vacío en cualquier otro caso"}';
 const SIS_TABLERO = 'Leés el tablero de un auto en una foto. Buscá el kilometraje TOTAL (odómetro, a veces dice ODO o TOTAL). ' +
   'NO confundas con el parcial (TRIP, Trip A, Trip B), que suele ser un número chico con decimales. ' +
   'Si solo se ve el parcial, o no se ve ningún número, devolvé km 0 y en nota decile al cliente qué hacer, en castellano rioplatense ' +
@@ -470,9 +472,9 @@ function recomendaciones(a, ms, est) {
     else if (d.estado === 'vencido') r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'La distribución ya cumplió su vida útil (60.000 km o 5 años). Si la correa se corta, se rompe el motor: conviene cambiarla pronto.' });
     else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (60.000 km o 5 años). Es el service más importante: no lo dejes pasar.' });
   }
-  if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste las cubiertas. Pasá por una gomería para que las revisen y te digan cuándo conviene cambiarlas, y cargalo acá.' });
-  else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: c.cuales ? 'Ya es momento de cambiar ' + c.cuales + ', como te dijeron en la gomería. Conviene hacerlo pronto.' : 'Las cubiertas ya cumplieron su vida útil. Conviene cambiarlas pronto.' });
-  else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar ' + (c.cuales || 'las cubiertas') + '. Podés pedir presupuestos.' });
+  if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste los neumáticos. Pasá por una gomería para que los revisen y te digan cuándo conviene cambiarlos, y cargalo acá.' });
+  else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: c.cuales ? 'Ya es momento de cambiar ' + c.cuales + ', como te dijeron en la gomería. Conviene hacerlo pronto.' : 'Los neumáticos ya cumplieron su vida útil. Conviene cambiarlos pronto.' });
+  else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar ' + (c.cuales || 'los neumáticos') + '. Podés pedir presupuestos.' });
   return r;
 }
 // Días que faltan para una fecha AAAA-MM-DD (negativo = ya venció); null si no hay fecha
@@ -749,26 +751,26 @@ async function insertarCaso(fila) {
 // Gomerías cerca para que revisen las cubiertas y digan cuándo cambiarlas (lista, sin contactar a nadie)
 export async function casoGomerias(email, autoId) {
   await autoDe(email, autoId);
-  const c = await insertarCaso({ auto_id: autoId, email, tipo: 'presupuesto', titulo: 'Revisar el estado de las cubiertas', modo: 'lista',
-    explicacion: 'Una gomería puede revisarte las cubiertas y decirte cuándo conviene cambiarlas.', que_hacer: 'Llevá el auto a una gomería, pedí que revisen desgaste y fecha de fabricación, y cargá en la app lo que te digan.',
-    tipo_taller: 'gomería', urgencia: 'baja', estado: 'nuevo', pedido: 'revisar el estado de las cubiertas',
-    resumen_cliente: 'quiero que me revisen las cubiertas de mi auto y me digan cuándo conviene cambiarlas' });
+  const c = await insertarCaso({ auto_id: autoId, email, tipo: 'presupuesto', titulo: 'Revisar el estado de los neumáticos', modo: 'lista',
+    explicacion: 'Una gomería puede revisarte los neumáticos y decirte cuándo conviene cambiarlos.', que_hacer: 'Llevá el auto a una gomería, pedí que revisen desgaste y fecha de fabricación, y cargá en la app lo que te digan.',
+    tipo_taller: 'gomería', urgencia: 'baja', estado: 'nuevo', pedido: 'revisar el estado de los neumáticos',
+    resumen_cliente: 'quiero que me revisen los neumáticos de mi auto y me digan cuándo conviene cambiarlos' });
   await verTalleres(email, c.id);
   return { id: c.id };
 }
-const CUBIERTAS_CUALES = { '4': 'las 4 cubiertas', delanteras: 'las 2 cubiertas de adelante', traseras: 'las 2 cubiertas de atrás', '1': '1 cubierta', auxilio: 'la cubierta de auxilio' };
+const CUBIERTAS_CUALES = { '4': 'los 4 neumáticos', delanteras: 'los 2 neumáticos de adelante', traseras: 'los 2 neumáticos de atrás', '1': '1 neumático', auxilio: 'el neumático de auxilio' };
 // "En la gomería me dijeron que las cambie a los X km o en tal fecha": ese dato manda para el aviso
 export async function cargarRevision(email, autoId, tipo, d) {
   const a = await autoDe(email, autoId);
-  if (tipo !== 'cubiertas') aviso('Solo se puede cargar la revisión de las cubiertas');
+  if (tipo !== 'cubiertas') aviso('Solo se puede cargar la revisión de los neumáticos');
   d = d || {};
   const proximo_km = d.proximoKm === '' || d.proximoKm == null ? null : Math.round(Number(d.proximoKm));
   const proxima_fecha = d.proximaFecha ? fechaFutura(d.proximaFecha) : null;
-  if (proximo_km == null && !proxima_fecha) aviso('Poné a qué kilometraje o en qué fecha te dijeron que las cambies');
+  if (proximo_km == null && !proxima_fecha) aviso('Poné a qué kilometraje o en qué fecha te dijeron que los cambies');
   if (proximo_km != null && !(proximo_km > 0)) aviso('Revisá el kilometraje');
   const cuales = CUBIERTAS_CUALES[d.cuales] || '';
   const detalle = String(d.detalle || '').replace(/[()]/g, '').trim().slice(0, 80);
-  const nota = cuales ? 'Revisión: cambiar ' + cuales + (detalle ? ' (' + detalle + ')' : '') : 'Revisión: te dijeron cuándo cambiarlas' + (detalle ? ' (' + detalle + ')' : '');
+  const nota = cuales ? 'Revisión: cambiar ' + cuales + (detalle ? ' (' + detalle + ')' : '') : 'Revisión: te dijeron cuándo cambiarlos' + (detalle ? ' (' + detalle + ')' : '');
   await insertarMant({ auto_id: autoId, tipo, fecha: hoyISO(), km: a.km_ultima, nota, fuente: 'revision', proximo_km, proxima_fecha });
   return inicio(email);
 }
@@ -1252,9 +1254,9 @@ export async function avisos() {
             texto = 'Hola! Tu ' + auto + ' está llegando al cambio de distribución (cada 60.000 km o 5 años, lo que primero se cumpla). Es el service más importante: ' +
               'si la correa se corta, se rompe el motor. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
           } else {
-            asunto = 'Se acerca el cambio de cubiertas de tu ' + auto;
-            texto = (m.revision ? 'Hola! Se acerca el momento de cambiar ' + (m.cuales || 'las cubiertas') + ' de tu ' + auto + ', como te dijeron en la gomería.'
-              : 'Hola! Las cubiertas de tu ' + auto + ' están llegando a los 40.000 km o a los 5 años.') + ' Pedí presupuestos desde la app, comparás precios de talleres cerca: ' + appUrl();
+            asunto = 'Se acerca el cambio de neumáticos de tu ' + auto;
+            texto = (m.revision ? 'Hola! Se acerca el momento de cambiar ' + (m.cuales || 'los neumáticos') + ' de tu ' + auto + ', como te dijeron en la gomería.'
+              : 'Hola! Los neumáticos de tu ' + auto + ' están llegando a los 40.000 km o a los 5 años.') + ' Pedí presupuestos desde la app, comparás precios de talleres cerca: ' + appUrl();
           }
           break;
         }
