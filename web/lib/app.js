@@ -169,6 +169,11 @@ export async function inicio(email) {
   const u = (await q(db().from('usuarios').select('*').eq('email', email).maybeSingle())) || {};
   const autos = await misAutos(email);
   const ids = autos.map(a => a.id);
+  // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
+  try {
+    const fr = ids.length ? await db().storage.from('fotos').createSignedUrls(ids.map(rutaFotoAuto), 3600) : { data: [] };
+    for (const a of autos) { const x = (fr.data || []).find(r => r && r.path === rutaFotoAuto(a.id) && !r.error); a.fotoUrl = x && x.signedUrl ? x.signedUrl : ''; }
+  } catch (e) { console.error('Fotos de autos', e); }
   // Cotizaciones de seguro (si la tabla todavía no existe, la app sigue andando)
   const sp = ids.length ? await db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false }) : { data: [] };
   for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado === 'revision' ? 'pedido' : x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
@@ -527,6 +532,20 @@ async function autoDe(email, id) {
   return q(db().from('autos').select('*').eq('id', id).single());
 }
 
+const rutaFotoAuto = id => 'autos/' + id + '.jpg';
+// Foto del auto para su tarjeta del inicio. Privada: la ven solo quienes tienen ese auto en su cuenta
+export async function subirFotoAuto(email, autoId, base64) {
+  const a = await autoDe(email, autoId);
+  if (!base64 || String(base64).length < 200) aviso('No llegó la foto. Probá de nuevo');
+  if (!(await subirFoto('fotos', rutaFotoAuto(a.id), base64))) aviso('No pude guardar la foto. Probá de nuevo');
+  return inicio(email);
+}
+export async function quitarFotoAuto(email, autoId) {
+  const a = await autoDe(email, autoId);
+  await db().storage.from('fotos').remove([rutaFotoAuto(a.id)]);
+  return inicio(email);
+}
+
 // Borrar un auto con todo lo suyo (solo el administrador, y solo un auto de su propia cuenta). Sirve para limpiar las pruebas.
 // No se puede deshacer: se van los km, la bitácora, los pedidos a talleres con sus respuestas y reseñas, y las cotizaciones de seguro.
 export async function borrarAuto(email, autoId) {
@@ -540,7 +559,7 @@ export async function borrarAuto(email, autoId) {
   for (const t of ['casos', 'lecturas', 'mantenimientos', 'seguro_pedidos', 'auto_usuarios']) await q(db().from(t).delete().eq('auto_id', a.id));
   await q(db().from('autos').delete().eq('id', a.id));
   // Los archivos, si falla alguno no frena nada
-  const privados = [...casos.map(c => c.foto_path), ...mants.map(m => m.comprobante), ...segs.map(x => x.pdf)].filter(Boolean);
+  const privados = [rutaFotoAuto(a.id), ...casos.map(c => c.foto_path), ...mants.map(m => m.comprobante), ...segs.map(x => x.pdf)].filter(Boolean);
   const publicos = casos.map(c => c.foto_resena).filter(Boolean);
   try { if (privados.length) await db().storage.from('fotos').remove(privados); if (publicos.length) await db().storage.from('resenas').remove(publicos); }
   catch (e) { console.error('Borrar archivos del auto', e); }

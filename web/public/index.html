@@ -23,6 +23,8 @@ h2{font-size:20px;margin:6px 0 14px}
 p{margin:8px 0}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px;min-height:40px}
 .marca{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px}
+.fotoauto{display:block;width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:12px;cursor:pointer}
+.mini.chico{display:inline-block;padding:5px 10px;font-size:12px;color:var(--mu);border-radius:14px}
 .marca img{height:44px;width:auto;display:block}
 .top.centro{justify-content:center;margin:4px 0 18px}
 .top.centro .marca img{height:64px}
@@ -281,6 +283,7 @@ function home() {
   D.autos.forEach(a => {
     const pct = Math.max(2, Math.min(100, (10000 - a.faltanKm) / 100));
     h += `<div class="card">
+      ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()" onclick="menuAuto('${a.id}')">` : ''}
       <div class="tap" onclick="menuAuto('${a.id}')">
         <div class="fila"><span class="mu">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · <span style="font-size:12px;letter-spacing:.5px">' + esc(a.patente) + '</span>' : ''}</span><span class="mu">•••</span></div>
         <div class="km">${fmt(a.kmEstimado)} km</div>
@@ -297,7 +300,9 @@ function home() {
           : `<button class="s" style="margin-top:8px" onclick="cotizarMant('${a.id}','${r.tipo}',this)">Pedir presupuestos</button>`}</div>`).join('')}
       ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km.</div>` : ''}
       <button class="s" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button>
-      ${D.admin ? `<div style="text-align:right;margin-top:8px"><button class="mini" style="display:inline-block;padding:5px 10px;font-size:12px;color:var(--mu)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar auto</button></div>` : ''}
+      ${!a.fotoUrl || D.admin ? `<div class="fila" style="margin-top:8px;align-items:center">
+        ${a.fotoUrl ? '<span></span>' : `<label class="mini chico" style="cursor:pointer">📷 Agregar foto<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>`}
+        ${D.admin ? `<button class="mini chico" onclick="formBorrarAuto('${a.id}')">🗑 Borrar auto</button>` : ''}</div>` : ''}
     </div>`;
   });
   if (D.autos.length) h += tarjetaVenc();
@@ -340,6 +345,12 @@ function cotizarMant(id, tipo, b) {
   const a = D.autos.find(x => x.id === id), c = a && a.mant && a.mant.cubiertas;
   nuevoInfi('presupuesto', id, 'Quiero cambiar ' + ((c && c.cuales) || 'los 4 neumáticos'));
 }
+async function fotoAuto(id, inp) {
+  const fl = inp.files[0]; if (!fl) return;
+  const et = inp.parentNode; if (et && et.firstChild) et.firstChild.textContent = '⏳ Subiendo la foto… ';
+  try { const f = await achicar(fl, 1000); run('subirFotoAuto', [id, f.base64], setD, null, null); }
+  catch (e) { alert(e.message); }
+}
 function menuAuto(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</h2>
@@ -351,6 +362,8 @@ function menuAuto(id) {
       <button class="s" onclick="cotizarMant('${id}','cubiertas',this)">🛞 Cotizar cambio de neumáticos</button>
       <button class="s" onclick="formRevision('${id}')">🛞 Cargar lo que me dijeron de los neumáticos</button>
       <button class="s" onclick="preguntasMant('${id}')">📋 Mantenimiento: cuándo hice cada cosa</button>
+      <label class="btnfile" style="color:var(--tx);font-weight:500">📷 ${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${id}',this)"></label>
+      ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${id}'],setD,null,this)">Quitar la foto</button>` : ''}
       <button class="s" onclick="formCompartir('${id}')">👥 Compartir con otra persona</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
     </div>`);

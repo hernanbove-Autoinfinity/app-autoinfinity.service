@@ -606,6 +606,17 @@ delete dbf.sinColumna.seguro_pedidos;
 ok('seguro: publicación sola solo si todo coincide con el PDF; sin lectura o sin el SQL nuevo, se muestra el PDF');
 delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente y pedido de cotización al productor');
 
+// Foto del auto: la sube quien tiene el auto, la ven solo sus dueños, se puede quitar
+{ const jpg = Buffer.from('x'.repeat(400)).toString('base64');
+  assert.equal((await app.inicio(V1)).autos.find(a => a.id === idS).fotoUrl, '', 'sin foto no hay link');
+  await assert.rejects(app.subirFotoAuto(V2, idS, jpg), 'otro usuario no puede ponerle foto a un auto ajeno');
+  let df = await app.subirFotoAuto(V1, idS, jpg);
+  assert.ok(df.autos.find(a => a.id === idS).fotoUrl.includes('autos/' + idS + '.jpg'));
+  assert.ok(!(await app.inicio(V2)).autos.some(a => a.fotoUrl && a.fotoUrl.includes(idS)), 'el otro usuario no recibe esa foto');
+  await assert.rejects(app.quitarFotoAuto(V2, idS));
+  df = await app.quitarFotoAuto(V1, idS); assert.equal(df.autos.find(a => a.id === idS).fotoUrl, '');
+  ok('foto del auto: subir, ver solo los dueños, quitar'); }
+
 // Borrar un auto: solo el administrador y solo uno de su cuenta; se lleva todo lo del auto y no toca los de otros
 { const antes = { autos: dbf.T.autos.length, casos: dbf.T.casos.length };
   let da = await app.agregarAuto(AD, { marca: 'FORD', modelo: 'KA', anio: '2019', patente: 'AD444EE', km: 30000, direccion: 'Av. Maipú 200, Olivos' });

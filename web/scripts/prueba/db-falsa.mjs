@@ -149,6 +149,7 @@ export function crearDbFalsa() {
           },
           remove: async rutas => { rutas.forEach(r => { delete archivos[b + '/' + r]; delete bytes[b + '/' + r]; }); return { error: null }; },
           download: async ruta => bytes[b + '/' + ruta] ? { data: new Blob([bytes[b + '/' + ruta]]), error: null } : { data: null, error: { message: 'no existe' } },
+          createSignedUrls: async rutas => ({ data: rutas.map(r => archivos[b + '/' + r] ? { path: r, signedUrl: 'https://firmado/' + b + '/' + r, error: null } : { path: r, signedUrl: null, error: 'Either the object does not exist or you do not have access to it' }), error: null }),
           createSignedUrl: async ruta => ({ data: { signedUrl: 'https://firmado/' + b + '/' + ruta } }),
           getPublicUrl: ruta => ({ data: { publicUrl: 'https://publico/' + b + '/' + ruta } })
         };
