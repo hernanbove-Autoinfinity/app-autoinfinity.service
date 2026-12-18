@@ -147,6 +147,7 @@ export function crearDbFalsa() {
             if (!(tipos[b] || ['image/jpeg']).includes(ct)) return { error: { message: 'mime type ' + ct + ' is not supported' } };
             archivos[b + '/' + ruta] = buf.length; bytes[b + '/' + ruta] = buf; return { error: null };
           },
+          remove: async rutas => { rutas.forEach(r => { delete archivos[b + '/' + r]; delete bytes[b + '/' + r]; }); return { error: null }; },
           download: async ruta => bytes[b + '/' + ruta] ? { data: new Blob([bytes[b + '/' + ruta]]), error: null } : { data: null, error: { message: 'no existe' } },
           createSignedUrl: async ruta => ({ data: { signedUrl: 'https://firmado/' + b + '/' + ruta } }),
           getPublicUrl: ruta => ({ data: { publicUrl: 'https://publico/' + b + '/' + ruta } })

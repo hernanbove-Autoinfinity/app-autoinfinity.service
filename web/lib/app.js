@@ -515,6 +515,26 @@ async function autoDe(email, id) {
   return q(db().from('autos').select('*').eq('id', id).single());
 }
 
+// Borrar un auto con todo lo suyo (solo el administrador, y solo un auto de su propia cuenta). Sirve para limpiar las pruebas.
+// No se puede deshacer: se van los km, la bitácora, los pedidos a talleres con sus respuestas y reseñas, y las cotizaciones de seguro.
+export async function borrarAuto(email, autoId) {
+  soloAdmin(email);
+  const a = await autoDe(email, autoId);
+  const casos = await q(db().from('casos').select('id,foto_path,foto_resena').eq('auto_id', a.id));
+  const mants = await q(db().from('mantenimientos').select('comprobante').eq('auto_id', a.id));
+  const segs = await q(db().from('seguro_pedidos').select('pdf').eq('auto_id', a.id));
+  const ids = casos.map(c => c.id);
+  if (ids.length) { await q(db().from('envios').delete().in('caso_id', ids)); await q(db().from('cotizaciones').delete().in('caso_id', ids)); }
+  for (const t of ['casos', 'lecturas', 'mantenimientos', 'seguro_pedidos', 'auto_usuarios']) await q(db().from(t).delete().eq('auto_id', a.id));
+  await q(db().from('autos').delete().eq('id', a.id));
+  // Los archivos, si falla alguno no frena nada
+  const privados = [...casos.map(c => c.foto_path), ...mants.map(m => m.comprobante), ...segs.map(x => x.pdf)].filter(Boolean);
+  const publicos = casos.map(c => c.foto_resena).filter(Boolean);
+  try { if (privados.length) await db().storage.from('fotos').remove(privados); if (publicos.length) await db().storage.from('resenas').remove(publicos); }
+  catch (e) { console.error('Borrar archivos del auto', e); }
+  return inicio(email);
+}
+
 export async function agregarAuto(email, d) {
   const km = Math.round(Number(d.km));
   if (!d.marca || !d.modelo || !km || !d.direccion) aviso('Completá marca, modelo, patente, año, kilómetros y dirección');

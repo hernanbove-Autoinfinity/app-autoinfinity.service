@@ -585,4 +585,23 @@ delete dbf.sinColumna.seguro_pedidos;
 ok('seguro: publicación sola solo si todo coincide con el PDF; sin lectura o sin el SQL nuevo, se muestra el PDF');
 delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente y pedido de cotización al productor');
 
+// Borrar un auto: solo el administrador y solo uno de su cuenta; se lleva todo lo del auto y no toca los de otros
+{ const antes = { autos: dbf.T.autos.length, casos: dbf.T.casos.length };
+  let da = await app.agregarAuto(AD, { marca: 'FORD', modelo: 'KA', anio: '2019', patente: 'AD444EE', km: 30000, direccion: 'Av. Maipú 200, Olivos' });
+  const idb = da.autos.at(-1).id;
+  await app.agregarBitacora(AD, idb, { tipo: 'otro', nota: 'Prueba' });
+  await app.guardarVencimiento(AD, { tipo: 'vtv', autoId: idb, fecha: dEn(40) });
+  await app.pedirCotizacionSeguro(AD, { autoId: idb, titular: 'Admin Prueba', ciudad: 'Olivos', cp: '1636', aceptado: true, prueba: true });
+  const ps = dbf.T.seguro_pedidos.find(x => x.auto_id === idb); lecturaSeguro = { opciones: [] };
+  await app.subirCotizacionSeguro(AD, ps.id, pdfFalso(['x']).toString('base64'));
+  const pdfRuta = 'fotos/' + dbf.T.seguro_pedidos.find(x => x.auto_id === idb).pdf; assert.ok(dbf.archivos[pdfRuta]);
+  await assert.rejects(app.borrarAuto(V1, idS), 'un cliente no puede borrar autos');
+  await tiraAviso(app.borrarAuto(AD, idS), 'el admin no puede borrar el auto de otra persona');
+  da = await app.borrarAuto(AD, idb);
+  assert.ok(!da.autos.some(x => x.id === idb));
+  for (const t of ['lecturas', 'mantenimientos', 'seguro_pedidos', 'auto_usuarios', 'casos']) assert.equal(dbf.T[t].filter(x => x.auto_id === idb).length, 0, t + ' del auto borrado');
+  assert.equal(dbf.archivos[pdfRuta], undefined, 'también se borra el PDF guardado');
+  assert.equal(dbf.T.casos.length, antes.casos); assert.ok(dbf.T.autos.some(x => x.id === idS), 'los autos de otros siguen');
+  ok('borrar auto: solo administrador, solo los suyos, con todo lo del auto'); }
+
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

@@ -295,6 +295,7 @@ function home() {
           : `<button class="s" style="margin-top:8px" onclick="cotizarMant('${a.id}','${r.tipo}',this)">Pedir presupuestos</button>`}</div>`).join('')}
       ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km.</div>` : ''}
       <button class="s" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button>
+      ${D.admin ? `<div style="text-align:right;margin-top:8px"><button class="mini" style="display:inline-block;padding:5px 10px;font-size:12px;color:var(--mu)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar auto</button></div>` : ''}
     </div>`;
   });
   if (D.autos.length) h += tarjetaVenc();
@@ -343,6 +344,15 @@ function menuAuto(id) {
       <button class="s" onclick="formCompartir('${id}')">👥 Compartir con otra persona</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
     </div>`);
+}
+function formBorrarAuto(id) {
+  const a = D.autos.find(x => x.id === id);
+  abrir(`<h2>¿Borrar ${esc(a.marca)} ${esc(a.modelo)}?</h2>
+    <p>Se borra el auto con <b>todo lo suyo</b>: kilómetros, bitácora, vencimientos, pedidos a talleres con sus respuestas y reseñas, y cotizaciones de seguro.</p>
+    <p><b>No se puede deshacer.</b> Si lo compartiste con otra persona, también lo deja de ver.</p>
+    <div class="err" id="me"></div>
+    <button class="rojo" onclick="run('borrarAuto',['${id}'],setD,'me',this)">Sí, borrar este auto</button>
+    <button class="s" style="margin-top:10px" onclick="cerrar()">No, dejarlo</button>`);
 }
 function menuPerfil() {
   abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
