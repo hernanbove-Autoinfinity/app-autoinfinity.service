@@ -171,7 +171,7 @@ export async function inicio(email) {
   const sp = ids.length ? await db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false }) : { data: [] };
   for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado === 'revision' ? 'pedido' : x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
   const casos = ids.length ? await q(db().from('casos')
-    .select('id,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
+    .select('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
     .in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50)) : [];
   const activos = casos.map(c => ({ c, n: (c.cotizaciones && c.cotizaciones[0] && c.cotizaciones[0].count) || 0 }))
     .filter(({ c, n }) => c.estado === 'cotizando' || (c.estado === 'listo' && (n || (c.modo === 'lista' && Date.now() - new Date(c.fecha) < 3 * 864e5))) || (c.estado === 'elegido' && !c.calificacion))
@@ -182,6 +182,12 @@ export async function inicio(email) {
       else { grupo = 'calificar'; t = 'Calificá el taller'; }
       return { id: c.id, titulo: c.titulo, estadoTexto: t, grupo, modo: c.modo, venceMs: c.vence ? new Date(c.vence).getTime() : 0 };
     });
+  // Si ya hay un pedido en marcha para ese mantenimiento, no se le sigue recomendando "pedí presupuestos"
+  const enMarcha = activos.length ? await db().from('casos').select('id,auto_id,tipo,mantenimiento').in('id', activos.map(x => x.id)) : { data: [] };
+  for (const a of autos) {
+    const ya = (enMarcha.data || []).filter(c => c.auto_id === a.id).map(c => c.mantenimiento || (c.tipo === 'service' ? 'service' : ''));
+    a.recs = (a.recs || []).filter(r => !ya.includes(r.tipo));
+  }
   return {
     email,
     perfil: { nombre: u.nombre || '', mecanicoNombre: u.mecanico_nombre || '', mecanicoTel: u.mecanico_tel || '',

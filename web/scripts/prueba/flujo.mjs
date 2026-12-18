@@ -307,6 +307,14 @@ ok('contadores: service pronto (51.000 + 10.000), distribución "no sé" con 60.
 const svc = await app.casoService(U, et.id);
 let cs = await app.verCaso(U, svc.id);
 assert.equal(cs.titulo, 'Service de los 61.000 km'); assert.equal(cs.pedido, 'hacer el service de los 61.000 km'); assert.equal(cs.mantenimiento, 'service'); assert.equal(cs.sinPatente, false);
+// Con el pedido de service en marcha, ya no se le recomienda "pedí presupuestos" para el service (la distribución sigue)
+{ const recsDe = async () => (await app.inicio(U)).autos.find(a => a.id === et.id).recs.map(r => r.tipo).sort();
+  const filaSvc = dbf.T.casos.find(x => x.id === svc.id), estadoAntes = filaSvc.estado;
+  filaSvc.estado = 'cotizando';
+  assert.deepEqual(await recsDe(), ['distribucion'], 'pedido en marcha: se va el aviso del service');
+  filaSvc.estado = 'cerrado';
+  assert.deepEqual(await recsDe(), ['distribucion', 'service'], 'si el pedido se cerró sin hacerse, el aviso vuelve');
+  filaSvc.estado = estadoAntes; ok('el aviso de mantenimiento desaparece mientras hay un pedido en marcha'); }
 const tallerId = dbf.T.talleres[0].id;
 Object.assign(dbf.T.casos.find(x => x.id === svc.id), { estado: 'elegido', taller_elegido: tallerId });
 await tiraAviso(app.calificar(U, svc.id, 5, 'Bien', null, 'normal', 'enplazo', true, 90000), 'km del service muy por encima del último → aviso');
