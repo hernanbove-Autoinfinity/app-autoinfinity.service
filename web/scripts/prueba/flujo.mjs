@@ -247,6 +247,16 @@ assert.equal(dbf.T.talleres.find(t => t.id === tid).en_lista, 'si'); ok('el tall
 dbf.T.autos[0].fecha_ultima = new Date(Date.now() - 15.2 * 864e5).toISOString();
 const n = await app.avisos(); assert.equal(n, 1);
 assert.ok(enviados.mails.some(m => m.subject.startsWith('Actualizá los kilómetros') && m.to.includes(OTRO))); ok('aviso de 15 días a los dos dueños del auto');
+// Pasados los 2 primeros meses del auto, se pregunta cada 2 meses (no cada 15 días)
+{ const a0 = dbf.T.autos[0], guard = { p: a0.fecha_primera, u: a0.fecha_ultima, s: a0.aviso_service, m: a0.aviso_mant }, hace = d => new Date(Date.now() - d * 864e5).toISOString();
+  const kmMails = () => enviados.mails.filter(m => m.subject.startsWith('Actualizá los kilómetros')).length;
+  a0.fecha_primera = hace(100); let k0 = kmMails();
+  for (const d of [15.2, 30.2, 45.2]) { a0.fecha_ultima = hace(d); await app.avisos(); }
+  assert.equal(kmMails(), k0, 'auto de más de 2 meses: a los 15, 30 y 45 días sin cargar no se manda nada');
+  assert.equal((await app.inicio(U)).autos[0].pedirLectura, false, 'ni se le muestra el aviso en el inicio');
+  a0.fecha_ultima = hace(60.2); await app.avisos();
+  assert.ok(kmMails() > k0, 'a los 60 días sí'); assert.equal((await app.inicio(U)).autos[0].pedirLectura, true);
+  Object.assign(a0, { fecha_primera: guard.p, fecha_ultima: guard.u, aviso_service: guard.s, aviso_mant: guard.m }); ok('km: cada 15 días los primeros 2 meses, después cada 2 meses'); }
 
 // 13b. Aviso de service: sale una sola vez, aunque el cliente haya cargado km hace poco (antes se salteaba)
 Object.assign(dbf.T.autos[0], { km_ultima: 139800, fecha_ultima: new Date(Date.now() - 864e5).toISOString() });

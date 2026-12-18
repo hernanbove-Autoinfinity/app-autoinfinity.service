@@ -486,6 +486,8 @@ function calcular(a, filas) {
   if (tasa <= 0) tasa = 33;
   const desde = (Date.now() - new Date(a.fecha_ultima)) / 864e5;
   const est = Math.round(a.km_ultima + tasa * desde);
+  // Cada cuánto se le pide que cargue los km: los primeros 2 meses cada 15 días (para aprender cuánto usa el auto); después, cada 2 meses
+  const cadaKm = (Date.now() - new Date(a.fecha_primera)) / 864e5 < 60 ? 15 : 60;
   const ms = {};
   MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa); });
   // Service: si sabemos cuál fue el último, el próximo es 10.000 km o 1 año después; si no, el siguiente múltiplo de 10.000
@@ -503,7 +505,7 @@ function calcular(a, filas) {
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
     proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
     mant: ms, recs: recomendaciones(a, ms, est),
-    ultimaLectura: fd(a.fecha_ultima), diasSinCargar: Math.floor(desde), pedirLectura: desde >= 15
+    ultimaLectura: fd(a.fecha_ultima), diasSinCargar: Math.floor(desde), cadaKm, pedirLectura: desde >= cadaKm
   };
 }
 // Mantenimientos de varios autos (si todavía no está la tabla, la app sigue andando sin ellos)
@@ -1227,7 +1229,7 @@ export async function avisos() {
     for (const a of autos) {
       const c = calcular(a, mant.filter(m => m.auto_id === a.id)), auto = c.marca + ' ' + c.modelo;
       let asunto = '', texto = '';
-      if (c.diasSinCargar >= 15 && c.diasSinCargar % 15 === 0) {
+      if (c.diasSinCargar >= c.cadaKm && c.diasSinCargar % c.cadaKm === 0) {
         asunto = 'Actualizá los kilómetros de tu ' + auto;
         texto = 'Hola! Hace ' + c.diasSinCargar + ' días que no cargás los kilómetros de tu ' + auto +
           '. Sacale una foto al tablero desde la app y listo: ' + appUrl() + '/?km=' + a.id;
