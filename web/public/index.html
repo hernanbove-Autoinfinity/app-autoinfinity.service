@@ -303,6 +303,7 @@ function home() {
   if (D.autos.length) h += tarjetaVenc();
   h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
     <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
+    ${D.autos.length ? `<button class="big alt" onclick="anotarDesdeInicio()">Anotar algo que le hice</button>` : ''}
     <div class="pie"><button class="s" onclick="verHistorial()">Bitácora</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
   view(h);
@@ -1139,6 +1140,14 @@ function verComp(id, b) { run('verComprobante', [id], r => abrir(`<h2>Comprobant
 function borrarBit(id, b) {
   if (!confirm('¿Borrar esta anotación?')) return;
   run('borrarBitacora', [id], l => pintarHistorial(l, BIT_AUTO), null, b);
+}
+// Desde el inicio: anotar directo, sin pasar por la bitácora (con más de un auto, primero se elige cuál)
+function anotarDesdeInicio(autoId) {
+  if (!autoId && D.autos.length > 1) {
+    return abrir(`<h2>¿A qué auto?</h2><div class="menu">` +
+      D.autos.map(a => `<button class="s" onclick="anotarDesdeInicio('${a.id}')">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</button>`).join('') + `</div>`);
+  }
+  BIT_AUTO = autoId || D.autos[0].id; formBitacora();
 }
 function formBitacora() {
   BT_FOTO = null;
