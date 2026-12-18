@@ -45,7 +45,7 @@ const km = (a, b, c, d) => { const r = x => x * Math.PI / 180; const h = Math.si
 
 export function crearDbFalsa() {
   const T = Object.fromEntries(Object.keys(DEF).map(k => [k, []]));
-  const archivos = {};
+  const archivos = {}, tipos = {};
   function proyectar(tabla, fila, sel) {
     if (!sel || sel === '*') return { ...fila };
     const o = {};
@@ -136,9 +136,15 @@ export function crearDbFalsa() {
       return Promise.resolve({ data, error: null });
     },
     storage: {
+      // Igual que en Supabase de verdad: cada bucket acepta solo ciertos tipos de archivo
+      updateBucket: async (b, o) => { tipos[b] = o.allowedMimeTypes; return { error: null }; },
       from(b) {
         return {
-          upload: async (ruta, buf) => { archivos[b + '/' + ruta] = buf.length; return { error: null }; },
+          upload: async (ruta, buf, o) => {
+            const ct = (o && o.contentType) || '';
+            if (!(tipos[b] || ['image/jpeg']).includes(ct)) return { error: { message: 'mime type ' + ct + ' is not supported' } };
+            archivos[b + '/' + ruta] = buf.length; return { error: null };
+          },
           createSignedUrl: async ruta => ({ data: { signedUrl: 'https://firmado/' + b + '/' + ruta } }),
           getPublicUrl: ruta => ({ data: { publicUrl: 'https://publico/' + b + '/' + ruta } })
         };

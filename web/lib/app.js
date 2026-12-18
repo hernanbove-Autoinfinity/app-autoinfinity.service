@@ -284,7 +284,14 @@ export async function subirCotizacionSeguro(email, id, base64) {
   if (buf.length < 100 || buf.slice(0, 4).toString() !== '%PDF') aviso('Ese archivo no es un PDF');
   if (buf.length > 3 * 1024 * 1024) aviso('El PDF pesa más de 3 MB. Comprimilo y probá de nuevo');
   const ruta = 'seguros/' + p.auto_id + '/' + crypto.randomUUID() + '.pdf';
-  const { error } = await db().storage.from('fotos').upload(ruta, buf, { contentType: 'application/pdf', upsert: true });
+  const subir = () => db().storage.from('fotos').upload(ruta, buf, { contentType: 'application/pdf', upsert: true });
+  let { error } = await subir();
+  if (error) {   // el lugar de las fotos nació aceptando solo JPG: le sumamos PDF (sigue privado) y probamos de nuevo
+    console.error('Storage', error);
+    const r = await db().storage.updateBucket('fotos', { public: false, fileSizeLimit: 3145728, allowedMimeTypes: ['image/jpeg', 'application/pdf'] });
+    if (r.error) console.error('Storage bucket', r.error);
+    ({ error } = await subir());
+  }
   if (error) { console.error('Storage', error); aviso('No pude guardar el PDF. Probá de nuevo'); }
   await q(db().from('seguro_pedidos').update({ pdf: ruta, estado: 'cotizado', cotizado_en: new Date().toISOString() }).eq('id', id));
   const a = await q(db().from('autos').select('marca,modelo').eq('id', p.auto_id).single());

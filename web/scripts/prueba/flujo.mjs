@@ -323,7 +323,7 @@ assert.equal(dbf.T.mantenimientos.filter(x => x.caso_id === svc2.id).length, 0);
 
 // Bitácora
 await tiraAviso(app.agregarBitacora(U, et.id, { tipo: 'otro', nota: '' }), 'anotación vacía → aviso');
-let bit = await app.agregarBitacora(U, et.id, { tipo: 'otro', nota: 'Cambié las pastillas de freno', fecha: new Date().toISOString().slice(0, 10), km: 59000 });
+let bit = await app.agregarBitacora(U, et.id, { tipo: 'otro', nota: 'Cambié las pastillas de freno', fecha: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), km: 59000 });
 const nota = bit.find(x => x.nota === 'Cambié las pastillas de freno');
 assert.ok(nota && nota.borrable && nota.km === 59000);
 assert.ok(bit.some(x => x.kind === 'mant' && x.casoId === svc.id), 'el service hecho aparece en la bitácora');
