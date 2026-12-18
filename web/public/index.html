@@ -490,11 +490,12 @@ function formSeguro(autoId) {
     <label>Ciudad o localidad donde vive el titular</label><input id="sci" placeholder="Ej: Olivos" autocomplete="address-level2">
     <label>Código postal</label><input id="scp" placeholder="Ej: 1636" autocomplete="postal-code">
     <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="sk" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto que Autoinfinity le pase al productor de seguros el nombre del titular y los datos de mi auto (marca, modelo, año, patente, dirección, ciudad y código postal) para cotizar.</span></label>
+    ${D.admin ? `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="spr" type="checkbox" style="width:auto;margin-top:3px"> <span><b>Es una prueba</b>: no mandarle nada al productor. Los mails me llegan a mí. (Solo lo ve el administrador.)</span></label>` : ''}
     <div class="err" id="me"></div>
     <button class="p" onclick="enviarSeguro(this)">Pedir cotizaciones</button>`);
 }
 function enviarSeguro(b) {
-  run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, ciudad: $('sci').value, cp: $('scp').value, aceptado: $('sk').checked }],
+  run('pedirCotizacionSeguro', [{ autoId: $('sa').value, titular: $('stl').value, nacimiento: $('sn').value, ciudad: $('sci').value, cp: $('scp').value, aceptado: $('sk').checked, prueba: !!($('spr') && $('spr').checked) }],
     d => { setD(d); abrir(`<h2>¡Listo!</h2><p>Le pedimos las cotizaciones al productor. Te avisamos por mail apenas lleguen y las ves acá en la app.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function formMasInfoSeguro(id, opcion) {
@@ -1276,7 +1277,7 @@ function segPublicar(id, soloPdf, b) {
   run('publicarCotizacionSeguro', [id, { opciones: soloPdf ? [] : ops, soloPdf }], pintarAdmin, null, b);
 }
 function tarjetaSeguroPanel(x) {
-  const cab = `<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
+  const cab = `${x.prueba ? '<span class="badge" style="background:var(--wa)">PRUEBA</span> ' : ''}<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
   const archivo = txt => `<label class="btnfile${txt.startsWith('📎') ? ' p' : ''}">${txt}<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label>`;
   if (x.estado !== 'revision') return `<div class="card"><div class="mu">🛡️ Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div>${cab}
     <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Infi lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('📎 Subir PDF de cotización')}</div>`;

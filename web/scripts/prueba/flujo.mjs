@@ -531,12 +531,26 @@ await tiraAviso(app.pedirMasInfoSeguro(V1, { id: pid, telefono: '11 5555 6666', 
 ok('seguro: la IA lee el PDF, el control marca el precio mal leído, Hernán corrige y publica, el cliente compara sin ver el PDF');
 
 await tiraAviso(app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true }), 'un cliente no puede pedir de nuevo dentro de los 30 días');
+{ dbf.T.seguro_pedidos.forEach(x => { x.cotizado_en = '2026-01-01T00:00:00Z'; }); const m0 = enviados.mails.length;
+  await app.pedirCotizacionSeguro(V1, { autoId: idS, titular: 'Laura Perez', ciudad: 'Olivos', cp: '1636', aceptado: true, prueba: true });
+  assert.ok(enviados.mails.slice(m0).some(m => [].concat(m.to).includes('broker@seguros.com')), 'un cliente no puede marcar "prueba": su pedido va al productor');
+  dbf.T.seguro_pedidos.pop(); dbf.T.seguro_pedidos.forEach(x => { if (x.auto_id === idS) x.cotizado_en = new Date().toISOString(); }); }
 // El administrador sí puede repetir el pedido aunque tenga una cotización reciente (para probar)
 { const da = await app.agregarAuto(AD, { marca: 'TOYOTA', modelo: 'ETIOS', anio: '2020', patente: 'AC333DD', km: 40000, direccion: 'Av. Maipú 100, Olivos' });
   const ida = da.autos.at(-1).id, pide = () => app.pedirCotizacionSeguro(AD, { autoId: ida, titular: 'Admin Prueba', ciudad: 'Olivos', cp: '1636', aceptado: true });
   await pide(); const fa = dbf.T.seguro_pedidos.find(x => x.auto_id === ida); fa.estado = 'cotizado'; fa.cotizado_en = new Date().toISOString(); fa.pdf = 'seguros/x.pdf';
   assert.equal((await pide()).autos.find(x => x.id === ida).seguroPedido.estado, 'pedido', 'el admin pide de nuevo sin esperar 30 días');
   await tiraAviso(pide(), 'pero no mientras hay uno esperando');
+  // Pedido de prueba: al productor no le llega nada, ni el pedido ni el contacto
+  dbf.T.seguro_pedidos = dbf.T.seguro_pedidos.filter(x => x.auto_id !== ida); let m0 = enviados.mails.length;
+  await app.pedirCotizacionSeguro(AD, { autoId: ida, titular: 'Admin Prueba', ciudad: 'Olivos', cp: '1636', aceptado: true, prueba: true });
+  const fp = dbf.T.seguro_pedidos.find(x => x.auto_id === ida);
+  assert.ok((await app.panelAdmin(AD)).seguros.find(x => x.id === fp.id).prueba);
+  fp.estado = 'cotizado'; fp.cotizado_en = new Date().toISOString(); fp.pdf = 'seguros/x.pdf';
+  await app.pedirMasInfoSeguro(AD, { id: fp.id, telefono: '11 5555 6666', aceptado: true });
+  const mp = enviados.mails.slice(m0);
+  assert.ok(!mp.some(m => [].concat(m.to).includes('broker@seguros.com')), 'en una prueba al productor no le llega ningún mail');
+  assert.equal(mp.filter(m => /PRUEBA/.test(m.subject) && [].concat(m.to).includes(AD)).length, 2, 'los dos mails del productor le llegan al administrador, marcados PRUEBA');
   dbf.T.seguro_pedidos = dbf.T.seguro_pedidos.filter(x => x.auto_id !== ida); }
 // 4) Publicación sola: con SEGURO_PUBLICAR_SOLO=si y todo verificado, no espera a Hernán. Si algo no coincide, sí.
 const pedidoNuevo = async () => { dbf.T.seguro_pedidos.forEach(x => { x.cotizado_en = '2026-01-01T00:00:00Z'; });

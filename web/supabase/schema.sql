@@ -64,7 +64,7 @@ create table if not exists seguro_pedidos (
   estado      text not null default 'pedido',   -- pedido | cotizado | contacto
   titular     text not null default '',
   nacimiento  text not null default '',
-  cobertura   text not null default '',
+  cobertura   text not null default '',           -- hoy solo se usa para marcar los pedidos de prueba del administrador ('prueba')
   actual      text not null default '',
   pdf         text not null default '',         -- ruta privada en Storage
   telefono    text not null default '',
