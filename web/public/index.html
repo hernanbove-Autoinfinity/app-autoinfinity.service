@@ -363,11 +363,33 @@ function textoVenc(dias, iso) {
   const t = dias < 0 ? 'venció hace ' + (-dias) + (dias === -1 ? ' día' : ' días') : dias === 0 ? 'vence hoy' : 'vence en ' + dias + (dias === 1 ? ' día' : ' días');
   return `<span class="mu">${fechaVenc(iso)} · </span><b style="color:${dias <= 30 ? 'var(--rojo)' : 'var(--tx)'}">${t}</b>`;
 }
+// VTV: desde 30 días antes de vencer, botón para sacar turno en el sitio oficial según dónde está radicado el auto
+const URL_VTV = {
+  capital: ['la Ciudad de Buenos Aires', 'https://buenosaires.gob.ar/tramites/vtv'],
+  provincia: ['la Provincia de Buenos Aires', 'https://vtv.gba.gob.ar']
+};
+function turnoVtv(a) {
+  if (a.vtvDias == null || a.vtvDias > 30) return '';
+  const u = URL_VTV[a.radicacion];
+  return `<div style="padding-bottom:10px">` + (u ? `<a class="btn p" style="margin:0;padding:11px;font-size:15px" href="${u[1]}" target="_blank" rel="noopener">Sacar turno para la VTV</a>`
+    : `<button class="p" style="padding:11px;font-size:15px" onclick="formTurnoVtv('${a.id}')">Sacar turno para la VTV</button>`) + `</div>`;
+}
+function formTurnoVtv(autoId) {
+  const a = D.autos.find(x => x.id === autoId), u = URL_VTV[a.radicacion];
+  if (u) return abrir(`<h2>Turno para la VTV</h2><p>El turno se saca en el sitio oficial de ${u[0]}.</p>
+    <a class="btn p" href="${u[1]}" target="_blank" rel="noopener">Sacar turno</a>
+    <p class="mu">Cuando la hagas, cargá acá la nueva fecha de vencimiento.</p>`);
+  abrir(`<h2>Turno para la VTV</h2><p>¿Dónde está radicado el auto? La VTV se hace donde está radicado.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="radicacion('${autoId}','capital',this,'vtv')">Capital (Ciudad de Buenos Aires)</button>
+    <button class="p" style="margin-top:10px" onclick="radicacion('${autoId}','provincia',this,'vtv')">Provincia de Buenos Aires</button>
+    <p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia.</p>`);
+}
 function tarjetaVenc() {
   const fila = (icono, titulo, dias, iso, onclick) => `<div class="env tap" onclick="${onclick}"><div>${icono} <b>${titulo}</b></div><div style="font-size:14px;margin-top:2px">${textoVenc(dias, iso)}</div></div>`;
   const patente = a => `<div class="env tap" onclick="formPatente('${a.id}')"><div>💳 <b>Patente ${esc(a.modelo)}</b></div><div style="font-size:14px;margin-top:2px"><span class="mu">${a.radicacion === 'capital' ? 'Capital (AGIP)' : a.radicacion === 'provincia' ? 'Provincia (ARBA)' : ''}${a.radicacion === 'capital' || a.radicacion === 'provincia' ? ' · ' : ''}</span><b>Ver deuda y pagar</b></div></div>`;
   return `<div class="card"><div class="fila"><b>📅 Vencimientos</b></div><p class="mu" style="margin:2px 0 6px">Te avisamos por mail antes de que venzan.</p>` +
-    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) +
+    D.autos.map(a => fila('🧾', 'VTV ' + esc(a.modelo), a.vtvDias, a.vtvVence, `formVenc('vtv','${a.id}')`) + turnoVtv(a) +
       fila('🛡️', 'Seguro ' + esc(a.modelo), a.seguroDias, a.seguroVence, `formVenc('seguro','${a.id}')`) + segEstado(a) + patente(a)).join('') +
     fila('🪪', 'Licencia de conducir', D.perfil.licenciaDias, D.perfil.licenciaVence, `formVenc('licencia')`) +
     `<button class="s" style="margin-top:12px" onclick="formSeguro()">🛡️ Pedir cotizaciones de seguro</button></div>`;
@@ -410,8 +432,8 @@ function formPatente(autoId) {
     <button class="s" style="margin-top:10px" onclick="radicacion('${autoId}','otro',this)">Otro lugar o municipio</button>
     ${a.radicacion === 'otro' ? '<p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia. Consultá en la web de tu municipio o provincia.</p>' : ''}`);
 }
-function radicacion(autoId, r, b) {
-  run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (r === 'capital' || r === 'provincia') formPatente(autoId); else if (r === 'otro') formPatente(autoId); }, 'me', b);
+function radicacion(autoId, r, b, para) {
+  run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (para === 'vtv') formTurnoVtv(autoId); else formPatente(autoId); }, 'me', b);
 }
 // ---- Cotizaciones de seguro: 1) pedido (sin contacto) -> 2) PDF en la app -> 3) "más info o asegurar" (ahí sí se pasa el contacto)
 function segEstado(a) {

@@ -1239,7 +1239,8 @@ async function avisosVencimientos() {
   const etapa = dias => dias <= 7 ? 7 : dias <= 30 ? 30 : 0;
   const fraseDias = dias => dias < 0 ? 'ya venció' : dias === 0 ? 'vence hoy' : 'vence en ' + dias + ' días';
   const cuando = fecha => { const [y, m, d] = String(fecha).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
-  const autos = await q(db().from('autos').select('id,marca,modelo,vtv_vence,aviso_vtv,auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000));
+  const TURNO_VTV = { capital: 'Sacá turno en el sitio oficial de la Ciudad: https://buenosaires.gob.ar/tramites/vtv', provincia: 'Sacá turno en el sitio oficial de la Provincia: https://vtv.gba.gob.ar' };
+  const autos = await q(db().from('autos').select('*, auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000));
   for (const a of autos) {
     const dias = diasHasta(a.vtv_vence), e = etapa(dias);
     if (!e || String(a.aviso_vtv) === a.vtv_vence + '|' + e || (e === 30 && String(a.aviso_vtv) === a.vtv_vence + '|7')) continue;
@@ -1247,8 +1248,9 @@ async function avisosVencimientos() {
     if (error) { console.error('aviso_vtv', error.message); continue; }
     const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
     if (para.length && await mandarMail({ to: para, subject: 'La VTV de tu ' + auto + ' ' + fraseDias(dias),
-      text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + '). Sacá turno con tiempo para no quedar sin circular. ' +
-        'Cuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+      text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + ').\n\n' +
+        (TURNO_VTV[a.radicacion] || 'Sacá turno con tiempo en el sitio oficial.\nCiudad de Buenos Aires: https://buenosaires.gob.ar/tramites/vtv\nProvincia de Buenos Aires: https://vtv.gba.gob.ar') +
+        '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
   }
   // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
   const segs = await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000));
