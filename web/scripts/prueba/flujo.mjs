@@ -12,7 +12,7 @@ Object.assign(process.env, {
 });
 
 const enviados = { mails: [], wa: [] };
-let iaLlamadas = 0, lecturaSeguro = null;
+let iaLlamadas = 0, lecturaSeguro = null, fichaIA = { motor: '1.6 16v', anioDesde: 2010, anioHasta: 2020, distribucion: 'correa', distKm: 0, distMeses: 0, serviceKm: 0, serviceMeses: 0, nota: '' }, infiIA = null;
 const tool = input => ({ ok: true, json: async () => ({ content: [{ type: 'tool_use', name: 'responder', input }] }), text: async () => JSON.stringify({ content: [{ type: 'tool_use', name: 'responder', input }] }) });
 globalThis.fetch = async (url, o = {}) => {
   url = String(url);
@@ -24,6 +24,8 @@ globalThis.fetch = async (url, o = {}) => {
     if (s.includes('Filtrás negocios')) return tool({ sirven: [0, 1, 2, 3] });
     if (s.includes('Leés el tablero')) return tool({ km: 132450, esTotal: true, nota: '' });
     if (s.includes('correa de distribución o cadena')) return tool({ tipo: 'correa' });
+    if (s.includes('conocés los manuales')) return tool(fichaIA);
+    if (infiIA && s.includes('"clase"')) return tool(typeof infiIA === 'function' ? infiIA(body) : infiIA);
     if (s.includes('Leé la respuesta')) return tool({ cotiza: true, precio: 450000, cuando: 'Miércoles 18', incluye: 'Mano de obra y balanceo', disponible: '2026-12-02' });
     if (JSON.stringify(body.messages).includes('ruido raro')) return tool({ titulo: 'Ruido en el motor', explicacion: 'Puede ser una correa o un rodamiento.', queHacer: 'Que lo revise un mecánico pronto.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'Revisar ruido en el motor', resumenCliente: 'Cuando freno escucho un ruido raro y me preocupa' });
     if (body.messages.length === 1) return tool({ pregunta: '¿Qué marca preferís?', opciones: ['Michelin', 'La más barata'] });
@@ -720,5 +722,86 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.equal(dbf.archivos[pdfRuta], undefined, 'también se borra el PDF guardado');
   assert.equal(dbf.T.casos.length, antes.casos); assert.ok(dbf.T.autos.some(x => x.id === idS), 'los autos de otros siguen');
   ok('borrar auto: solo administrador, solo los suyos, con todo lo del auto'); }
+
+// ===== Infi única + fotos para el taller =====
+{ const W = 'fotos@x.com';
+  let d = await app.agregarAuto(W, { marca: 'CHEVROLET', modelo: 'ONIX', anio: '2019', patente: 'AC111BB', km: 40000, direccion: 'Av. Maipú 3000, Olivos' });
+  const id = d.autos.at(-1).id;
+  infiIA = { clase: 'presupuesto', titulo: 'Arreglar el paragolpe', explicacion: 'Golpe en el paragolpe delantero, cotizar reparación y pintura.', tipoTaller: 'chapa y pintura',
+    cotizable: true, trabajoTaller: 'arreglar y pintar el paragolpe delantero', urgencia: 'alta', seguridad: 'x', fotos: 'Una de frente al paragolpe y otra de cerca del golpe' };
+  const r = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'me chocaron el paragolpe' }]);
+  assert.equal(r.caso.tipo, 'presupuesto', 'Infi decide que es un presupuesto'); assert.equal(r.caso.urgencia, 'baja'); assert.equal(r.caso.seguridad, '');
+  assert.ok(/paragolpe/.test(r.caso.fotos), 'Infi dice qué fotos sacar');
+  const casoId = r.caso.id, jpg = Buffer.from('y'.repeat(500)).toString('base64');
+  await assert.rejects(app.subirFotosCaso('otro@x.com', casoId, [jpg]), 'otro no sube fotos a un pedido ajeno');
+  let f = await app.subirFotosCaso(W, casoId, [jpg]); f = await app.subirFotosCaso(W, casoId, [jpg]);
+  assert.equal(f.nFotos, 2); assert.equal((await app.verCaso(W, casoId)).nFotos, 2);
+  await tiraAviso(app.subirFotosCaso(W, casoId, [jpg, jpg, jpg, jpg, jpg]), 'máximo 6 fotos por pedido');
+  const w0 = enviados.wa.length;
+  await app.pedirCotizaciones(W, casoId);
+  const msg = JSON.stringify(enviados.wa.slice(w0));
+  assert.ok(msg.includes('fotos.html?id=' + casoId), 'al taller le llega el link a las fotos');
+  const link = app.linkFotosCaso(casoId), t = new URL(link).searchParams.get('t');
+  const fp = await app.fotosPedido(casoId, t);
+  assert.equal(fp.fotos.length, 2); assert.ok(/paragolpe/.test(fp.pedido)); assert.ok(/Onix/.test(fp.auto));
+  await tiraAviso(app.fotosPedido(casoId, 'falso123falso123'), 'link de fotos falso no abre');
+  // Un problema sigue siendo problema, con su urgencia
+  infiIA = { clase: 'problema', titulo: 'Pierde agua', explicacion: 'Puede ser una manguera.', queHacer: 'No andes lejos.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'revisar una pérdida de agua', fotos: '' };
+  const r2 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'deja un charco abajo' }]);
+  assert.equal(r2.caso.tipo, 'problema'); assert.equal(r2.caso.urgencia, 'media'); assert.equal(r2.caso.fotos, '');
+  infiIA = null;
+  ok('Infi única: decide problema o presupuesto; pide fotos, se suben y le llegan al taller por un link firmado'); }
+
+// ===== Fichas por modelo y motor =====
+{ const F = 'fichas@x.com';
+  fichaIA = { motor: '1.6 8v', anioDesde: 2012, anioHasta: 2019, distribucion: 'correa', distKm: 40000, distMeses: 48, serviceKm: 15000, serviceMeses: 12, nota: 'manual' };
+  let ia0 = iaLlamadas, m0 = enviados.mails.length;
+  let d = await app.agregarAuto(F, { marca: 'RENAULT', modelo: 'SANDERO', anio: '2015', patente: 'NOP123', km: 90000, direccion: 'Av. Maipú 3000, Olivos' });
+  const id1 = d.autos.at(-1).id;
+  await app.preguntasAuto(F, id1);
+  assert.equal(iaLlamadas, ia0 + 1, 'una consulta a Infi para armar la ficha');
+  assert.ok(enviados.mails.slice(m0).some(m => /Ficha nueva para revisar/.test(m.subject)), 'a Hernán le llega la ficha para revisar');
+  const fi = dbf.T.fichas.find(x => x.modelo === 'SANDERO'); assert.equal(fi.estado, 'revisar'); assert.equal(fi.motor, '1.6 8v');
+  d = await app.inicio(F); let a1 = d.autos.find(x => x.id === id1);
+  assert.equal(a1.distribucion, 'correa'); assert.equal(a1.mant.distribucion.ivKm, 40000, 'sin aprobar: lo más prudente (40.000 < 60.000)');
+  assert.equal(a1.mant.service.ivKm, 10000, 'sin aprobar: el service no se estira (15.000 > 10.000)');
+  // Otro cliente con el mismo modelo: no se consulta de nuevo
+  ia0 = iaLlamadas;
+  d = await app.agregarAuto('otrofichas@x.com', { marca: 'Renault', modelo: 'Sandero', anio: '2017', patente: 'NOP124', km: 50000, direccion: 'Av. Maipú 3000, Olivos' });
+  await app.preguntasAuto('otrofichas@x.com', d.autos.at(-1).id);
+  assert.equal(iaLlamadas, ia0, 'la ficha ya existía: no se gasta otra consulta');
+  assert.equal(dbf.T.autos.find(x => x.id === d.autos.at(-1).id).ficha_id, fi.id);
+  // Hernán la aprueba corrigiendo números
+  await assert.rejects(app.panelFichas(F), 'solo el admin ve las fichas');
+  let pf = await app.panelFichas(A); const fp = pf.lista.find(x => x.id === fi.id); assert.equal(fp.autos, 2); assert.equal(fp.estado, 'revisar');
+  await tiraAviso(app.guardarFicha(A, fi.id, { ...fp, distKm: 5 }), 'números imposibles no se guardan');
+  pf = await app.guardarFicha(A, fi.id, { ...fp, distKm: 80000, distMeses: 60, serviceKm: 15000, serviceMeses: 12 });
+  assert.equal(pf.lista.find(x => x.id === fi.id).estado, 'aprobada');
+  a1 = (await app.inicio(F)).autos.find(x => x.id === id1);
+  assert.equal(a1.mant.distribucion.ivKm, 80000, 'aprobada: se usa lo de la ficha'); assert.equal(a1.mant.service.ivKm, 15000);
+  // Con motor distinto, ficha propia
+  fichaIA = { ...fichaIA, motor: '1.6 16v', distribucion: 'cadena' };
+  d = await app.editarAuto(F, id1, { motor: '1.6 16V' });
+  assert.notEqual(dbf.T.autos.find(x => x.id === id1).ficha_id, fi.id, 'otro motor: otra ficha');
+  assert.equal(dbf.T.fichas.filter(x => x.modelo === 'SANDERO').length, 2);
+  fichaIA = { motor: '1.6 16v', anioDesde: 2010, anioHasta: 2020, distribucion: 'correa', distKm: 0, distMeses: 0, serviceKm: 0, serviceMeses: 0, nota: '' };
+  ok('fichas: Infi arma la ficha una vez por modelo y motor, prudente hasta que Hernán la aprueba, y sirve para todos'); }
+
+// ===== Neumáticos cambiados en parte =====
+{ const N = 'neum@x.com';
+  let d = await app.agregarAuto(N, { marca: 'FIAT', modelo: 'CRONOS', anio: '2021', patente: 'AE222CC', km: 30000, direccion: 'Av. Maipú 3000, Olivos' });
+  const id = d.autos.at(-1).id;
+  await tiraAviso(app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: 'delanteras', fecha: mesesAtras(3), otros: 'raro' } } }), 'hay que decir cómo están los otros');
+  await tiraAviso(app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: 'delanteras', otros: 'bien' } } }), 'hay que poner la fecha');
+  d = await app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: 'delanteras', fecha: mesesAtras(3), km: 27000, otros: 'pronto' } } });
+  let m = d.autos.find(x => x.id === id).mant.cubiertas, rec = d.autos.find(x => x.id === id).recs.find(r => r.tipo === 'cubiertas');
+  assert.equal(m.estado, 'pronto'); assert.equal(m.cuales, 'los 2 neumáticos de atrás'); assert.ok(/los 2 neumáticos de atrás/.test(rec.texto));
+  d = await app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: '1', fecha: mesesAtras(2), otros: 'nose' } } });
+  m = d.autos.find(x => x.id === id).mant.cubiertas; rec = d.autos.find(x => x.id === id).recs.find(r => r.tipo === 'cubiertas');
+  assert.equal(m.estado, 'nose'); assert.ok(/Cambiaste 1 neumático/.test(rec.texto) && /los otros 3 neumáticos/.test(rec.texto) && rec.accion === 'revisar');
+  d = await app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: 'traseras', fecha: mesesAtras(1), otros: 'bien' } } });
+  m = d.autos.find(x => x.id === id).mant.cubiertas; assert.equal(m.estado, 'ok'); assert.equal(m.ivKm, 20000, 'los viejos se controlan antes');
+  assert.equal(dbf.T.mantenimientos.filter(x => x.auto_id === id && x.tipo === 'cubiertas').length, 1, 'se reemplaza la respuesta anterior');
+  ok('neumáticos en parte: cuáles se cambiaron y cómo están los otros; el aviso va por los más gastados'); }
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 const ahora = () => new Date().toISOString();
 const DEF = {
   usuarios: () => ({ nombre: '', mecanico_nombre: '', mecanico_tel: '', seguro_nombre: '', seguro_tel: '', creado: ahora() }),
-  autos: () => ({ id: crypto.randomUUID(), patente: '', distribucion: '', preguntas_hechas: null, aviso_mant: '', anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora(), estado: 'activo', archivado_en: null }),
+  autos: () => ({ id: crypto.randomUUID(), patente: '', distribucion: '', preguntas_hechas: null, aviso_mant: '', anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora(), estado: 'activo', archivado_en: null, motor: '', ficha_id: null }),
+  fichas: () => ({ id: crypto.randomUUID(), motor: '', anio_desde: null, anio_hasta: null, distribucion: 'no_se', dist_km: null, dist_meses: null, service_km: null, service_meses: null, nota: '', estado: 'revisar', fuente: 'ia', creado: ahora(), revisado_por: null, revisado_en: null }),
   traspasos: () => ({ id: crypto.randomUUID(), para_email: null, incluye: {}, estado: 'pendiente', nuevo_auto_id: null, creado: ahora(), aceptado_en: null }),
   auto_usuarios: () => ({ creado: ahora() }),
   lecturas: () => ({ id: crypto.randomInt(1e9), fecha: ahora(), fuente: 'manual' }),
@@ -150,6 +151,7 @@ export function crearDbFalsa() {
             archivos[b + '/' + ruta] = buf.length; bytes[b + '/' + ruta] = buf; return { error: null };
           },
           copy: async (de, a) => { if (!archivos[b + '/' + de]) return { data: null, error: { message: 'no existe' } }; archivos[b + '/' + a] = archivos[b + '/' + de]; bytes[b + '/' + a] = bytes[b + '/' + de]; return { data: { path: a }, error: null }; },
+          list: async (pref) => ({ data: Object.keys(archivos).filter(k => k.startsWith(b + '/' + pref + '/') && !k.slice((b + '/' + pref + '/').length).includes('/')).map(k => ({ name: k.slice((b + '/' + pref + '/').length) })), error: null }),
           remove: async rutas => { rutas.forEach(r => { delete archivos[b + '/' + r]; delete bytes[b + '/' + r]; }); return { error: null }; },
           download: async ruta => bytes[b + '/' + ruta] ? { data: new Blob([bytes[b + '/' + ruta]]), error: null } : { data: null, error: { message: 'no existe' } },
           createSignedUrls: async rutas => ({ data: rutas.map(r => archivos[b + '/' + r] ? { path: r, signedUrl: 'https://firmado/' + b + '/' + r, error: null } : { path: r, signedUrl: null, error: 'Either the object does not exist or you do not have access to it' }), error: null }),

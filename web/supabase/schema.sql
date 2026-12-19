@@ -306,3 +306,30 @@ create table if not exists traspasos (
 );
 create index if not exists traspasos_auto on traspasos(auto_id);
 alter table traspasos enable row level security;
+
+-- ===== 19/12/2026: fichas por modelo y motor (cada cuánto la distribución y el service) =====
+alter table autos add column if not exists motor text not null default '';
+alter table autos add column if not exists ficha_id uuid;
+create table if not exists fichas (
+  id            uuid primary key default gen_random_uuid(),
+  marca         text not null,                      -- en mayúsculas
+  modelo        text not null,                      -- en mayúsculas
+  motor         text not null default '',
+  anio_desde    int,
+  anio_hasta    int,
+  distribucion  text not null default 'no_se',      -- correa | cadena | no_se
+  dist_km       int,
+  dist_meses    int,
+  service_km    int,
+  service_meses int,
+  nota          text not null default '',
+  estado        text not null default 'revisar',    -- revisar | aprobada
+  fuente        text not null default 'ia',
+  creado        timestamptz not null default now(),
+  revisado_por  text,
+  revisado_en   timestamptz
+);
+create index if not exists fichas_modelo on fichas (marca, modelo);
+create index if not exists autos_ficha on autos (ficha_id);
+alter table fichas enable row level security;
+notify pgrst, 'reload schema';

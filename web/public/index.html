@@ -59,6 +59,7 @@ button:disabled{opacity:.6}
 .s{background:transparent;color:var(--tx);border:1px solid var(--ln);font-weight:500}
 .mini{width:auto;padding:8px 12px;font-size:14px;background:transparent;color:var(--tx);border:1px solid var(--ln)}
 .big{padding:20px;font-size:18px;font-weight:700;background:var(--tx);color:var(--bg);margin:0 0 10px}
+.big.infi{padding:20px 18px;font-size:20px;line-height:1.25}.big.infi small{display:block;font-size:14px;font-weight:400;opacity:.85;margin-top:6px;line-height:1.35}
 .alt{background:var(--card);color:var(--tx);border:1px solid var(--ln)}
 .rojo{background:var(--rojo);color:#fff}
 .row{display:flex;gap:8px;margin-top:10px}
@@ -293,10 +294,8 @@ function home() {
   }
   D.autos.forEach(a => { h += heroAuto(a); });
   if (D.autos.length) h += semaforo();
-  h += `<button class="big" onclick="nuevoInfi('problema')">Tengo un problema</button>
-    <button class="big alt" onclick="nuevoInfi('presupuesto')">Pedir presupuesto</button>
-    ${D.autos.length ? `<button class="big alt" onclick="anotarDesdeInicio()">Anotar algo que le hice</button>` : ''}
-    <div class="pie"><button class="s" onclick="verHistorial()">Bitácora</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
+  h += `<button class="big infi" onclick="nuevoInfi('infi')">🤖 Hablá con Infi<small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></button>
+    <div class="pie"><button class="s" onclick="verHistorial()">Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
   view(h);
 }
@@ -378,7 +377,7 @@ function semaforo() {
     semRow('🔧', mNivel, 'Mantenimiento', mTexto, unoOElegir('verAuto')) +
     semRow('📅', vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
     semRow('🛡️', sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
-    semRow('📋', pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('presupuesto')") +
+    semRow('📋', pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
     `</div>`;
 }
 function elegirAuto(fn) {
@@ -394,7 +393,7 @@ function verAuto(id) {
   h += `<div class="card"><div class="km" style="font-size:34px">${fmt(a.kmEstimado)} km</div><div class="mu">estimados · última carga ${esc(a.ultimaLectura)}</div>
     ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km. Con el número real te avisamos mejor.</div>` : ''}
     <button class="p" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button></div>`;
-  if (a.preguntar) h += `<div class="aviso" style="margin:0 0 12px">Contanos cuándo fue el último service, la distribución y los neumáticos, así te avisamos a tiempo.
+  if (a.preguntar) h += `<div class="aviso" style="margin:0 0 12px">Contanos cuándo fue el último service, la distribución y los neumáticos, y te ayudamos a planificar el mantenimiento.
     <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>`;
   h += `<div class="sem">` + MANT_ROWS.filter(([t]) => t !== 'distribucion' || a.distribucion !== 'cadena').map(([t, ic, nom]) => { const [n, txt] = lineaMant(a, t); return semRow(ic, n, nom, txt, `detalleMant('${a.id}','${t}')`); }).join('') + `</div>
     <p class="mu" style="margin-top:-4px">Tocá cada uno para pedir presupuestos, anotar que lo hiciste o corregir la fecha.</p>
@@ -402,7 +401,7 @@ function verAuto(id) {
       <label class="btn s">📷 ${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>
       ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${a.id}'],setD,null,this)">Quitar la foto</button>` : ''}
       <button class="s" onclick="formCompartir('${a.id}')">👥 Compartir con otra persona</button>
-      <button class="s" onclick="formEditarAuto('${a.id}')">✏️ Patente y dirección</button>
+      <button class="s" onclick="formEditarAuto('${a.id}')">✏️ Patente, motor y dirección</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
       ${a.traspaso ? '' : `<button class="s" onclick="formVendido('${a.id}')">🚗 Lo vendí o ya no lo tengo</button>`}
       ${D.admin ? `<button class="s" style="color:var(--rojo)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar este auto (administrador)</button>` : ''}
@@ -505,32 +504,52 @@ function detalleMant(id, tipo) {
 }
 function formEditarAuto(id) {
   const a = D.autos.find(x => x.id === id);
-  abrir(`<h2>Patente y dirección</h2>
+  abrir(`<h2>Datos del auto</h2>
     <label>Patente</label><input id="ea-p" value="${esc(a.patente || '')}" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">
+    <label>Motor (opcional)</label><input id="ea-m" value="${esc(a.motor || '')}" placeholder="${a.ficha && a.ficha.motor ? 'Calculamos ' + esc(a.ficha.motor) + ': si no es, corregilo' : 'Ej: 1.6 16v'}" autocomplete="off">
+    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Con el motor sabemos mejor cada cuánto toca la distribución y el service.</p>
     <label>Dirección del auto (para buscar talleres cerca)</label><input id="ea-d" value="${esc(a.direccion || '')}" placeholder="Calle, número y localidad">
     <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, redondeá la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
     <div class="err" id="me"></div>
-    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,direccion:$('ea-d').value}],d=>{setD(d);verAuto('${id}')},'me',this)">Guardar</button>`);
+    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,motor:$('ea-m').value,direccion:$('ea-d').value}],d=>{setD(d);verAuto('${id}')},'me',this)">Guardar</button>`);
 }
 
 // ================= VENCIMIENTOS =================
 const nivelDias = (d, rojo, naranja) => d == null ? 'gris' : d <= rojo ? 'rojo' : d <= naranja ? 'naranja' : 'verde';
 function verVencimientos() {
   cerrar();
-  let h = `<div class="top">${volver()}</div><h2>Vencimientos</h2><p class="mu" style="margin-top:-8px">Te avisamos por mail antes de que venzan. Tocá cada uno para cargar o cambiar la fecha.</p>`;
-  let botones = '';
+  let h = `<div class="top">${volver()}</div><h2>Vencimientos</h2><p class="mu" style="margin-top:-8px">Te avisamos por mail antes de que venzan. Tocá cada uno para hacer el trámite o cambiar la fecha.</p>`;
   D.autos.forEach(a => {
     h += `<div class="sem">${D.autos.length > 1 ? `<div class="cab">${esc(a.marca)} ${esc(a.modelo)}${a.patente ? ' · ' + esc(a.patente) : ''}</div>` : ''}` +
-      semRow('🧾', nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `formVenc('vtv','${a.id}')`) +
+      semRow('🧾', nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `menuVtv('${a.id}')`) +
       semRow('🛡️', nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
       semRow('💳', 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) +
       semRow('🚦', 'gris', 'Infracciones', 'Ver si tiene multas', `formInfracciones('${a.id}')`) + `</div>`;
-    if (a.vtvDias != null && a.vtvDias <= 30) botones += turnoVtv(a);
   });
-  h += `<div class="sem">` + semRow('🪪', nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `formVenc('licencia')`) + `</div>`;
-  if (D.perfil.licenciaDias != null && D.perfil.licenciaDias <= 60) botones += `<div style="padding-bottom:10px"><button class="p" style="padding:11px;font-size:15px" onclick="formRenovarLicencia()">Renovar la licencia</button></div>`;
-  view(h + botones);
+  h += `<div class="sem">` + semRow('🪪', nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `menuLicencia()`) + `</div>`;
+  view(h);
 }
+// Al tocar un vencimiento: primero el trámite (sacar turno, renovar), después cambiar o borrar la fecha
+function menuVtv(id) {
+  const a = D.autos.find(x => x.id === id), u = URL_VTV[a.radicacion], hay = a.vtvDias != null;
+  let h = `<h2>VTV · ${esc(a.marca)} ${esc(a.modelo)}</h2><p>${hay ? 'Tu VTV: ' + textoVencPlano(a.vtvDias, a.vtvVence) + '.' : 'No cargaste cuándo vence la VTV.'}</p><div class="menu">`;
+  const turno = u ? `<a class="btn ${hay ? 'p' : 's'}" href="${u[1]}" target="_blank" rel="noopener">Sacar turno para la VTV</a>`
+    : `<button class="${hay ? 'p' : 's'}" onclick="formTurnoVtv('${a.id}')">Sacar turno para la VTV</button>`;
+  if (!hay) h += `<button class="p" onclick="formVenc('vtv','${a.id}')">📅 Cargar cuándo vence</button>` + turno;
+  else h += turno + `<button class="s" onclick="formVenc('vtv','${a.id}')">📅 Cambiar la fecha</button>
+    <button class="s" onclick="borrarVenc('vtv','${a.id}',this)">Borrar la fecha</button>`;
+  abrir(h + `</div><div class="err" id="me"></div>`);
+}
+function menuLicencia() {
+  const p = D.perfil, hay = p.licenciaDias != null;
+  let h = `<h2>Licencia de conducir</h2><p>${hay ? 'Tu licencia: ' + textoVencPlano(p.licenciaDias, p.licenciaVence) + '.' : 'No cargaste cuándo vence tu licencia.'}</p><div class="menu">`;
+  if (!hay) h += `<button class="p" onclick="formVenc('licencia')">📅 Cargar cuándo vence</button><button class="s" onclick="formRenovarLicencia()">Renovar la licencia</button>`;
+  else h += `<button class="p" onclick="formRenovarLicencia()">Renovar la licencia</button>
+    <button class="s" onclick="formVenc('licencia')">📅 Cambiar la fecha</button>
+    <button class="s" onclick="borrarVenc('licencia','',this)">Borrar la fecha</button>`;
+  abrir(h + `</div><div class="err" id="me"></div>`);
+}
+function borrarVenc(tipo, autoId, b) { run('guardarVencimiento', [{ tipo, autoId, fecha: '' }], d => { setD(d); verVencimientos(); }, 'me', b); }
 // Seguro de un auto: vigencia y cotizaciones, en un solo lugar
 function menuSeguro(id) {
   const a = D.autos.find(x => x.id === id), p = a.seguroPedido;
@@ -557,7 +576,7 @@ function verPedidos() {
       <span class="mu" style="text-align:right;white-space:nowrap">${g === 'esperando' && c.venceMs ? `<span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span>` : esc(c.estadoTexto)}</span></div>`).join('') + `</div>`;
   });
   if (!D.activos.length) h += `<p class="mu">No tenés pedidos abiertos.</p>`;
-  h += `<button class="p" onclick="nuevoInfi('presupuesto')">Pedir un presupuesto nuevo</button>`;
+  h += `<button class="p" onclick="nuevoInfi('infi')">Pedir un presupuesto nuevo</button>`;
   view(h);
 }
 function gomerias(id, b) { run('casoGomerias', [id], r => { cerrar(); abrirCaso(r.id); }, null, b); }
@@ -628,12 +647,6 @@ const URL_VTV = {
   capital: ['la Ciudad de Buenos Aires', 'https://www.suvtv.com.ar/turnos/'],
   provincia: ['la Provincia de Buenos Aires', 'https://vtv.gba.gob.ar']
 };
-function turnoVtv(a) {
-  if (a.vtvDias == null || a.vtvDias > 30) return '';
-  const u = URL_VTV[a.radicacion];
-  return `<div style="padding-bottom:10px">` + (u ? `<a class="btn p" style="margin:0;padding:11px;font-size:15px" href="${u[1]}" target="_blank" rel="noopener">Sacar turno para la VTV</a>`
-    : `<button class="p" style="padding:11px;font-size:15px" onclick="formTurnoVtv('${a.id}')">Sacar turno para la VTV</button>`) + `</div>`;
-}
 function formTurnoVtv(autoId) {
   const a = D.autos.find(x => x.id === autoId), u = URL_VTV[a.radicacion];
   if (u) return abrir(`<h2>Turno para la VTV</h2><p>El turno se saca en el sitio oficial de ${u[0]}.</p>
@@ -667,9 +680,9 @@ function formInfracciones(autoId) {
   const a = D.autos.find(x => x.id === autoId), pat = a.patente || '';
   abrir(`<h2>Infracciones · ${esc(a.marca)} ${esc(a.modelo)}</h2>
     <p>Las multas figuran <b>donde se cometió la infracción</b>, no donde está radicado el auto. Si andás por Capital y por Provincia, mirá en los dos.</p>
-    ${pat ? `<p>Tu patente: <b>${esc(pat)}</b> <button class="mini chico" onclick="copiarPatente('${esc(pat)}',this)">Copiar</button></p>` : ''}
-    <a class="btn p" href="${URL_INFRACCIONES.capital}" target="_blank" rel="noopener">Ver multas en Capital</a>
-    <a class="btn p" href="${URL_INFRACCIONES.provincia}" target="_blank" rel="noopener">Ver multas en Provincia de Buenos Aires</a>
+    ${pat ? `<p>Tu patente: <b>${esc(pat)}</b> <button class="mini chico" onclick="copiarPatente('${esc(pat)}',this)">Copiar</button><br><span class="mu">Al tocar un botón te la copiamos: en la página, pegala.</span></p>` : ''}
+    <a class="btn p" href="${URL_INFRACCIONES.capital}" target="_blank" rel="noopener" onclick="copiarSolo('${esc(pat)}')">Ver multas en Capital</a>
+    <a class="btn p" href="${URL_INFRACCIONES.provincia}" target="_blank" rel="noopener" onclick="copiarSolo('${esc(pat)}')">Ver multas en Provincia de Buenos Aires</a>
     <label style="margin-top:6px">¿Anduviste por otra provincia? Escribí cuál y te lo buscamos en Google</label>
     <input id="ip" placeholder="Ej: Córdoba" oninput="infProv()">
     <div class="err" id="me"></div>
@@ -680,6 +693,8 @@ function infProv() {
   const m = $('ip').value.trim(); $('me').textContent = '';
   $('ipb').href = m ? 'https://www.google.com/search?q=' + encodeURIComponent('consultar infracciones de tránsito por patente provincia de ' + m + ' sitio oficial') : '#';
 }
+// Copia la patente al tocar el link (mismo toque: el celular lo permite) para pegarla en la página oficial
+function copiarSolo(pat) { if (!pat) return; try { navigator.clipboard.writeText(pat).catch(() => {}); } catch (e) {} }
 function copiarPatente(pat, b) {
   try { navigator.clipboard.writeText(pat).then(() => { b.textContent = 'Copiada ✓'; }, () => { b.textContent = 'No se pudo'; }); } catch (e) { b.textContent = 'No se pudo'; }
 }
@@ -700,7 +715,7 @@ function formVenc(tipo, autoId) {
     <input id="vf" type="date" value="${esc(actual)}">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarVenc('${tipo}','${autoId || ''}',this)">Guardar</button>
-    ${actual ? `<button class="s" style="margin-top:10px" onclick="$('vf').value='';guardarVenc('${tipo}','${autoId || ''}',this)">Borrar fecha</button>` : ''}`);
+    ${actual && tipo === 'seguro' ? `<button class="s" style="margin-top:10px" onclick="$('vf').value='';guardarVenc('${tipo}','${autoId || ''}',this)">Borrar fecha</button>` : ''}`);
 }
 // ---- Patente: se elige dónde está radicado y se abre la página oficial para ver la deuda y pagar
 const URL_PATENTE = {
@@ -712,7 +727,8 @@ function formPatente(autoId) {
   if (u) {
     abrir(`<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>
       <p>Tu patente es <b>${esc(a.patente || '(sin cargar)')}</b>. Con ese número consultás la deuda y sacás la boleta para pagar en el sitio oficial de ${u[0]}.</p>
-      <a class="btn p" href="${u[1]}" target="_blank" rel="noopener">Ver deuda y pagar</a>
+      ${a.patente ? `<p class="mu" style="margin-top:-4px">Al tocar el botón te copiamos la patente: en la página tocá el casillero y elegí <b>Pegar</b>.</p>` : ''}
+      <a class="btn p" href="${u[1]}" target="_blank" rel="noopener" onclick="copiarSolo('${esc(a.patente || '')}')">Ver deuda y pagar</a>
       <p class="mu" style="margin-top:12px">La app no puede saber si ya pagaste: confirmalo en el sitio oficial.</p>
       <button class="s" onclick="radicacion('${autoId}','')">Cambiar dónde está radicado</button>`);
     return;
@@ -800,7 +816,7 @@ function enviarMasInfo(id, opcion, b) {
       abrir(`<h2>¡Listo!</h2><p>Le pasamos tu contacto al productor. Te va a escribir o llamar de parte de Autoinfinity.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function guardarVenc(tipo, autoId, b) {
-  run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], setD, 'me', b);
+  run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], d => { setD(d); if (tipo !== 'seguro') verVencimientos(); }, 'me', b);
 }
 
 // ================= BIENVENIDA E INSTALACIÓN =================
@@ -841,6 +857,8 @@ function formAuto() {
     <input id="pa" placeholder="Patente (ej: AB123CD)" autocapitalize="characters" autocomplete="off" maxlength="9">
     <input id="an" type="number" inputmode="numeric" placeholder="Año (ej: 2019)">
     <input id="kmi" ${KMIN} placeholder="Kilómetros actuales">
+    <input id="mt" autocomplete="off" placeholder="Motor (opcional, ej: 1.6 16v)">
+    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no lo sabés, dejalo vacío: lo deducimos por el modelo y el año.</p>
     <label>Dirección del auto (para buscar talleres cerca)</label>
     <input id="di" placeholder="Calle, número y localidad">
     <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, poné la calle y la altura redondeada a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
@@ -855,7 +873,7 @@ function sugerirModelos() {
 }
 function guardarAuto(b) {
   const d = { marca: marcaDe($('ma').value) || $('ma').value.trim(), modelo: $('mo').value.trim(), patente: $('pa').value.trim(), anio: $('an').value,
-              km: nm($('kmi').value), direccion: $('di').value.trim() };
+              km: nm($('kmi').value), direccion: $('di').value.trim(), motor: $('mt').value.trim() };
   run('agregarAuto', [d], autoGuardado, 'me', b);
 }
 // Recién cargado el auto: se entra a la app y ahí se le hacen (sin obligar) las preguntas de mantenimiento
@@ -874,6 +892,27 @@ function filaMant(k, titulo) {
     <input id="pm-${k}-km" ${KMIN} placeholder="Kilómetros en ese momento (opcional)"></div>
     <button class="chip" id="pm-${k}-n" style="margin-top:8px" onclick="pmNose('${k}')">No sé</button></div>`;
 }
+// Neumáticos: muchos cambian solo 2 o 1. Se pregunta cuáles y cómo están los otros (el aviso va por los más gastados)
+let PMN = { modo: '4', cuales: '', otros: '' };
+function filaNeum() {
+  PMN = { modo: '4', cuales: '', otros: '' };
+  const chip = (g, v, t) => `<button class="chip" data-g="${g}" data-v="${v}" onclick="pmnElegir('${g}','${v}')">${t}</button>`;
+  return `<div class="card"><b>🛞 Último cambio de neumáticos</b>
+    <div class="chips" style="margin:8px 0 0">${chip('modo', '4', 'Los 4 juntos')}${chip('modo', 'algunos', 'Solo algunos')}${chip('modo', 'nose', 'No sé')}</div>
+    <div id="pmn-alg" class="hide"><label>¿Cuáles cambiaste?</label>
+      <div class="chips" style="margin:0">${chip('cuales', 'delanteras', 'Los 2 de adelante')}${chip('cuales', 'traseras', 'Los 2 de atrás')}${chip('cuales', '1', 'Uno solo')}</div></div>
+    <div id="pm-cubiertas-b"><label>¿Cuándo fue? (mes y año)</label><input id="pm-cubiertas-f" type="month" max="${new Date().toLocaleDateString('en-CA').slice(0, 7)}">
+      <input id="pm-cubiertas-km" ${KMIN} placeholder="Kilómetros en ese momento (opcional)"></div>
+    <div id="pmn-otros" class="hide"><label>¿Y los otros, cómo están?</label>
+      <div class="chips" style="margin:0">${chip('otros', 'bien', 'Están bien')}${chip('otros', 'pronto', 'Hay que cambiarlos pronto')}${chip('otros', 'nose', 'No sé')}</div></div></div>`;
+}
+function pmnElegir(g, v) {
+  PMN[g] = v;
+  document.querySelectorAll(`[data-g="${g}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const alg = PMN.modo === 'algunos';
+  $('pmn-alg').classList.toggle('hide', !alg); $('pmn-otros').classList.toggle('hide', !alg);
+  $('pm-cubiertas-b').classList.toggle('hide', PMN.modo === 'nose');
+}
 function pmNose(k) {
   PM[k] = !PM[k];
   $('pm-' + k + '-n').classList.toggle('on', PM[k]);
@@ -882,24 +921,30 @@ function pmNose(k) {
 function pintarPreguntas(id, dist) {
   const a = D.autos.find(x => x.id === id) || {};
   abrir(`<h2>Mantenimiento de tu ${esc(a.marca || 'auto')}</h2>
-    <p class="mu">Contanos cuándo hiciste cada cosa y te avisamos a tiempo. Son 30 segundos. Si no sabés, tocá "No sé" y te decimos qué conviene.</p>
+    <p class="mu">Contanos cuándo hiciste cada cosa y te ayudamos a planificar el mantenimiento. Son 30 segundos. Si no sabés, tocá "No sé" y te decimos qué conviene.</p>
     ${filaMant('service', '🔧 Último service o cambio de aceite')}
     ${dist === 'cadena' ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
       <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
       <p class="mu">Solo si tiene correa te preguntamos la distribución: completá abajo.</p>` : '') +
       filaMant('distribucion', '⚙️ Último cambio de distribución (correa)')}
-    ${filaMant('cubiertas', '🛞 Último cambio de neumáticos')}
+    ${filaNeum()}
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPreguntas('${id}','${dist}',this)">Guardar</button>
     <button class="s" style="margin-top:8px" onclick="saltearPreguntas('${id}',this)">Ahora no</button>`);
 }
 function guardarPreguntas(id, dist, b) {
   const items = {};
-  ['service', 'distribucion', 'cubiertas'].forEach(k => {
+  ['service', 'distribucion'].forEach(k => {
     if (!$('pm-' + k + '-f')) return;
     if (PM[k]) items[k] = { nose: true };
     else if ($('pm-' + k + '-f').value) items[k] = { fecha: $('pm-' + k + '-f').value, km: nm($('pm-' + k + '-km').value) };
   });
+  if (PMN.modo === 'nose') items.cubiertas = { nose: true };
+  else if (PMN.modo === 'algunos') {
+    if (!PMN.cuales) { $('me').textContent = 'Elegí cuáles neumáticos cambiaste'; return; }
+    if (!PMN.otros) { $('me').textContent = 'Contanos cómo están los otros neumáticos'; return; }
+    items.cubiertas = { parcial: PMN.cuales, otros: PMN.otros, fecha: $('pm-cubiertas-f').value, km: nm($('pm-cubiertas-km').value) };
+  } else if ($('pm-cubiertas-f').value) items.cubiertas = { fecha: $('pm-cubiertas-f').value, km: nm($('pm-cubiertas-km').value) };
   const d = dist === 'no_se' && $('pm-dist') ? $('pm-dist').value : dist;
   run('guardarMantenimientos', [id, { distribucion: d, items }], setD, 'me', b);
 }
@@ -1017,8 +1062,10 @@ function nuevoInfi(tipo, autoId, texto) {
   pintarInfi();
 }
 function pintarInfi() {
-  const titulo = INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
-  const intro = INFI.tipo === 'problema'
+  const titulo = INFI.tipo === 'infi' ? 'Infi' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
+  const intro = INFI.tipo === 'infi'
+    ? 'Hola, soy Infi, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo, dictalo con el micrófono del teclado o mandame una foto.'
+    : INFI.tipo === 'problema'
     ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
     : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
   let h = `<div class="top">${volver()}</div><h2>${titulo}</h2>`;
@@ -1084,12 +1131,33 @@ function resultado(c) {
       <a class="btn s" href="${waLink(p.mecanicoTel, 'Hola! Te escribo por mi auto: ' + c.titulo)}" target="_blank" rel="noopener">WhatsApp</a></div>`;
     if (!p.seguroTel || !p.mecanicoTel) h += `<p class="mu">Tip: cargá tu mecánico y tu seguro en Perfil para llamarlos con un toque.</p>`;
   }
+  if (c.fotos) h += bloqueFotos(c.id, c.nFotos || 0, c.fotos);
   h += c.cotizable === false
     ? `<div class="card"><b>Esto lo tiene que ver un mecánico</b><p class="mu" style="margin-bottom:0">Un problema así no se puede cotizar por mensaje: hay que llevar el auto al taller. Te mostramos los talleres de tu zona, con su reputación, para que elijas.</p></div>
        <button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button>`
     : `<button class="p" onclick="confirmarPedido('${c.id}','${INFI.autoId}')">Pedir cotizaciones a talleres cerca</button>`;
   h += `<button class="s" style="margin-top:10px" onclick="cargar()">Listo, volver al inicio</button>`;
   view(h);
+}
+
+// Fotos para el taller: Infi dice cuáles sirven y el cliente las sube ahí mismo. Les llegan a los talleres con el pedido.
+function bloqueFotos(casoId, n, que) {
+  return `<div class="card" id="bf-${casoId}"><b>📷 ${que ? 'Al taller le sirven fotos' : 'Fotos para el taller'}</b>
+    ${que ? `<p style="margin:6px 0">${esc(que)}</p>` : `<p class="mu" style="margin:6px 0">Si al taller le sirve ver algo (un golpe, una pérdida, una luz), sumá fotos y se las mandamos con el pedido.</p>`}
+    <p class="mu" id="bfn-${casoId}" style="margin:0 0 8px">${n ? (n === 1 ? '1 foto cargada' : n + ' fotos cargadas') + '. Les llegan a los talleres con el pedido.' : 'Todavía no cargaste fotos.'}</p>
+    <label class="btnfile ${n ? 's' : 'p'}" style="margin:0">${n ? '＋ Sumar más fotos' : '📷 Sacar o elegir fotos'}<input type="file" accept="image/*" multiple class="hide" onchange="subirFotosCaso('${casoId}',this)"></label>
+    <div class="err" id="bfe-${casoId}"></div></div>`;
+}
+async function subirFotosCaso(casoId, inp) {
+  const fls = [...inp.files].slice(0, 6); if (!fls.length) return;
+  const lab = inp.parentNode, txt = lab.firstChild.textContent; lab.firstChild.textContent = 'Subiendo…'; $('bfe-' + casoId).textContent = '';
+  try {
+    let r;
+    for (const fl of fls) { const f = await achicar(fl, 1400); r = await llamar('subirFotosCaso', [casoId, [f.base64]]); }
+    $('bfn-' + casoId).textContent = (r.nFotos === 1 ? '1 foto cargada' : r.nFotos + ' fotos cargadas') + ' ✓ Les llegan a los talleres con el pedido.';
+    lab.firstChild.textContent = '＋ Sumar más fotos'; lab.classList.remove('p'); lab.classList.add('s');
+  } catch (e) { lab.firstChild.textContent = txt; $('bfe-' + casoId).textContent = e.message; }
+  inp.value = '';
 }
 
 // ================= COTIZACIONES =================
@@ -1120,6 +1188,7 @@ function pintarCaso(c) {
       ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
       : `<button class="p" onclick="confirmarPedido('${c.id}','${c.autoId}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
+  if ((c.estado === 'nuevo' || c.estado === 'cotizando') && !c.lista) h += bloqueFotos(c.id, c.nFotos || 0, '');
   if (c.estado === 'cotizando') {
     h += `<div class="card"><b>Estamos consultando talleres cerca tuyo</b>
       <p class="mu">Las respuestas aparecen acá apenas llegan. El pedido se cierra el ${c.vence}.</p>
@@ -1369,10 +1438,10 @@ function verBitacora(autoId) {
 function pintarHistorial(lista, autoId) {
   BIT_AUTO = autoId || (D.autos[0] && D.autos[0].id) || '';
   const au = D.autos.find(x => x.id === BIT_AUTO);
-  let h = `<div class="top">${volver()}</div><h2>Bitácora${au ? ' · ' + esc(au.marca) + ' ' + esc(au.modelo) : ''}</h2>
+  let h = `<div class="top">${volver()}</div><h2>Bitácora de mantenimiento${au ? ' · ' + esc(au.marca) + ' ' + esc(au.modelo) : ''}</h2>
     <p class="mu">Todo lo que le hiciste al auto. Lo que pasa por la app se anota solo; lo demás lo anotás vos.</p>
     ${D.autos.length > 1 ? `<button class="s" style="margin-bottom:8px" onclick="verHistorial()">Cambiar de auto</button>` : ''}
-    <button class="p" onclick="formBitacora()">＋ Anotar algo que le hice</button>`;
+    ${au ? `<button class="p" onclick="formBitacora()">＋ Anotar algo que le hice</button>` : '<p class="mu">Este auto está archivado: la bitácora quedó como registro.</p>'}`;
   if (!lista.length) h += `<p class="mu" style="margin-top:14px">Todavía no hay nada. Acá va a quedar todo lo que hagas con tu auto.</p>`;
   const icono = { problema: '⚠️', presupuesto: '🧾', service: '🔧', distribucion: '⚙️', cubiertas: '🛞', otro: '📝' };
   lista.forEach(c => {
@@ -1456,8 +1525,8 @@ function pintarAdmin(d) {
   PA = d; mostrarPanel();
   llamar('panelDatos').then(x => { PX = x; if (PTAB !== 'pend') mostrarPanel(true); }).catch(() => {});
 }
-const PTABS = [['resumen', 'Resumen'], ['pend', 'Pendientes'], ['pedidos', 'Pedidos'], ['talleres', 'Talleres'], ['usuarios', 'Usuarios'], ['mensajes', 'Mensajes']];
-function tabPanel(t) { PTAB = t; PVER = 60; PABIERTO = ''; mostrarPanel(); }
+const PTABS = [['resumen', 'Resumen'], ['pend', 'Pendientes'], ['pedidos', 'Pedidos'], ['talleres', 'Talleres'], ['fichas', 'Fichas de autos'], ['usuarios', 'Usuarios'], ['mensajes', 'Mensajes']];
+function tabPanel(t) { PTAB = t; PVER = 60; PABIERTO = ''; if (t === 'fichas') PF = null; mostrarPanel(); }
 function mostrarPanel(quieto) {
   cerrar();
   const y = window.scrollY;
@@ -1466,10 +1535,39 @@ function mostrarPanel(quieto) {
   let h = `<div class="top">${volver()}<button class="mini" onclick="verAdmin()">Actualizar</button></div><h2>Panel de administrador</h2>
     <div class="chips" style="margin-top:0">` + PTABS.map(([k, t]) => `<button class="chip mini2${PTAB === k ? ' on' : ''}" onclick="tabPanel('${k}')">${t}${k === 'pend' && pend ? ' · ' + pend : ''}${k === 'mensajes' && PX && PX.contactos.length ? ' · ' + PX.contactos.length : ''}</button>`).join('') + `</div>`;
   if (PTAB === 'pend') return pintarPendientes(PA, h);
+  if (PTAB === 'fichas') return pintarFichas(h);
   if (!PX) return view(h + '<p class="mu">Cargando…</p>');
   h += ({ resumen: panelResumen, pedidos: panelPedidos, talleres: panelTalleres, usuarios: panelUsuarios, mensajes: panelMensajes })[PTAB]();
   view(h);
   if (quieto) window.scrollTo(0, y);
+}
+// Fichas por modelo y motor: Infi las arma, Hernán las revisa y aprueba. Hasta aprobarlas, la app usa lo más prudente.
+let PF = null, PFTODAS = false;
+function pintarFichas(h) {
+  if (!PF) { view(h + '<p class="mu">Cargando…</p>'); return llamar('panelFichas').then(r => { PF = r; mostrarPanel(); }).catch(e => view(h + `<p class="err">${esc(e.message)}</p>`)); }
+  if (PF.falta) return view(h + '<div class="aviso">Falta correr el SQL de las fichas en Supabase.</div>');
+  const rev = PF.lista.filter(f => f.estado !== 'aprobada'), L = PFTODAS ? PF.lista : rev;
+  h += `<p class="mu">Cada cuánto pide cada auto la distribución y el service. Infi arma la ficha la primera vez que aparece un modelo; vos la revisás y la aprobás. Mientras no la apruebes, la app usa lo más prudente entre la ficha y la regla general (60.000 km o 5 años la distribución, 10.000 km o 1 año el service).</p>
+    <div class="chips" style="margin:0 0 10px"><button class="chip mini2${PFTODAS ? '' : ' on'}" onclick="PFTODAS=false;mostrarPanel()">Para revisar · ${rev.length}</button><button class="chip mini2${PFTODAS ? ' on' : ''}" onclick="PFTODAS=true;mostrarPanel()">Todas · ${PF.lista.length}</button></div>`;
+  if (!L.length) h += `<p class="mu">${PFTODAS ? 'Todavía no hay fichas.' : 'No hay fichas para revisar.'}</p>`;
+  h += L.map(f => {
+    const n = (k, v, ph) => `<input id="f-${k}-${f.id}" inputmode="numeric" value="${v == null ? '' : esc(v)}" placeholder="${ph}" style="margin:0">`;
+    return `<div class="card"><div class="fila"><b>${esc(f.marca)} ${esc(f.modelo)}</b><span class="mu">${f.estado === 'aprobada' ? '✅ aprobada' : '🕓 para revisar'} · ${f.autos} auto${f.autos === 1 ? '' : 's'}</span></div>
+      ${f.nota ? `<p class="mu" style="margin:4px 0">${esc(f.nota)}</p>` : ''}
+      <label>Motor</label><input id="f-motor-${f.id}" value="${esc(f.motor)}" style="margin:0">
+      <label>Años · desde · hasta</label><div class="row">${n('ad', f.anioDesde, 'Desde')}${n('ah', f.anioHasta, 'Hasta')}</div>
+      <label>Distribución</label><select id="f-dist-${f.id}">${['correa', 'cadena', 'no_se'].map(x => `<option value="${x}" ${f.distribucion === x ? 'selected' : ''}>${x === 'no_se' ? 'No se sabe' : x === 'correa' ? 'Correa' : 'Cadena'}</option>`).join('')}</select>
+      <label>Cambiar la distribución cada · km · meses</label><div class="row">${n('dk', f.distKm, 'Km (ej 60000)')}${n('dm', f.distMeses, 'Meses (ej 60)')}</div>
+      <label>Service cada · km · meses</label><div class="row">${n('sk', f.serviceKm, 'Cada km (ej 10000)')}${n('sm', f.serviceMeses, 'Cada meses (ej 12)')}</div>
+      <div class="err" id="f-e-${f.id}"></div>
+      <button class="p" style="margin-top:8px" onclick="aprobarFicha('${f.id}',this)">${f.estado === 'aprobada' ? 'Guardar cambios' : 'Aprobar'}</button></div>`;
+  }).join('');
+  view(h);
+}
+function aprobarFicha(id, b) {
+  const v = k => $('f-' + k + '-' + id).value.trim(), num = k => v(k) === '' ? '' : nm(v(k));
+  run('guardarFicha', [id, { motor: v('motor'), anioDesde: num('ad'), anioHasta: num('ah'), distribucion: $('f-dist-' + id).value,
+    distKm: num('dk'), distMeses: num('dm'), serviceKm: num('sk'), serviceMeses: num('sm') }], r => { PF = r; mostrarPanel(true); }, 'f-e-' + id, b);
 }
 const cuadro = (num, txt, sub) => `<div class="card" style="margin:0;padding:12px"><div style="font-size:24px;font-weight:700">${num}</div><div class="mu" style="font-size:13px">${txt}${sub ? '<br>' + sub : ''}</div></div>`;
 function panelResumen() {

@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import {
   db, q, aviso, esAdmin, soloAdmin, admins, appUrl, f, fd, fdc, diaSemana, sumarHorasHabiles, fmtKm, lindo,
-  distancia, redondo1, normTel, esCelular, waLink, firmaOk, linkAlta, linkBaja, esc, env, TZ
+  distancia, redondo1, normTel, esCelular, waLink, firma, firmaOk, linkAlta, linkBaja, esc, env, TZ
 } from './base.js';
 import {
   ia, MODELO_BARATO, MODELO_BUENO, controlarUsoIA, geocodificar, barrioDe, buscarLugares, mandarMail,
@@ -107,8 +107,11 @@ const TXT = { type: 'string' };
 const LISTA = { type: 'array', items: { type: 'string' } };
 const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
-  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT } };
-const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] } } };
+  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT } };
+const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT } };
+// Infi única (botón del inicio): ella decide si es un problema (síntoma) o un presupuesto (trabajo que ya sabe)
+const ESQ_INFI = { type: 'object', properties: { ...ESQ_PROBLEMA.properties, detalle: TXT, mantenimiento: ESQ_PRESUPUESTO.properties.mantenimiento,
+  clase: { type: 'string', enum: ['problema', 'presupuesto'] } } };
 const ESQ_RESPUESTA = { type: 'object', properties: {
   cotiza: { type: 'boolean' }, precio: { type: 'number', description: 'precio total principal en pesos, entero, ej 450000; 0 si no dice' },
   cuando: TXT, incluye: TXT,
@@ -128,7 +131,11 @@ const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está defini
   'NO se cotiza (cotizable false, se le muestra una lista de talleres): ESCAPE (hay que revisarlo en persona), reparación de un equipo de GNC que ya tiene, ' +
   'ruidos, pérdidas de aceite o agua, humo, luces del tablero, no arranca, vibraciones, se recalienta, olores, nafta, ' +
   'fallas que van y vienen, o si el cliente no sabe qué tiene.';
-const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
+// Fotos: si al taller le sirven, Infi lo dice en el campo "fotos" y la app le pide al cliente que las suba ahí mismo (le llegan al taller con el pedido)
+const GUIA_FOTOS = ' "fotos": si al taller le sirven fotos para cotizar o entender el problema (golpes, chapa, pintura, paragolpes, rayones, ópticas, cristales, tapizado, llantas, ' +
+  'pérdidas que se ven, una luz del tablero, la medida del neumático), decí en UNA frase corta qué fotos sacar (ej: una de frente al paragolpe y otra de cerca del golpe). ' +
+  'Si no hacen falta, dejalo vacío. NUNCA pidas fotos en una pregunta: pedilas solo en este campo. ';
+const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE + GUIA_FOTOS +
   'Analizá lo que cuenta el cliente y la foto si hay (por ejemplo una luz del tablero). ' +
   'Si te falta un dato clave para saber qué es o qué tan grave es, hacé UNA pregunta corta con 2 a 4 opciones para tocar. ' +
   'Si dudás de la gravedad, elegí la más alta. Si hay riesgo (humo, fuego, frenos, temperatura, luz de aceite en rojo), ' +
@@ -139,7 +146,7 @@ const SIS_PROBLEMA = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   '"seguridad":"solo si hay riesgo: qué hacer o no hacer ahora, máximo 2 frases cortas; si no hay riesgo, vacío","queHacer":"el siguiente paso concreto, una frase de máximo 15 palabras",' +
   '"urgencia":"alta|media|baja","tipoTaller":"' + TALLERES + '","bomberos":true o false,"cotizable":true o false,"trabajoTaller":"qué tiene que revisar o cotizar el taller, escrito como acción en infinitivo que sigue a la palabra necesita (ej: revisar un ruido en el motor), máximo 12 palabras, SIN nombrar el auto",' +
   '"resumenCliente":"el problema contado en primera persona, como se lo escribiría el cliente a un taller por WhatsApp, en castellano rioplatense, 1 o 2 oraciones, sin nombrar el auto (ej: después de que me hicieron la distribución, el auto anduvo bien un tiempo y ahora tira humo azulado y tiene poca fuerza)"}';
-const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
+const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE + GUIA_FOTOS +
   'El cliente quiere pedir presupuesto para un trabajo que ya sabe (por ejemplo, cambiar neumáticos). ' +
   'Si falta un dato clave para que un taller pueda cotizar (marca preferida, cantidad, medida, para cuándo), ' +
   'hacé UNA pregunta corta con opciones. La medida de los neumáticos la podés leer de una foto del costado del neumático, o te la puede escribir el cliente (ej: 215/60 R16). ' +
@@ -148,7 +155,13 @@ const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE +
   'Respondé SOLO JSON, uno de estos dos: {"pregunta":"...","opciones":["...","..."]} o ' +
   '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '","cotizable":true o false,' +
   '"trabajoTaller":"el pedido para el taller escrito como acción en infinitivo que sigue a la palabra necesita (ej: cambiar 4 neumáticos Michelin 215/60 R16), máximo 15 palabras, SIN nombrar el auto",' +
-  '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar los neumáticos por desgaste o edad; vacío en cualquier otro caso"}';
+  '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar los neumáticos por desgaste o edad; vacío en cualquier otro caso","fotos":"..."}';
+// Infi única: primero decide qué es. Si cuenta algo que le pasa al auto, es un problema; si ya sabe qué trabajo quiere, es un presupuesto.
+const SIS_INFI = SIS_PROBLEMA.replace('Respondé SOLO JSON', 'En el resultado final poné "clase": "problema" si el cliente cuenta algo que le pasa al auto (síntoma, ruido, luz, golpe que no sabe cómo se arregla), ' +
+  'o "presupuesto" si ya sabe qué trabajo quiere (ej: cambiar los 4 neumáticos, hacer el service, arreglar el paragolpe). En un presupuesto: urgencia baja, seguridad vacía, ' +
+  'explicacion es lo que el taller necesita saber para cotizar, y "mantenimiento" es service, distribucion o cubiertas si corresponde (si no, vacío). ' +
+  'Si es un presupuesto de neumáticos y falta la medida, podés preguntarla UNA vez con la opción "No la sé, que la averigüe el taller". Respondé SOLO JSON') +
+  ' Agregá siempre "clase" y "fotos" al resultado final.';
 const SIS_TABLERO = 'Leés el tablero de un auto en una foto. Buscá el kilometraje TOTAL (odómetro, a veces dice ODO o TOTAL). ' +
   'NO confundas con el parcial (TRIP, Trip A, Trip B), que suele ser un número chico con decimales. ' +
   'Si solo se ve el parcial, o no se ve ningún número, devolvé km 0 y en nota decile al cliente qué hacer, en castellano rioplatense ' +
@@ -451,12 +464,18 @@ export async function guardarPerfil(email, d) {
 
 // ================== AUTOS Y KILÓMETROS ==================
 // Estado de un mantenimiento fijo (service, distribución, cubiertas) según el último que se hizo
-function estadoMant(tipo, filas, est, tasa) {
-  const iv = INTERVALOS[tipo], mias = filas.filter(r => r.tipo === tipo);
+function estadoMant(tipo, filas, est, tasa, ivAuto) {
+  let iv = (ivAuto && ivAuto[tipo]) || INTERVALOS[tipo];
+  const mias = filas.filter(r => r.tipo === tipo);
   const ult = mias.filter(r => r.fecha).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)) || String(y.creado || '').localeCompare(String(x.creado || '')) || (y.km || 0) - (x.km || 0))[0];
-  if (!ult) return { tipo, estado: mias.length ? 'nose' : 'sinDato' };
+  if (!ult) return { tipo, estado: mias.length ? 'nose' : 'sinDato', ivKm: iv.km, ivMeses: iv.meses };
+  // Neumáticos cambiados en parte ("solo los 2 de adelante; los otros: pronto / bien / no sé"): el aviso se guía por los más gastados
+  const par = tipo === 'cubiertas' ? PARCIAL_RE.exec(ult.nota || '') : null;
+  if (par && par[2] === 'no sé') return { tipo, estado: 'nose', parcial: par[1], cuales: OTROS_NEUM[par[1]] || 'los otros neumáticos',
+    ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km, ivKm: iv.km, ivMeses: iv.meses };
+  if (par && par[2] === 'bien') iv = { ...iv, km: Math.min(iv.km, 20000), meses: Math.min(iv.meses, 24) };   // los viejos duran menos: control antes
   // Si fue una revisión ("en la gomería me dijeron que las cambie a los X km o en tal fecha"), manda lo que dijeron ellos
-  const rev = ult.fuente === 'revision';
+  const rev = ult.fuente === 'revision' || (par && par[2] === 'pronto');
   const proximoKm = rev ? (ult.proximo_km != null ? ult.proximo_km : null) : (ult.km != null ? ult.km + iv.km : null);
   const proxFecha = rev ? (ult.proxima_fecha ? new Date(ult.proxima_fecha + 'T12:00:00Z') : null) : sumarMeses(ult.fecha, iv.meses);
   const diasFecha = proxFecha ? Math.round((proxFecha - Date.now()) / 864e5) : null;
@@ -467,24 +486,31 @@ function estadoMant(tipo, filas, est, tasa) {
   const vencido = (faltanKm != null && faltanKm <= 0) || (diasFecha != null && diasFecha <= 0);
   const pronto = (faltanKm != null && faltanKm <= iv.pronto[0]) || (diasFecha != null && diasFecha <= iv.pronto[1]);
   // En una revisión de cubiertas se guarda cuáles hay que cambiar (las 4, las 2 de adelante, una, la de auxilio)
-  const mc = rev ? /^Revisión: cambiar ([^(]+?)(?: \(|$)/.exec(ult.nota || '') : null;
-  return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', revision: rev, cuales: mc ? mc[1].trim() : '', ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km,
-    proximoKm, proximaFecha: proxFecha ? fd(proxFecha) : null, faltanKm, faltanDias };
+  const mc = rev && !par ? /^Revisión: cambiar ([^(]+?)(?: \(|$)/.exec(ult.nota || '') : null;
+  return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', revision: rev, cuales: par ? (OTROS_NEUM[par[1]] || 'los otros neumáticos') : mc ? mc[1].trim() : '',
+    parcial: par ? par[1] : '', ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km,
+    proximoKm, proximaFecha: proxFecha ? fd(proxFecha) : null, faltanKm, faltanDias, ivKm: iv.km, ivMeses: iv.meses };
 }
+// Neumáticos cambiados en parte. Se guarda en la nota: "Cambio de los 2 neumáticos de adelante; los otros: pronto"
+const NEUM_PARCIAL = { delanteras: 'los 2 neumáticos de adelante', traseras: 'los 2 neumáticos de atrás', '1': '1 neumático' };
+const OTROS_NEUM = { 'los 2 neumáticos de adelante': 'los 2 neumáticos de atrás', 'los 2 neumáticos de atrás': 'los 2 neumáticos de adelante', '1 neumático': 'los otros 3 neumáticos' };
+const PARCIAL_RE = /^Cambio de (.+); los otros: (bien|pronto|no sé)$/;
+const txtIntervalo = x => fmtKm(x.ivKm) + ' km o ' + (x.ivMeses % 12 ? x.ivMeses + ' meses' : x.ivMeses / 12 === 1 ? '1 año' : x.ivMeses / 12 + ' años');
 // Lo que Infi le recomienda al cliente, en tono tranquilo
 function recomendaciones(a, ms, est) {
   const r = [], auto = lindo(a.marca + ' ' + a.modelo);
   const s = ms.service, d = ms.distribucion, c = ms.cubiertas;
   if (s.estado === 'nose') r.push({ tipo: 'service', nivel: 'pronto', texto: 'No sabemos cuándo hiciste el último service y tu auto tiene unos ' + fmtKm(est) + ' km. Te recomendamos hacerlo ahora.' });
-  else if (s.estado === 'vencido') r.push({ tipo: 'service', nivel: 'ya', texto: 'El service de tu ' + auto + ' ya está vencido (pasaron los ' + fmtKm(INTERVALOS.service.km) + ' km o el año). Conviene hacerlo pronto.' });
+  else if (s.estado === 'vencido') r.push({ tipo: 'service', nivel: 'ya', texto: 'El service de tu ' + auto + ' ya está vencido (pasaron los ' + txtIntervalo(s) + '). Conviene hacerlo pronto.' });
   else if (s.estado === 'pronto') r.push({ tipo: 'service', nivel: 'pronto', texto: 'Se acerca el service de tu ' + auto + '. Podés pedir presupuestos desde ya.' });
   if (a.distribucion === 'correa') {
-    if (d.estado === 'nose' && est >= INTERVALOS.distribucion.km) r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'Tu auto tiene unos ' + fmtKm(est) + ' km y no sabemos si alguna vez se cambió la distribución. Conviene hacerla ahora: en estos días o este mes, sin dejar pasar el tiempo. Si la correa se corta, se rompe el motor.' });
+    if (d.estado === 'nose' && est >= d.ivKm) r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'Tu auto tiene unos ' + fmtKm(est) + ' km y no sabemos si alguna vez se cambió la distribución. Conviene hacerla ahora: en estos días o este mes, sin dejar pasar el tiempo. Si la correa se corta, se rompe el motor.' });
     else if (d.estado === 'nose') r.push({ tipo: 'distribucion', nivel: 'suave', texto: 'No sabemos cuándo cambiaste la distribución. En autos con correa es clave: hacela revisar cuando puedas.' });
-    else if (d.estado === 'vencido') r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'La distribución ya cumplió su vida útil (60.000 km o 5 años). Si la correa se corta, se rompe el motor: conviene cambiarla pronto.' });
-    else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (60.000 km o 5 años). Es el service más importante: no lo dejes pasar.' });
+    else if (d.estado === 'vencido') r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'La distribución ya cumplió su vida útil (' + txtIntervalo(d) + '). Si la correa se corta, se rompe el motor: conviene cambiarla pronto.' });
+    else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (' + txtIntervalo(d) + '). Es el service más importante: no lo dejes pasar.' });
   }
-  if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste los neumáticos. Pasá por una gomería para que los revisen y te digan cuándo conviene cambiarlos, y cargalo acá.' });
+  if (c.estado === 'nose' && c.parcial) r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'Cambiaste ' + c.parcial + ' el ' + c.ultimaFecha + '. De ' + c.cuales + ' no sabemos cómo están: pasá por una gomería para que los revisen y te digan cuándo cambiarlos, y cargalo acá.' });
+  else if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste los neumáticos. Pasá por una gomería para que los revisen y te digan cuándo conviene cambiarlos, y cargalo acá.' });
   else if (c.estado === 'vencido') r.push({ tipo: 'cubiertas', nivel: 'ya', texto: c.cuales ? 'Ya es momento de cambiar ' + c.cuales + ', como te dijeron en la gomería. Conviene hacerlo pronto.' : 'Los neumáticos ya cumplieron su vida útil. Conviene cambiarlos pronto.' });
   else if (c.estado === 'pronto') r.push({ tipo: 'cubiertas', nivel: 'pronto', texto: 'Se acerca el momento de cambiar ' + (c.cuales || 'los neumáticos') + '. Podés pedir presupuestos.' });
   return r;
@@ -503,7 +529,8 @@ function calcular(a, filas) {
   // Cada cuánto se le pide que cargue los km: los primeros 2 meses cada 15 días (para aprender cuánto usa el auto); después, cada 2 meses
   const cadaKm = (Date.now() - new Date(a.fecha_primera)) / 864e5 < 60 ? 15 : 60;
   const ms = {};
-  MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa); });
+  const ivAuto = intervalosAuto(a._ficha);
+  MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa, ivAuto); });
   // Service: si sabemos cuál fue el último, el próximo es 10.000 km o 1 año después; si no, el siguiente múltiplo de 10.000
   const conDato = ms.service.proximoKm != null;
   // "No sé": se recomienda hacerlo ahora, con el kilometraje de hoy (redondeado al millar)
@@ -514,6 +541,7 @@ function calcular(a, filas) {
   return {
     id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion, patente: a.patente || '',
     estado: a.estado || 'activo', archivadoEn: a.archivado_en ? fd(a.archivado_en) : '',
+    motor: a.motor || '', ficha: a._ficha ? { motor: a._ficha.motor || '', aprobada: a._ficha.estado === 'aprobada' } : null,
     distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas && !congelado,
     vtvVence: a.vtv_vence ? String(a.vtv_vence).slice(0, 10) : '', vtvDias: diasHasta(a.vtv_vence),
     seguroVence: a.seguro_vence ? String(a.seguro_vence).slice(0, 10) : '', seguroDias: diasHasta(a.seguro_vence), radicacion: a.radicacion || '',
@@ -529,11 +557,12 @@ async function traerMant(ids) {
   try { return await q(db().from('mantenimientos').select('*').in('auto_id', ids)); }
   catch (e) { return []; }
 }
-const calcularAuto = async a => calcular(a, await traerMant([a.id]));
+const calcularAuto = async a => { await conFichas([a]); return calcular(a, await traerMant([a.id])); };
 async function misAutos(email) {
   const filas = await q(db().from('auto_usuarios').select('autos(*)').eq('email', email));
   const autos = filas.map(x => x.autos).filter(Boolean).sort((a, b) => new Date(a.creado) - new Date(b.creado));
   const mant = await traerMant(autos.map(a => a.id));
+  await conFichas(autos);
   return autos.map(a => calcular(a, mant.filter(m => m.auto_id === a.id)));
 }
 async function autoDe(email, id, { congelado } = {}) {
@@ -672,7 +701,8 @@ export async function borrarAuto(email, autoId) {
   for (const t of ['casos', 'lecturas', 'mantenimientos', 'seguro_pedidos', 'auto_usuarios']) await q(db().from(t).delete().eq('auto_id', a.id));
   await q(db().from('autos').delete().eq('id', a.id));
   // Los archivos, si falla alguno no frena nada
-  const privados = [rutaFotoAuto(a.id), ...casos.map(c => c.foto_path), ...mants.map(m => m.comprobante), ...segs.map(x => x.pdf)].filter(Boolean);
+  const fotosCasos = (await Promise.all(casos.map(c => fotosDeCaso(c).catch(() => [])))).flat();
+  const privados = [rutaFotoAuto(a.id), ...fotosCasos, ...mants.map(m => m.comprobante), ...segs.map(x => x.pdf)].filter(Boolean);
   const publicos = casos.map(c => c.foto_resena).filter(Boolean);
   try { if (privados.length) await db().storage.from('fotos').remove(privados); if (publicos.length) await db().storage.from('resenas').remove(publicos); }
   catch (e) { console.error('Borrar archivos del auto', e); }
@@ -690,7 +720,9 @@ export async function agregarAuto(email, d) {
     marca: String(d.marca).slice(0, 40), modelo: String(d.modelo).slice(0, 60), anio: String(anio),
     direccion: String(d.direccion).slice(0, 200), lat, lng, km_primera: km, km_ultima: km
   };
-  let r = await db().from('autos').insert({ ...fila, patente }).select().single();
+  const motor = String(d.motor || '').trim().slice(0, 60);
+  let r = await db().from('autos').insert({ ...fila, patente, ...(motor ? { motor } : {}) }).select().single();
+  if (r.error && motor) r = await db().from('autos').insert({ ...fila, patente }).select().single();
   if (r.error) r = await db().from('autos').insert(fila).select().single();   // todavía no está el SQL nuevo
   if (r.error) throw new Error('Error de base de datos: ' + r.error.message);
   const a = r.data;
@@ -722,7 +754,16 @@ export async function editarAuto(email, autoId, d) {
       if (lat) await crearZona(lat, lng, direccion).catch(e => console.error('crearZona', e));
     }
   }
-  if (Object.keys(cambios).length) await q(db().from('autos').update(cambios).eq('id', a.id));
+  if (d.motor !== undefined) {
+    const motor = String(d.motor || '').trim().slice(0, 60);
+    if (motor !== (a.motor || '')) { cambios.motor = motor; cambios.ficha_id = null; }
+  }
+  if (Object.keys(cambios).length) {
+    let r = await db().from('autos').update(cambios).eq('id', a.id);
+    if (faltaColumna(r) && ('motor' in cambios)) { delete cambios.motor; delete cambios.ficha_id; r = Object.keys(cambios).length ? await db().from('autos').update(cambios).eq('id', a.id) : { error: null }; }
+    if (r.error) throw new Error(r.error.message);
+    if (cambios.ficha_id === null) { Object.assign(a, cambios); await fichaPara(a, true).catch(e => console.error('Ficha', e)); }
+  }
   return inicio(email);
 }
 
@@ -742,11 +783,119 @@ export async function cargarKm(email, id, km, fuente, confirmado) {
 }
 
 // ================== MANTENIMIENTO Y BITÁCORA ==================
+// ================== FICHAS POR MODELO Y MOTOR ==================
+// Base propia: cada cuánto pide cada auto la distribución y el service, según marca, modelo, años y motor.
+// La primera vez que aparece un modelo, Infi busca lo que pide el fabricante y queda "para revisar". Hernán la aprueba o la corrige en el panel.
+// Mientras no está aprobada se usa lo más prudente entre la ficha y lo general (nunca se avisa más tarde que con la regla general).
+const normTxt = t => String(t || '').trim().toUpperCase().replace(/\s+/g, ' ');
+const normMotor = t => normTxt(t).replace(/[^A-Z0-9.]/g, '');
+function intervalosAuto(f) {
+  if (!f) return null;
+  const ok = f.estado === 'aprobada', iv = {};
+  const elegir = (def, v) => !(Number(v) > 0) ? def : ok ? Number(v) : Math.min(def, Number(v));
+  iv.service = { ...INTERVALOS.service, km: elegir(INTERVALOS.service.km, f.service_km), meses: elegir(INTERVALOS.service.meses, f.service_meses) };
+  iv.distribucion = { ...INTERVALOS.distribucion, km: elegir(INTERVALOS.distribucion.km, f.dist_km), meses: elegir(INTERVALOS.distribucion.meses, f.dist_meses) };
+  return iv;
+}
+async function conFichas(autos) {
+  const ids = [...new Set(autos.map(a => a.ficha_id).filter(Boolean))];
+  if (!ids.length) return autos;
+  const r = await db().from('fichas').select('*').in('id', ids);
+  if (r.error) return autos;   // todavía no está el SQL de las fichas
+  autos.forEach(a => { a._ficha = (r.data || []).find(f => f.id === a.ficha_id) || null; });
+  return autos;
+}
+const ESQ_FICHA = { type: 'object', properties: {
+  motor: { type: 'string', description: 'motor, ej: 1.6 8v nafta. Si no te lo dan, el más común en Argentina para ese modelo y año' },
+  anioDesde: { type: 'integer', description: 'primer año de esa generación con ese motor' }, anioHasta: { type: 'integer', description: 'último año (si se sigue fabricando, el año actual)' },
+  distribucion: { type: 'string', enum: ['correa', 'cadena', 'no_se'] },
+  distKm: { type: 'integer', description: 'cada cuántos km pide el fabricante cambiar el kit de distribución (solo correa); 0 si no sabés' },
+  distMeses: { type: 'integer', description: 'cada cuántos meses; 0 si no sabés' },
+  serviceKm: { type: 'integer', description: 'cada cuántos km el service oficial; 0 si no sabés' }, serviceMeses: { type: 'integer', description: 'cada cuántos meses; 0 si no sabés' },
+  nota: { type: 'string', description: 'en una frase, de dónde sale el dato o qué duda hay' } }, required: ['motor', 'distribucion'] };
+const SIS_FICHA = 'Sos mecánico en Argentina y conocés los manuales de los fabricantes. Para el auto que te dan, decí qué motor tiene (si no te lo dan, el más común ' +
+  'en Argentina para ese modelo y año), los años de esa generación con ese motor, si la distribución es por correa o por cadena, y cada cuántos km y meses ' +
+  'pide el fabricante cambiar el kit de distribución y hacer el service, para uso normal en Argentina. Si no estás seguro de un número, poné 0. No inventes.';
+// Busca la ficha del auto; si no hay y se puede, la crea con Infi y le avisa a Hernán para que la revise
+async function fichaPara(a, conIA) {
+  const anio = Number(a.anio) || 0, motor = normMotor(a.motor);
+  const r = await db().from('fichas').select('*').eq('marca', normTxt(a.marca)).eq('modelo', normTxt(a.modelo));
+  if (r.error) return null;   // todavía no está el SQL de las fichas
+  const enRango = (r.data || []).filter(f => (!f.anio_desde || anio >= f.anio_desde) && (!f.anio_hasta || anio <= f.anio_hasta));
+  const candidatas = motor ? enRango.filter(f => normMotor(f.motor) === motor) : enRango;
+  let f = candidatas.sort((x, y) => (y.estado === 'aprobada') - (x.estado === 'aprobada'))[0] || null;
+  if (!f && conIA) {
+    try {
+      const x = await ia(MODELO_BUENO(), SIS_FICHA, [{ role: 'user', content: 'Auto: ' + a.marca + ' ' + a.modelo + ' ' + a.anio + (a.motor ? ', motor ' + a.motor : '') }], 400, ESQ_FICHA);
+      const ent = v => Number(v) > 0 ? Math.round(Number(v)) : null;
+      const ins = await db().from('fichas').insert({
+        marca: normTxt(a.marca), modelo: normTxt(a.modelo), motor: String(a.motor || x.motor || '').trim().slice(0, 60),
+        anio_desde: ent(x.anioDesde) && ent(x.anioDesde) <= anio ? ent(x.anioDesde) : anio || null,
+        anio_hasta: ent(x.anioHasta) && ent(x.anioHasta) >= anio ? ent(x.anioHasta) : anio || null,
+        distribucion: ['correa', 'cadena'].includes(x.distribucion) ? x.distribucion : 'no_se',
+        dist_km: ent(x.distKm), dist_meses: ent(x.distMeses), service_km: ent(x.serviceKm), service_meses: ent(x.serviceMeses),
+        nota: String(x.nota || '').slice(0, 300), estado: 'revisar', fuente: 'ia'
+      }).select().single();
+      if (ins.error) throw new Error(ins.error.message);
+      f = ins.data;
+      await avisarAdmins('Ficha nueva para revisar: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + (f.motor || ''),
+        'Infi armó la ficha de ' + lindo(a.marca + ' ' + a.modelo) + ' ' + (f.motor || '') + ' (' + (f.anio_desde || '?') + '-' + (f.anio_hasta || '?') + '):\n' +
+        'Distribución: ' + f.distribucion + (f.dist_km ? ', cada ' + fmtKm(f.dist_km) + ' km' : '') + (f.dist_meses ? ' o ' + f.dist_meses + ' meses' : '') + '\n' +
+        'Service: ' + (f.service_km ? 'cada ' + fmtKm(f.service_km) + ' km' : '?') + (f.service_meses ? ' o ' + f.service_meses + ' meses' : '') + '\n' + (f.nota ? 'Nota: ' + f.nota + '\n' : '') +
+        '\nMientras no la apruebes, la app usa lo más prudente entre esto y la regla general. Revisala en el panel, Fichas de autos: ' + appUrl() + '/?panel');
+    } catch (e) { console.error('Ficha', e); return null; }
+  }
+  if (f && f.id !== a.ficha_id) {
+    const cambios = { ficha_id: f.id };
+    if (!a.distribucion && ['correa', 'cadena'].includes(f.distribucion)) cambios.distribucion = f.distribucion;
+    const u = await db().from('autos').update(cambios).eq('id', a.id);
+    if (!u.error) Object.assign(a, cambios);
+  }
+  return f;
+}
+// Panel: fichas para revisar y aprobar
+export async function panelFichas(email) {
+  soloAdmin(email);
+  const r = await db().from('fichas').select('*').order('creado', { ascending: false }).limit(200);
+  if (faltaColumna(r) || (r.error && /fichas/.test(r.error.message || ''))) return { falta: true, lista: [] };
+  if (r.error) throw new Error(r.error.message);
+  const ids = (r.data || []).map(f => f.id);
+  const usos = ids.length ? await q(db().from('autos').select('ficha_id').in('ficha_id', ids)) : [];
+  return { lista: (r.data || []).map(f => ({ id: f.id, marca: lindo(f.marca), modelo: lindo(f.modelo), motor: f.motor || '', anioDesde: f.anio_desde, anioHasta: f.anio_hasta,
+    distribucion: f.distribucion, distKm: f.dist_km, distMeses: f.dist_meses, serviceKm: f.service_km, serviceMeses: f.service_meses, nota: f.nota || '',
+    estado: f.estado, autos: usos.filter(u => u.ficha_id === f.id).length })) };
+}
+export async function guardarFicha(email, id, d) {
+  soloAdmin(email);
+  d = d || {};
+  const ent = (v, min, max) => { if (v === '' || v == null) return null; const n = Math.round(Number(v)); if (!(n >= min && n <= max)) aviso('Revisá los números'); return n; };
+  const cambios = {
+    motor: String(d.motor || '').trim().slice(0, 60), anio_desde: ent(d.anioDesde, 1950, 2100), anio_hasta: ent(d.anioHasta, 1950, 2100),
+    distribucion: ['correa', 'cadena'].includes(d.distribucion) ? d.distribucion : 'no_se',
+    dist_km: ent(d.distKm, 10000, 300000), dist_meses: ent(d.distMeses, 12, 240), service_km: ent(d.serviceKm, 3000, 50000), service_meses: ent(d.serviceMeses, 3, 36),
+    nota: String(d.nota || '').slice(0, 300), estado: 'aprobada', revisado_por: email, revisado_en: new Date().toISOString()
+  };
+  if (cambios.anio_desde && cambios.anio_hasta && cambios.anio_desde > cambios.anio_hasta) aviso('El año "desde" no puede ser mayor que el "hasta"');
+  await q(db().from('fichas').update(cambios).eq('id', id));
+  // Los autos de esa ficha toman la distribución aprobada
+  if (cambios.distribucion !== 'no_se') await db().from('autos').update({ distribucion: cambios.distribucion }).eq('ficha_id', id);
+  return panelFichas(email);
+}
+// Robot diario: autos sin ficha (cargados antes de que existieran), de a poco
+export async function completarFichas(max = 10) {
+  const r = await db().from('autos').select('*').is('ficha_id', null).limit(max);
+  if (r.error) return 0;
+  let n = 0;
+  for (const a of r.data || []) { if (!ACTIVO(a)) continue; if (await fichaPara(a, true)) n++; }
+  return n;
+}
+
 const SIS_DISTRIBUCION = 'Sos mecánico en Argentina. Decís si el motor de este auto usa correa de distribución o cadena de distribución. ' +
   'Si varía según la versión o el motor y no estás seguro, respondé no_se. No inventes.';
 // ¿Este auto tiene correa o cadena de distribución? Infi lo deduce por marca, modelo y año; si duda, se le pregunta al cliente
 export async function preguntasAuto(email, autoId) {
   const a = await autoDe(email, autoId);
+  await fichaPara(a, true).catch(e => console.error('Ficha', e));   // una sola vez por modelo y motor: después sirve para todos
   let tipo = a.distribucion || '';
   if (!tipo) {
     try {
@@ -778,14 +927,22 @@ export async function guardarMantenimientos(email, autoId, r) {
     if (t === 'distribucion' && (r.distribucion || a.distribucion) !== 'correa') continue;
     if (x.nose) { filas.push({ auto_id: autoId, tipo: t, fecha: null, km: null, fuente: 'pregunta' }); continue; }
     const fecha = fechaMes(x.fecha);
-    if (!fecha) continue;
+    if (!fecha) { if (t === 'cubiertas' && x.parcial) aviso('Poné el mes y el año en que cambiaste los neumáticos'); continue; }
     const km = x.km === '' || x.km == null ? null : Math.round(Number(x.km));
     if (km != null && (!(km >= 0) || km > a.km_ultima)) aviso('El kilometraje del ' + NOMBRE_MANT[t].toLowerCase() + ' no puede ser mayor al actual (' + fmtKm(a.km_ultima) + ' km)');
-    filas.push({ auto_id: autoId, tipo: t, fecha, km, fuente: 'pregunta' });
+    const fila = { auto_id: autoId, tipo: t, fecha, km, fuente: 'pregunta' };
+    if (t === 'cubiertas' && x.parcial) {   // cambió solo algunos: se anota cuáles y cómo están los otros
+      if (!NEUM_PARCIAL[x.parcial]) aviso('Elegí cuáles neumáticos cambiaste');
+      const otros = { bien: 'bien', pronto: 'pronto', nose: 'no sé' }[x.otros];
+      if (!otros) aviso('Contanos cómo están los otros neumáticos');
+      fila.nota = 'Cambio de ' + NEUM_PARCIAL[x.parcial] + '; los otros: ' + otros;
+      if (otros === 'pronto') fila.proxima_fecha = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    }
+    filas.push(fila);
   }
   if (filas.length) {
     await q(db().from('mantenimientos').delete().eq('auto_id', autoId).eq('fuente', 'pregunta').in('tipo', filas.map(x => x.tipo)));
-    await q(db().from('mantenimientos').insert(filas));
+    for (const f of filas) await insertarMant(f);
   }
   const cambios = { preguntas_hechas: new Date().toISOString() };
   if (['correa', 'cadena'].includes(r.distribucion)) cambios.distribucion = r.distribucion;
@@ -849,14 +1006,14 @@ export async function compartir(email, id, otro) {
 
 // ================== INFI: PROBLEMAS Y PRESUPUESTOS ==================
 export async function hablarInfi(email, autoId, tipo, charla, foto) {
-  tipo = tipo === 'presupuesto' ? 'presupuesto' : 'problema';
+  tipo = ['presupuesto', 'infi'].includes(tipo) ? tipo : 'problema';
   charla = (Array.isArray(charla) ? charla : []).slice(0, 8).map(m => ({ rol: m.rol === 'infi' ? 'infi' : 'cliente', texto: String(m.texto || '').slice(0, 1500) }));
   if (!charla.length) aviso('Contanos qué pasa');
   const a = await autoDe(email, autoId), km = calcular(a);
   await controlarUsoIA(email, tipo);
   const preguntas = charla.filter(m => m.rol === 'infi').length;
-  const esq = tipo === 'problema' ? ESQ_PROBLEMA : ESQ_PRESUPUESTO;
-  const sis = (tipo === 'problema' ? SIS_PROBLEMA : SIS_PRESUPUESTO) +
+  const esq = tipo === 'infi' ? ESQ_INFI : tipo === 'problema' ? ESQ_PROBLEMA : ESQ_PRESUPUESTO;
+  const sis = (tipo === 'infi' ? SIS_INFI : tipo === 'problema' ? SIS_PROBLEMA : SIS_PRESUPUESTO) +
     (preguntas >= 2 ? ' YA HICISTE 2 PREGUNTAS: respondé el resultado final, sin preguntar más.' : '');
   const msgs = charla.map((m, i) => {
     if (m.rol === 'infi') return { role: 'assistant', content: m.texto };
@@ -870,10 +1027,12 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
 
   // Foto: siempre el modelo bueno. Texto: el barato, y si sale grave se confirma con el bueno.
   let r = await ia(foto ? MODELO_BUENO() : MODELO_BARATO(), sis, msgs, 1500, esq);
-  if (!foto && !r.pregunta && tipo === 'problema' && r.urgencia === 'alta') r = await ia(MODELO_BUENO(), sis, msgs, 1500, esq);
+  if (!foto && !r.pregunta && tipo !== 'presupuesto' && r.clase !== 'presupuesto' && r.urgencia === 'alta') r = await ia(MODELO_BUENO(), sis, msgs, 1500, esq);
   if (r.pregunta && preguntas < 2) return { pregunta: r.pregunta, opciones: r.opciones || [] };
   if (r.pregunta) r = await ia(MODELO_BUENO(), sis + ' NO PREGUNTES MÁS, respondé el resultado final con lo que tengas.', msgs, 1500, esq);
 
+  if (tipo === 'infi') tipo = r.clase === 'presupuesto' ? 'presupuesto' : 'problema';
+  if (tipo === 'presupuesto') { r.urgencia = 'baja'; r.seguridad = ''; r.bomberos = false; }
   const descripcion = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).join(' / ');
   const explicacion = r.explicacion || r.detalle || '';
   // Si Infi duda, no se molesta a los talleres: se le muestra al cliente la lista. Un presupuesto pedido a propósito se cotiza salvo que Infi diga que no.
@@ -891,7 +1050,40 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   await avisarMovimiento(email, 'Consulta a Infi: ' + (r.titulo || 'Consulta') + (r.urgencia === 'alta' ? ' (URGENCIA ALTA)' : ''),
     'Tipo: ' + tipo + '\nLo que contó: ' + descripcion + '\n\nInfi respondió: ' + explicacion + (r.queHacer ? '\nQué hacer: ' + r.queHacer : ''));
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
-    seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable } };
+    seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable,
+    fotos: String(r.fotos || '').trim().slice(0, 200), nFotos: foto ? 1 : 0 } };
+}
+
+// ================== FOTOS PARA EL TALLER ==================
+// Las fotos de un pedido viven privadas en fotos/casos/<id>/. Al taller le llega un link firmado a una página con las fotos (no se puede adivinar).
+const MAX_FOTOS_CASO = 6;
+async function fotosDeCaso(c) {
+  const { data } = await db().storage.from('fotos').list('casos/' + c.id, { limit: 20 });
+  const extra = (data || []).filter(x => x && /\.jpg$/.test(x.name)).map(x => 'casos/' + c.id + '/' + x.name);
+  return [c.foto_path, ...extra].filter(Boolean);
+}
+export const linkFotosCaso = id => appUrl() + '/fotos.html?id=' + encodeURIComponent(id) + '&t=' + firma('fotos:' + id);
+export async function subirFotosCaso(email, casoId, fotos) {
+  const c = await casoMio(email, casoId);
+  if (!['nuevo', 'cotizando'].includes(c.estado)) aviso('Este pedido ya se cerró');
+  fotos = (Array.isArray(fotos) ? fotos : [fotos]).filter(f => f && String(f).length > 200);
+  if (!fotos.length) aviso('No llegó ninguna foto. Probá de nuevo');
+  const ya = await fotosDeCaso(c);
+  if (ya.length + fotos.length > MAX_FOTOS_CASO) aviso('Podés mandar hasta ' + MAX_FOTOS_CASO + ' fotos por pedido' + (ya.length ? ' (ya tenés ' + ya.length + ')' : ''));
+  let ok = 0;
+  for (const f of fotos) if (await subirFoto('fotos', 'casos/' + c.id + '/' + Date.now() + '-' + crypto.randomBytes(3).toString('hex') + '.jpg', f)) ok++;
+  if (!ok) aviso('No pude guardar las fotos. Probá de nuevo');
+  return { nFotos: ya.length + ok };
+}
+// Pública (la abre el taller desde el WhatsApp): solo con el link firmado
+export async function fotosPedido(id, t) {
+  if (!id || !firmaOk('fotos:' + id, t)) aviso('Link inválido');
+  const c = await q(db().from('casos').select('id,pedido,titulo,foto_path,auto_id,estado').eq('id', id).maybeSingle());
+  if (!c) aviso('El pedido ya no existe');
+  const a = await q(db().from('autos').select('marca,modelo,anio').eq('id', c.auto_id).maybeSingle()) || {};
+  const rutas = await fotosDeCaso(c);
+  const urls = rutas.length ? ((await db().storage.from('fotos').createSignedUrls(rutas, 3600)).data || []).map(x => x && x.signedUrl).filter(Boolean) : [];
+  return { pedido: sinPunto(c.pedido || c.titulo), auto: a.marca ? lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio : '', fotos: urls };
 }
 
 // Inserta un caso; si todavía no existe la columna "mantenimiento" (falta el SQL nuevo), lo guarda igual sin ella
@@ -1044,7 +1236,8 @@ async function talleresParaService(a) {
 // Mensajes a talleres: escritos como los escribiría Hernán, sin plazos ni "necesita esto:"
 const sinPunto = t => String(t || '').trim().replace(/[.\s]+$/, '');
 function mensajeTaller(c, a, primeraVez) {
-  const pedido = sinPunto(c.pedido), auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + (a.patente ? ', patente ' + a.patente : '');
+  const pedido = sinPunto(c.pedido), auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + (a.patente ? ', patente ' + a.patente : '') +
+    (c._fotos ? '. Te paso ' + (c._fotos === 1 ? 'una foto' : 'fotos') + ': ' + linkFotosCaso(c.id) : '');
   const firma = '\n\nHernán Bové de Autoinfinity';
   if (c.modificado) return 'Hola! Te escribo de nuevo de Autoinfinity: el cliente cambió el pedido y ahora necesita ' + pedido + '. Tiene un ' + auto + '. ¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!' + firma;
   if (!primeraVez) return 'Hola! Te escribo de Autoinfinity (agencia de autos usados en Olivos). Tengo otro cliente cerca tuyo que necesita ' + pedido + '. Tiene un ' + auto + '. ¿Me pasás precio y cuándo lo podrías hacer? ¡Gracias!' + firma;
@@ -1079,6 +1272,7 @@ async function enviarPedidoWhatsApp(casoId) {
   const c = await q(db().from('casos').select('*, autos(*)').eq('id', casoId).single());
   let envios = await q(db().from('envios').select('*, talleres(*)').eq('caso_id', casoId).eq('estado', 'pendiente'));
   if (waModoPrueba()) envios = envios.slice(0, WA_PRUEBA_MAX());
+  c._fotos = (await fotosDeCaso(c)).length;
   const filas = await contactados(envios.map(e => e.taller_id));
   let enviados = 0;
   for (const e of envios) {
@@ -1202,7 +1396,7 @@ export async function verCaso(email, casoId) {
   return {
     lista: c.modo === 'lista', talleres, cotizable: c.modo !== 'lista',
     id: c.id, tipo: c.tipo, fecha: fd(c.fecha), auto: a.marca + ' ' + a.modelo + ' ' + a.anio,
-    titulo: c.titulo, descripcion: c.descripcion, fotoUrl: await linkFotoPrivada(c.foto_path),
+    titulo: c.titulo, descripcion: c.descripcion, fotoUrl: await linkFotoPrivada(c.foto_path), nFotos: (await fotosDeCaso(c)).length,
     explicacion: c.explicacion, queHacer: c.que_hacer, seguridad: c.seguridad,
     urgencia: c.urgencia, tipoTaller: c.tipo_taller, modo: c.modo,
     vence: f(c.vence), venceMs: c.vence ? new Date(c.vence).getTime() : 0, pedido: c.pedido,
@@ -1381,6 +1575,7 @@ export async function avisos() {
   for (;;) {
     const autos = await q(db().from('autos').select('*, auto_usuarios(email)').order('creado').range(desde, desde + 499));
     const mant = await traerMant(autos.map(x => x.id));
+    await conFichas(autos);
     for (const a of autos) {
       if (!ACTIVO(a)) continue;
       const c = calcular(a, mant.filter(m => m.auto_id === a.id)), auto = c.marca + ' ' + c.modelo;
@@ -1515,6 +1710,7 @@ export async function panelAdmin(email) {
   const nombresU = mails.length ? await q(db().from('usuarios').select('email,nombre').in('email', mails)) : [];
   const envios = ids.length ? await q(db().from('envios').select('*, talleres(*)').in('caso_id', ids)) : [];
   const filas = await contactados([...new Set(envios.map(e => e.taller_id))]);
+  for (const c of casos) c._fotos = (await fotosDeCaso(c)).length;
   const pedidos = casos.map(c => {
     const a = c.autos;
     return {

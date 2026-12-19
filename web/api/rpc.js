@@ -10,7 +10,8 @@ const PUBLICAS = {
   config: async () => ({ supabaseUrl: env('SUPABASE_URL'), supabaseAnonKey: env('SUPABASE_ANON_KEY') }),
   datosTaller: app.datosTaller,
   altaTaller: app.altaTaller,
-  bajaTaller: app.bajaTaller
+  bajaTaller: app.bajaTaller,
+  fotosPedido: app.fotosPedido
 };
 
 // Con sesión: el primer argumento (el mail) lo pone el servidor, nunca el celular.
@@ -20,7 +21,7 @@ const CON_SESION = [
   'pedirCotizaciones', 'verTalleres', 'verCaso', 'elegirTaller', 'cortarCaso', 'modificarPedido', 'calificar', 'historial', 'enviarContacto',
   'panelAdmin', 'marcarEnvio', 'reenviarWhatsApp', 'cargarRespuesta', 'agregarTallerManual', 'marcarLista', 'marcarAvisado',
   'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos','borrarAuto','editarAuto','archivarAuto','activarAuto','crearTraspaso','cancelarTraspaso','verTraspaso','aceptarTraspaso','subirFotoAuto','quitarFotoAuto','guardarVencimiento','guardarRadicacion','pedirCotizacionSeguro','verCotizacionSeguro','subirCotizacionSeguro','releerCotizacionSeguro','verPdfSeguroAdmin','publicarCotizacionSeguro','pedirMasInfoSeguro','cambiarRubroTaller','editarContactoTaller',
-  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora', 'casoGomerias', 'cargarRevision', 'verComprobante'
+  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora', 'casoGomerias', 'cargarRevision', 'verComprobante', 'subirFotosCaso', 'panelFichas', 'guardarFicha'
 ];
 
 async function quienEs(req) {
