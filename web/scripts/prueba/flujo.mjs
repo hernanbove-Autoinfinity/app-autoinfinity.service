@@ -606,6 +606,83 @@ delete dbf.sinColumna.seguro_pedidos;
 ok('seguro: publicación sola solo si todo coincide con el PDF; sin lectura o sin el SQL nuevo, se muestra el PDF');
 delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días, patente y pedido de cotización al productor');
 
+// ===== Archivar y transferir =====
+{ const C = 'comprador@x.com';
+  let d = await app.agregarAuto(V1, { marca: 'VOLKSWAGEN', modelo: 'GOL', anio: '2017', patente: 'AB987CD', km: 80000, direccion: 'Av. Maipú 3000, Olivos' });
+  const idG = d.autos.at(-1).id;
+  await app.agregarBitacora(V1, idG, { tipo: 'service', nota: 'Aceite y filtros', fecha: dEn(-30), km: 79000 });
+  await app.guardarVencimiento(V1, { tipo: 'vtv', autoId: idG, fecha: dEn(200) });
+  await app.guardarVencimiento(V1, { tipo: 'seguro', autoId: idG, fecha: dEn(100) });
+  const jpg = Buffer.from('x'.repeat(400)).toString('base64'); await app.subirFotoAuto(V1, idG, jpg);
+  // Archivar: sale del inicio, queda en archivados, no se puede usar, no recibe avisos; volver a activar
+  await assert.rejects(app.archivarAuto(V2, idG), 'otro no archiva un auto ajeno');
+  d = await app.archivarAuto(V1, idG);
+  assert.ok(!d.autos.some(a => a.id === idG) && d.archivados.some(a => a.id === idG && a.estado === 'archivado'), 'archivado: fuera del inicio, en archivados');
+  await tiraAviso(app.cargarKm(V1, idG, 81000), 'archivado: no se cargan km');
+  await tiraAviso(app.crearTraspaso(V1, idG, {}), 'archivado: tampoco se transfiere sin activarlo');
+  assert.ok((await app.historial(V1, idG)).length >= 1, 'pero la bitácora se puede ver');
+  { const g = dbf.T.autos.find(a => a.id === idG); g.fecha_ultima = new Date(Date.now() - 20 * 864e5).toISOString(); g.vtv_vence = dEn(5); g.aviso_vtv = '';
+    const m0 = enviados.mails.length; await app.avisos();
+    assert.ok(!enviados.mails.slice(m0).some(m => [].concat(m.to).includes(V1) && /GOL/i.test(m.subject)), 'archivado: ningún mail del auto');
+    g.vtv_vence = dEn(200); }
+  d = await app.activarAuto(V1, idG);
+  assert.ok(d.autos.some(a => a.id === idG && a.estado === 'activo'), 'vuelve al inicio');
+  // Traspaso con todo, a un mail puntual
+  await tiraAviso(app.crearTraspaso(V1, idG, { paraEmail: 'malo' }), 'mail inválido');
+  await tiraAviso(app.crearTraspaso(V1, idG, { paraEmail: V1 }), 'no a uno mismo');
+  let m0 = enviados.mails.length;
+  d = await app.crearTraspaso(V1, idG, { paraEmail: C, incluye: { bitacora: true, vtv: true, foto: true } });
+  assert.ok(/\?traspaso=/.test(d.traspasoLink), 'devuelve el link');
+  const tok = d.traspasoLink.split('traspaso=')[1];
+  assert.ok(enviados.mails.slice(m0).some(m => [].concat(m.to).includes(C) && m.text.includes(tok)), 'al comprador le llega el link');
+  assert.ok(d.autos.find(a => a.id === idG).traspaso && d.autos.find(a => a.id === idG).traspaso.paraEmail === C, 'el vendedor ve el traspaso pendiente');
+  await tiraAviso(app.crearTraspaso(V1, idG, {}), 'no se arma otro mientras hay uno pendiente');
+  await tiraAviso(app.verTraspaso(V2, tok), 'otro mail no puede ver un traspaso dirigido');
+  await tiraAviso(app.verTraspaso(V1, tok), 'el vendedor no se lo acepta a sí mismo');
+  await tiraAviso(app.verTraspaso(C, 'noexiste'), 'token inválido');
+  const vt = await app.verTraspaso(C, tok);
+  assert.deepEqual([vt.de, vt.patente, vt.km, vt.incluye.bitacora], [V1, 'AB987CD', 80000, true]);
+  await tiraAviso(app.aceptarTraspaso(C, tok, { km: 70000, direccion: 'Calle Falsa 123, Tigre', aceptado: true }), 'km menores a los del vendedor');
+  await tiraAviso(app.aceptarTraspaso(C, tok, { km: 82000, direccion: 'x', aceptado: true }), 'sin dirección');
+  await tiraAviso(app.aceptarTraspaso(C, tok, { km: 82000, direccion: 'Calle Falsa 123, Tigre' }), 'sin permiso');
+  m0 = enviados.mails.length;
+  const dc = await app.aceptarTraspaso(C, tok, { km: 82000, direccion: 'Calle Falsa 123, Tigre', aceptado: true });
+  const nuevo = dc.autos.find(a => a.patente === 'AB987CD');
+  assert.ok(nuevo && nuevo.id !== idG, 'el comprador tiene un auto nuevo con la misma patente');
+  assert.equal(nuevo.kmEstimado, 82000); assert.equal(nuevo.direccion, 'Calle Falsa 123, Tigre'); assert.equal(nuevo.vtvVence, dEn(200), 'viaja la VTV');
+  assert.equal(nuevo.seguroVence, '', 'NO viaja el seguro'); assert.equal(nuevo.preguntar, false, 'con bitácora no se le vuelve a preguntar');
+  assert.equal(dc.autoNuevo, '', 'con bitácora no hay preguntas');
+  assert.ok(nuevo.fotoUrl.includes(nuevo.id), 'viaja la foto');
+  assert.ok(dbf.T.mantenimientos.some(m => m.auto_id === nuevo.id && m.tipo === 'service' && m.km === 79000), 'viaja la bitácora');
+  assert.equal(nuevo.mant.service.estado, 'ok', 'el service viajó y cuenta');
+  const hv = await app.historial(C, nuevo.id); assert.ok(hv.some(x => /Aceite/.test(x.nota || '')), 'el comprador ve la historia');
+  assert.ok(!(await app.inicio(C)).autos.some(a => a.id === idG), 'el comprador NO ve el auto del vendedor');
+  // El vendedor: archivado como transferido, congelado, sin avisos, sin poder tocarlo
+  const dv = await app.inicio(V1);
+  assert.ok(!dv.autos.some(a => a.id === idG) && dv.archivados.some(a => a.id === idG && a.estado === 'transferido'), 'vendedor: quedó como transferido');
+  await tiraAviso(app.activarAuto(V1, idG), 'transferido no se reactiva');
+  await tiraAviso(app.cargarKm(V1, idG, 90000), 'transferido no se modifica');
+  assert.ok(enviados.mails.slice(m0).some(m => [].concat(m.to).includes(V1) && /transferiste/.test(m.subject)), 'al vendedor le llega el aviso');
+  await tiraAviso(app.verTraspaso(C, tok), 'el link no se usa dos veces');
+  { const g = dbf.T.autos.find(a => a.id === idG); const antes = g.km_ultima; g.fecha_ultima = new Date(Date.now() - 100 * 864e5).toISOString();
+    assert.equal((await app.historial(V1, idG)).length >= 1, true); const arch = (await app.inicio(V1)).archivados.find(a => a.id === idG);
+    assert.equal(arch.kmUltimo, antes, 'congelado: los km no avanzan'); }
+  // Traspaso por link (sin mail), sin bitácora: al comprador se le hacen las preguntas
+  d = await app.agregarAuto(V1, { marca: 'FIAT', modelo: 'UNO', anio: '2012', patente: 'LMN456', km: 150000, direccion: 'Av. Maipú 3000, Olivos' });
+  const idU = d.autos.at(-1).id; m0 = enviados.mails.length;
+  d = await app.crearTraspaso(V1, idU, { incluye: { bitacora: false, vtv: false, foto: false } });
+  assert.equal(enviados.mails.length, m0, 'sin mail no se manda nada: el vendedor comparte el link');
+  const tok2 = d.traspasoLink.split('traspaso=')[1];
+  const dc2 = await app.aceptarTraspaso(V2, tok2, { km: 150500, direccion: 'Av. Santa Fe 1000, CABA', aceptado: true });
+  const n2 = dc2.autos.find(a => a.patente === 'LMN456'); assert.ok(n2 && dc2.autoNuevo === n2.id, 'sin bitácora: se le preguntan los mantenimientos');
+  assert.equal(dbf.T.mantenimientos.filter(m => m.auto_id === n2.id).length, 0);
+  // Cancelar
+  d = await app.agregarAuto(V1, { marca: 'FORD', modelo: 'FIESTA', anio: '2015', patente: 'OPQ789', km: 90000, direccion: 'Av. Maipú 3000, Olivos' });
+  const idF = d.autos.at(-1).id; d = await app.crearTraspaso(V1, idF, {}); const tr = d.autos.find(a => a.id === idF).traspaso;
+  await assert.rejects(app.cancelarTraspaso(V2, tr.id)); d = await app.cancelarTraspaso(V1, tr.id);
+  assert.equal(d.autos.find(a => a.id === idF).traspaso, null); await tiraAviso(app.verTraspaso(V2, tr.token), 'cancelado no se acepta');
+  ok('archivar y transferir: archivado congelado y reactivable; traspaso con lo elegido, el vendedor queda con el registro'); }
+
 // Editar patente y dirección del auto
 { await assert.rejects(app.editarAuto(V2, idS, { patente: 'AC111DD' }), 'otro usuario no edita un auto ajeno');
   await tiraAviso(app.editarAuto(V1, idS, { patente: '12' }), 'patente inválida');

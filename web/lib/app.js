@@ -167,8 +167,14 @@ export async function inicio(email) {
   await asegurarUsuario(email);
   await revisarVencidos().catch(e => console.error('revisarVencidos', e));
   const u = (await q(db().from('usuarios').select('*').eq('email', email).maybeSingle())) || {};
-  const autos = await misAutos(email);
+  const todos = await misAutos(email);
+  const autos = todos.filter(ACTIVO), archivados = todos.filter(a => !ACTIVO(a));
   const ids = autos.map(a => a.id);
+  // Traspasos pendientes (el comprador todavía no aceptó)
+  try {
+    const tp = ids.length ? await db().from('traspasos').select('id,auto_id,token,para_email,creado').in('auto_id', ids).eq('estado', 'pendiente') : { data: [] };
+    for (const a of autos) { const x = (tp.data || []).find(r => r.auto_id === a.id); a.traspaso = x ? { id: x.id, token: x.token, paraEmail: x.para_email || '', fecha: fd(x.creado) } : null; }
+  } catch (e) { console.error('traspasos', e); }
   // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
   try {
     const fr = ids.length ? await db().storage.from('fotos').createSignedUrls(ids.map(rutaFotoAuto), 3600) : { data: [] };
@@ -200,7 +206,8 @@ export async function inicio(email) {
     perfil: { nombre: u.nombre || '', mecanicoNombre: u.mecanico_nombre || '', mecanicoTel: u.mecanico_tel || '',
       seguroNombre: u.seguro_nombre || '', seguroTel: u.seguro_tel || '',
       licenciaVence: u.licencia_vence ? String(u.licencia_vence).slice(0, 10) : '', licenciaDias: diasHasta(u.licencia_vence) },
-    autos, activos, admin: esAdmin(email)
+    autos, archivados: archivados.map(a => ({ id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, patente: a.patente, kmUltimo: a.kmUltimo, estado: a.estado, archivadoEn: a.archivadoEn, ultimaLectura: a.ultimaLectura })),
+    activos, admin: esAdmin(email)
   };
 }
 
@@ -484,12 +491,14 @@ function recomendaciones(a, ms, est) {
 }
 // Días que faltan para una fecha AAAA-MM-DD (negativo = ya venció); null si no hay fecha
 const diasHasta = fecha => fecha ? Math.round((new Date(String(fecha).slice(0, 10) + 'T12:00:00Z') - new Date(hoyISO() + 'T12:00:00Z')) / 864e5) : null;
+const ACTIVO = a => !a.estado || a.estado === 'activo';   // archivado o transferido: queda congelado donde lo dejó el dueño
 function calcular(a, filas) {
   filas = filas || [];
   const dias = (new Date(a.fecha_ultima) - new Date(a.fecha_primera)) / 864e5;
   let tasa = dias >= 7 ? (a.km_ultima - a.km_primera) / dias : 33; // 33 km por día ≈ 12.000 km por año
   if (tasa <= 0) tasa = 33;
-  const desde = (Date.now() - new Date(a.fecha_ultima)) / 864e5;
+  const congelado = !ACTIVO(a);
+  const desde = congelado ? 0 : (Date.now() - new Date(a.fecha_ultima)) / 864e5;
   const est = Math.round(a.km_ultima + tasa * desde);
   // Cada cuánto se le pide que cargue los km: los primeros 2 meses cada 15 días (para aprender cuánto usa el auto); después, cada 2 meses
   const cadaKm = (Date.now() - new Date(a.fecha_primera)) / 864e5 < 60 ? 15 : 60;
@@ -504,13 +513,14 @@ function calcular(a, filas) {
     (ms.service.estado === 'sinDato' && ((prox - est) <= AVISO_SERVICE_KM || faltanDias <= AVISO_SERVICE_DIAS));
   return {
     id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, direccion: a.direccion, patente: a.patente || '',
-    distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas,
+    estado: a.estado || 'activo', archivadoEn: a.archivado_en ? fd(a.archivado_en) : '',
+    distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas && !congelado,
     vtvVence: a.vtv_vence ? String(a.vtv_vence).slice(0, 10) : '', vtvDias: diasHasta(a.vtv_vence),
     seguroVence: a.seguro_vence ? String(a.seguro_vence).slice(0, 10) : '', seguroDias: diasHasta(a.seguro_vence), radicacion: a.radicacion || '',
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
     proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
-    mant: ms, recs: recomendaciones(a, ms, est),
-    ultimaLectura: fd(a.fecha_ultima), diasSinCargar: Math.floor(desde), cadaKm, pedirLectura: desde >= cadaKm
+    mant: ms, recs: congelado ? [] : recomendaciones(a, ms, est),
+    ultimaLectura: fd(a.fecha_ultima), diasSinCargar: Math.floor(desde), cadaKm, pedirLectura: !congelado && desde >= cadaKm
   };
 }
 // Mantenimientos de varios autos (si todavía no está la tabla, la app sigue andando sin ellos)
@@ -526,10 +536,113 @@ async function misAutos(email) {
   const mant = await traerMant(autos.map(a => a.id));
   return autos.map(a => calcular(a, mant.filter(m => m.auto_id === a.id)));
 }
-async function autoDe(email, id) {
+async function autoDe(email, id, { congelado } = {}) {
   const es = await q(db().from('auto_usuarios').select('auto_id').eq('auto_id', id).eq('email', email).maybeSingle());
   if (!es) aviso('Auto no encontrado');
-  return q(db().from('autos').select('*').eq('id', id).single());
+  const a = await q(db().from('autos').select('*').eq('id', id).single());
+  if (!congelado && !ACTIVO(a)) aviso(a.estado === 'transferido' ? 'Este auto ya lo transferiste: quedó como registro, no se puede modificar' : 'Este auto está archivado. Volvé a activarlo para usarlo');
+  return a;
+}
+const faltaColumna = r => r.error && /column|schema cache/i.test(r.error.message || '');
+
+// ================== ARCHIVAR Y TRANSFERIR ==================
+// Archivar: el auto sale del inicio y queda guardado tal cual (km, bitácora, vencimientos). No se borra nada. Se puede volver a activar.
+export async function archivarAuto(email, autoId) {
+  const a = await autoDe(email, autoId);
+  const r = await db().from('autos').update({ estado: 'archivado', archivado_en: new Date().toISOString() }).eq('id', a.id);
+  if (faltaColumna(r)) aviso('Esta función se está activando. Probá más tarde');
+  if (r.error) throw new Error(r.error.message);
+  return inicio(email);
+}
+export async function activarAuto(email, autoId) {
+  const a = await autoDe(email, autoId, { congelado: true });
+  if (a.estado === 'transferido') aviso('Este auto ya lo transferiste: quedó como registro');
+  // Vuelve a contar desde hoy con los km que tenía, así el estimado no salta por el tiempo archivado
+  await q(db().from('autos').update({ estado: 'activo', archivado_en: null, fecha_ultima: new Date().toISOString() }).eq('id', a.id));
+  return inicio(email);
+}
+
+// Transferir: el vendedor arma un traspaso (qué viaja y qué no). El comprador lo acepta con un link y el auto
+// aparece en su cuenta como auto nuevo con la historia elegida. El del vendedor queda archivado y congelado.
+const INCLUYE_DEF = { bitacora: true, vtv: true, foto: true };
+const limpiarIncluye = x => ({ bitacora: !!(x && x.bitacora), vtv: !!(x && x.vtv), foto: !!(x && x.foto) });
+const tokenTraspaso = () => crypto.randomBytes(9).toString('base64url');
+export async function crearTraspaso(email, autoId, d) {
+  const a = await autoDe(email, autoId);
+  d = d || {};
+  const para = String(d.paraEmail || '').trim().toLowerCase();
+  if (para && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) aviso('Revisá el mail del comprador');
+  if (para && para === email.toLowerCase()) aviso('Ese es tu propio mail');
+  const ya = await db().from('traspasos').select('id').eq('auto_id', a.id).eq('estado', 'pendiente').maybeSingle();
+  if (faltaColumna(ya) || (ya.error && /relation|does not exist/i.test(ya.error.message))) aviso('Esta función se está activando. Probá más tarde');
+  if (ya.data) aviso('Ya hay un traspaso pendiente para este auto. Cancelalo antes de armar otro');
+  const incluye = d.incluye ? limpiarIncluye(d.incluye) : INCLUYE_DEF;
+  const fila = await q(db().from('traspasos').insert({ auto_id: a.id, de_email: email, para_email: para || null, token: tokenTraspaso(), incluye, estado: 'pendiente' }).select().single());
+  const link = appUrl() + '/?traspaso=' + fila.token;
+  const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
+  if (para) {
+    await mandarMail({ to: [para], subject: 'Te transfieren la historia de un ' + auto + ' en Autoinfinity Service', replyTo: email,
+      text: 'Hola! ' + email + ' te vendió su ' + auto + (a.patente ? ' (' + a.patente + ')' : '') + ' y quiere pasarte la historia del auto en Autoinfinity Service: kilometraje' +
+        (incluye.bitacora ? ', service y mantenimientos hechos' : '') + (incluye.vtv ? ', vencimiento de la VTV' : '') + '.\n\n' +
+        'Es gratis. Entrá con este mismo mail y aceptalo acá: ' + link + '\n\nCon la app llevás los km, te avisamos cuándo toca el service y los vencimientos, y pedís presupuestos a talleres cerca.\n\nAutoinfinity Service' });
+  }
+  return { ...(await inicio(email)), traspasoLink: link };
+}
+export async function cancelarTraspaso(email, traspasoId) {
+  const t = await q(db().from('traspasos').select('*').eq('id', traspasoId).maybeSingle());
+  if (!t || t.de_email !== email) aviso('Traspaso no encontrado');
+  if (t.estado !== 'pendiente') aviso('Ese traspaso ya no está pendiente');
+  await q(db().from('traspasos').update({ estado: 'cancelado' }).eq('id', t.id));
+  return inicio(email);
+}
+// El comprador abre el link: ve qué le pasan antes de aceptar
+export async function verTraspaso(email, token) {
+  const t = await q(db().from('traspasos').select('*, autos(marca,modelo,anio,patente,km_ultima)').eq('token', String(token || '')).maybeSingle());
+  if (!t) aviso('Ese link de traspaso no existe o ya se usó');
+  if (t.estado !== 'pendiente') aviso(t.estado === 'aceptado' ? 'Ese traspaso ya fue aceptado' : 'El vendedor canceló ese traspaso');
+  if (t.para_email && t.para_email !== email.toLowerCase()) aviso('Ese traspaso es para otro mail (' + t.para_email + '). Entrá con ese mail para aceptarlo');
+  if (t.de_email === email) aviso('Este traspaso lo armaste vos: el link es para el comprador');
+  const a = t.autos || {};
+  return { id: t.id, de: t.de_email, auto: lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, patente: a.patente || '', km: a.km_ultima, incluye: limpiarIncluye(t.incluye) };
+}
+export async function aceptarTraspaso(email, token, d) {
+  d = d || {};
+  const v = await verTraspaso(email, token);
+  const t = await q(db().from('traspasos').select('*').eq('id', v.id).single());
+  const viejo = await q(db().from('autos').select('*').eq('id', t.auto_id).single());
+  const km = Math.round(Number(d.km));
+  if (!km || km < viejo.km_ultima) aviso('Poné los kilómetros que tiene hoy el auto (no pueden ser menos que ' + fmtKm(viejo.km_ultima) + ' km, lo último que cargó el vendedor)');
+  const direccion = String(d.direccion || '').trim().slice(0, 200);
+  if (direccion.length < 5) aviso('Poné la dirección donde está el auto ahora (calle, número y localidad)');
+  if (!d.aceptado) aviso('Tildá el permiso para seguir');
+  const inc = limpiarIncluye(t.incluye);
+  const mants = inc.bitacora ? await q(db().from('mantenimientos').select('*').eq('auto_id', viejo.id)) : [];
+  const conHistoria = mants.length > 0;   // si viaja historia real, no se le vuelve a preguntar cuándo hizo cada cosa
+  const [lat, lng] = await geocodificar(direccion);
+  // El auto nuevo, en la cuenta del comprador. La dirección, el seguro, la radicación y los pedidos del vendedor NO viajan.
+  const r = await db().from('autos').insert({
+    marca: viejo.marca, modelo: viejo.modelo, anio: viejo.anio, patente: viejo.patente || '', distribucion: viejo.distribucion || '',
+    direccion, lat, lng, km_primera: km, km_ultima: km, preguntas_hechas: conHistoria ? new Date().toISOString() : null,
+    vtv_vence: inc.vtv ? viejo.vtv_vence : null
+  }).select().single();
+  if (r.error) throw new Error('Error de base de datos: ' + r.error.message);
+  const nuevo = r.data;
+  await q(db().from('auto_usuarios').insert({ auto_id: nuevo.id, email }));
+  await q(db().from('lecturas').insert({ auto_id: nuevo.id, km, fuente: 'traspaso' }));
+  if (conHistoria) {
+    await q(db().from('mantenimientos').insert(mants.map(m => ({ auto_id: nuevo.id, tipo: m.tipo, fecha: m.fecha, km: m.km, nota: m.nota, fuente: m.fuente, taller_nombre: m.taller_nombre || '', proximo_km: m.proximo_km, proxima_fecha: m.proxima_fecha, comprobante: '' }))));
+  }
+  if (inc.foto) { try { await db().storage.from('fotos').copy(rutaFotoAuto(viejo.id), rutaFotoAuto(nuevo.id)); } catch (e) { console.error('copiar foto', e); } }
+  if (lat) await crearZona(lat, lng, direccion).catch(e => console.error('crearZona', e));
+  // El del vendedor queda como registro congelado
+  await q(db().from('autos').update({ estado: 'transferido', archivado_en: new Date().toISOString() }).eq('id', viejo.id));
+  await q(db().from('traspasos').update({ estado: 'aceptado', aceptado_en: new Date().toISOString(), nuevo_auto_id: nuevo.id, para_email: email }).eq('id', t.id));
+  await mandarMail({ to: [t.de_email], subject: 'Listo: transferiste tu ' + v.auto,
+    text: 'Hola! ' + email + ' aceptó el traspaso de tu ' + v.auto + '. En tu app quedó archivado como registro, tal cual lo dejaste. Gracias por usar Autoinfinity Service.\n\n' + appUrl() });
+  await avisarMovimiento(email, 'Traspaso aceptado: ' + v.auto, 'De ' + t.de_email + ' a ' + email).catch(() => {});
+  const d2 = await inicio(email);
+  d2.autoNuevo = conHistoria ? '' : nuevo.id;   // sin historia, se le hacen las preguntas de mantenimiento
+  return d2;
 }
 
 const rutaFotoAuto = id => 'autos/' + id + '.jpg';
@@ -1202,7 +1315,7 @@ export async function calificar(email, casoId, n, comentario, foto, precio, tiem
 // Bitácora: lo que se hizo con la app (pedidos) y lo que el cliente anotó a mano (mantenimientos)
 export async function historial(email, autoId) {
   let ids = await idsDeMisAutos(email);
-  if (autoId) { await autoDe(email, autoId); ids = [autoId]; }
+  if (autoId) { await autoDe(email, autoId, { congelado: true }); ids = [autoId]; }
   if (!ids.length) return [];
   const casos = await q(db().from('casos').select('id,titulo,fecha,tipo,autos(marca,modelo)').in('auto_id', ids)
     .order('fecha', { ascending: false }).limit(200));
@@ -1269,6 +1382,7 @@ export async function avisos() {
     const autos = await q(db().from('autos').select('*, auto_usuarios(email)').order('creado').range(desde, desde + 499));
     const mant = await traerMant(autos.map(x => x.id));
     for (const a of autos) {
+      if (!ACTIVO(a)) continue;
       const c = calcular(a, mant.filter(m => m.auto_id === a.id)), auto = c.marca + ' ' + c.modelo;
       let asunto = '', texto = '';
       if (c.diasSinCargar >= c.cadaKm && c.diasSinCargar % c.cadaKm === 0) {
@@ -1323,7 +1437,7 @@ async function avisosVencimientos() {
   const fraseDias = dias => dias < 0 ? 'ya venció' : dias === 0 ? 'vence hoy' : 'vence en ' + dias + ' días';
   const cuando = fecha => { const [y, m, d] = String(fecha).slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
   const TURNO_VTV = { capital: 'Sacá turno en el sitio oficial de la Ciudad: https://www.suvtv.com.ar/turnos/', provincia: 'Sacá turno en el sitio oficial de la Provincia: https://vtv.gba.gob.ar' };
-  const autos = await q(db().from('autos').select('*, auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000));
+  const autos = (await q(db().from('autos').select('*, auto_usuarios(email)').not('vtv_vence', 'is', null).limit(2000))).filter(ACTIVO);
   for (const a of autos) {
     const dias = diasHasta(a.vtv_vence), e = etapa(dias);
     if (!e || String(a.aviso_vtv) === a.vtv_vence + '|' + e || (e === 30 && String(a.aviso_vtv) === a.vtv_vence + '|7')) continue;
@@ -1336,7 +1450,7 @@ async function avisosVencimientos() {
         '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
   }
   // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
-  const segs = await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000));
+  const segs = (await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,estado,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000))).filter(ACTIVO);
   for (const a of segs) {
     const dias = diasHasta(a.seguro_vence);
     if (dias > 7 || String(a.aviso_seguro) === a.seguro_vence + '|7') continue;

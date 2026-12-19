@@ -171,11 +171,11 @@ async function llamar(fn, args) {
   if (!r.ok) throw new Error(j.error || 'Algo falló');
   return j.ok;
 }
-function run(fn, args, ok, errId, btn) {
+function run(fn, args, ok, errId, btn, siFalla) {
   if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'Un momento…'; }
   const fin = () => { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; } };
   llamar(fn, args).then(r => { fin(); ok(r); })
-    .catch(e => { fin(); if (errId && $(errId)) $(errId).textContent = e.message; else alert(e.message); });
+    .catch(e => { fin(); if (siFalla) siFalla(e); if (errId && $(errId)) $(errId).textContent = e.message; else alert(e.message); });
 }
 let ENCASO = null; // pedido abierto en pantalla (para ir actualizándolo en vivo)
 // ---- Navegación: "Atrás" arriba a la izquierda y botón redondo "Inicio" abajo a la izquierda en todas las pantallas
@@ -271,7 +271,7 @@ async function verificar(b) {
   cargar();
 }
 async function salir() { cerrar(); await SB.auth.signOut(); login(); }
-function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); }); }
+function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso')); }); }
 function setD(d) { D = d; cerrar(); home(); }
 function pedirNombre() {
   abrir(`<h2>¡Bienvenido!</h2><p class="mu">¿Cómo te llamás?</p>
@@ -287,8 +287,9 @@ function home() {
   SIN_NAV = true;
   let h = `<div class="top centro">${marca()}</div>`;
   if (!D.autos.length) {
-    h += `<div class="card"><p style="margin-top:0">Todavía no cargaste ningún auto.</p>
-      <button class="p" onclick="formAuto()">Agregar mi auto</button></div>`;
+    h += `<div class="card"><p style="margin-top:0">${(D.archivados || []).length ? 'No tenés autos activos.' : 'Todavía no cargaste ningún auto.'}</p>
+      <button class="p" onclick="formAuto()">Agregar mi auto</button>
+      ${(D.archivados || []).length ? `<button class="s" style="margin-top:8px" onclick="verArchivados()">Ver autos archivados (${D.archivados.length})</button>` : ''}</div>`;
   }
   D.autos.forEach(a => { h += heroAuto(a); });
   if (D.autos.length) h += semaforo();
@@ -403,8 +404,87 @@ function verAuto(id) {
       <button class="s" onclick="formCompartir('${a.id}')">👥 Compartir con otra persona</button>
       <button class="s" onclick="formEditarAuto('${a.id}')">✏️ Patente y dirección</button>
       <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
+      ${a.traspaso ? '' : `<button class="s" onclick="formVendido('${a.id}')">🚗 Lo vendí o ya no lo tengo</button>`}
       ${D.admin ? `<button class="s" style="color:var(--rojo)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar este auto (administrador)</button>` : ''}
     </div>`;
+  if (a.traspaso) h = h.replace('<div class="sem">', `<div class="aviso" style="margin:0 0 12px"><b>Traspaso pendiente</b> desde el ${esc(a.traspaso.fecha)}: ${a.traspaso.paraEmail ? 'le mandamos el link a ' + esc(a.traspaso.paraEmail) : 'falta que el comprador acepte el link'}. Cuando acepte, este auto te queda archivado como registro.
+    <div class="row" style="margin-top:8px"><button class="s" onclick="compartirLink('${location.origin}/?traspaso=${esc(a.traspaso.token)}',this)">Mandar el link</button><button class="s" onclick="run('cancelarTraspaso',['${a.traspaso.id}'],d=>{setD(d);verAuto('${a.id}')},null,this)">Cancelar</button></div></div><div class="sem">`);
+  view(h);
+}
+
+// ================= VENDÍ EL AUTO: ARCHIVAR O TRANSFERIR =================
+function formVendido(id) {
+  const a = D.autos.find(x => x.id === id);
+  abrir(`<h2>${esc(a.marca)} ${esc(a.modelo)}: ¿qué pasó?</h2>
+    <div class="menu">
+      <button class="s" onclick="formTraspaso('${id}')"><b>Lo vendí: pasarle la historia al comprador</b><br><span class="mu" style="font-weight:400">El comprador recibe el auto en su app con los km, la bitácora y la VTV (vos elegís qué). A vos te queda archivado como registro.</span></button>
+      <button class="s" onclick="confirmarArchivar('${id}')"><b>Solo archivarlo</b><br><span class="mu" style="font-weight:400">Sale del inicio y deja de avisarte. No se borra nada y lo podés volver a activar cuando quieras.</span></button>
+    </div>`);
+}
+function confirmarArchivar(id) {
+  const a = D.autos.find(x => x.id === id);
+  abrir(`<h2>¿Archivar ${esc(a.marca)} ${esc(a.modelo)}?</h2>
+    <p>Sale del inicio y no te avisamos más nada de este auto. Los km, la bitácora y los vencimientos quedan guardados tal cual. Lo vas a encontrar en Perfil › Autos archivados, y lo podés volver a activar cuando quieras.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="run('archivarAuto',['${id}'],setD,'me',this)">Sí, archivarlo</button>
+    <button class="s" style="margin-top:10px" onclick="cerrar()">No, dejarlo</button>`);
+}
+function formTraspaso(id) {
+  const a = D.autos.find(x => x.id === id);
+  const chk = (k, txt, sub) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input id="tr-${k}" type="checkbox" checked style="width:auto;margin-top:3px"> <span>${txt}${sub ? '<br><span class="mu">' + sub + '</span>' : ''}</span></label>`;
+  abrir(`<h2>Pasarle el auto al comprador</h2>
+    <p class="mu">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · ' + esc(a.patente) : ''}</p>
+    <p>El comprador va a ver el auto en su app con la historia que elijas. Siempre viajan los kilómetros. <b>Nunca viajan</b> tu dirección, tu seguro, las cotizaciones ni tus pedidos a talleres.</p>
+    ${chk('bitacora', 'Bitácora y mantenimientos', 'service, distribución, neumáticos y lo que anotaste')}
+    ${chk('vtv', 'Vencimiento de la VTV')}
+    ${a.fotoUrl ? chk('foto', 'La foto del auto') : ''}
+    <label>Mail del comprador (opcional)</label><input id="tr-mail" type="email" placeholder="Si lo ponés, le mandamos el link por mail" autocomplete="off">
+    <p class="mu" style="font-size:13px">Sin mail, te damos un link para que se lo pases por WhatsApp. Cuando lo acepte, el auto te queda archivado como registro y no se actualiza más.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="enviarTraspaso('${id}',this)">Armar el traspaso</button>`);
+}
+function enviarTraspaso(id, b) {
+  const incluye = { bitacora: $('tr-bitacora').checked, vtv: $('tr-vtv').checked, foto: !!($('tr-foto') && $('tr-foto').checked) };
+  run('crearTraspaso', [id, { paraEmail: $('tr-mail').value, incluye }], d => {
+    setD(d); const link = d.traspasoLink;
+    abrir(`<h2>Traspaso armado</h2>
+      <p>${d.autos.find(x => x.id === id) && d.autos.find(x => x.id === id).traspaso && d.autos.find(x => x.id === id).traspaso.paraEmail ? 'Le mandamos el link por mail al comprador. También podés pasárselo vos:' : 'Pasale este link al comprador. Tiene que entrar a la app con su mail y aceptarlo:'}</p>
+      <div class="env" style="word-break:break-all;font-size:13px">${esc(link)}</div>
+      <button class="p" onclick="compartirLink('${esc(link)}',this)">Mandar por WhatsApp o copiar</button>
+      <button class="s" style="margin-top:10px" onclick="cerrar();verAuto('${id}')">Listo</button>`);
+  }, 'me', b);
+}
+async function compartirLink(link, b) {
+  const texto = 'Te paso la historia del auto en Autoinfinity Service (km, service y vencimientos). Es gratis: entrá con tu mail y aceptalo acá: ' + link;
+  try { if (navigator.share) { await navigator.share({ text: texto }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(texto); if (b) b.textContent = 'Copiado ✓'; } catch (e) { prompt('Copiá el link:', link); }
+}
+// El comprador abre el link ?traspaso=TOKEN
+function aceptarTraspasoUI(token) {
+  run('verTraspaso', [token], t => {
+    abrir(`<h2>Te pasan un auto</h2>
+      <p><b>${esc(t.de)}</b> te transfiere la historia de su <b>${esc(t.auto)}</b>${t.patente ? ' (' + esc(t.patente) + ')' : ''} en Autoinfinity Service.</p>
+      <p class="mu">Recibís: kilometraje (último cargado: ${fmt(t.km)} km)${t.incluye.bitacora ? ', bitácora y mantenimientos' : ''}${t.incluye.vtv ? ', vencimiento de la VTV' : ''}${t.incluye.foto ? ', la foto' : ''}. No recibís ningún dato personal del vendedor.</p>
+      <label>¿Cuántos km tiene hoy?</label><input id="ta-km" ${KMIN} placeholder="Ej: ${fmt(t.km + 500)}">
+      <label>Dirección del auto (para buscar talleres cerca)</label><input id="ta-dir" placeholder="Calle, número y localidad">
+      <p class="mu" style="font-size:13px;margin:-4px 0 10px">Podés redondear la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
+      <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input id="ta-ok" type="checkbox" style="width:auto;margin-top:3px"> <span>Acepto los <a href="/legal.html" target="_blank">términos</a> y que el auto quede en mi cuenta.</span></label>
+      <div class="err" id="me"></div>
+      <button class="p" onclick="run('aceptarTraspaso',['${esc(token)}',{km:nm($('ta-km').value),direccion:$('ta-dir').value,aceptado:$('ta-ok').checked}],d=>{localStorage.removeItem('traspaso');autoGuardado(d);if(!d.autoNuevo)abrir('<h2>¡Listo!</h2><p>El auto ya está en tu cuenta con su historia. Desde ahora te avisamos cuándo toca el service y los vencimientos.</p><button class=&quot;p&quot; onclick=&quot;cerrar()&quot;>Entendido</button>')},'me',this)">Aceptar el auto</button>
+      <button class="s" style="margin-top:10px" onclick="localStorage.removeItem('traspaso');cerrar()">Ahora no</button>`);
+  }, null, null, () => localStorage.removeItem('traspaso'));
+}
+
+// ================= AUTOS ARCHIVADOS =================
+function verArchivados() {
+  cerrar();
+  const L = D.archivados || [];
+  let h = `<div class="top">${volver()}</div><h2>Autos archivados</h2>`;
+  if (!L.length) h += `<p class="mu">No tenés autos archivados. Cuando vendas uno o dejes de usarlo, desde "Mi auto" lo podés archivar o transferir.</p>`;
+  h += L.map(a => `<div class="card"><div class="fila"><b>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</b><span class="mu pat">${esc(a.patente || '')}</span></div>
+    <div class="mu">${a.estado === 'transferido' ? 'Transferido' : 'Archivado'} el ${esc(a.archivadoEn)} · quedó en ${fmt(a.kmUltimo)} km</div>
+    <div class="row" style="margin-top:10px"><button class="s" onclick="verBitacora('${a.id}')">Ver bitácora</button>
+    ${a.estado === 'transferido' ? '' : `<button class="s" onclick="run('activarAuto',['${a.id}'],setD,null,this)">Volver a activar</button>`}</div></div>`).join('');
   view(h);
 }
 const NOM_MANT_LARGO = { service: 'Service', distribucion: 'Distribución', cubiertas: 'Neumáticos' };
@@ -522,6 +602,7 @@ function menuPerfil() {
   abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
     <div class="menu">
       <button class="s" onclick="formPerfil()">👤 Mis datos, mecánico y seguro</button>
+      <button class="s" onclick="verArchivados()">🗄 Autos archivados${(D.archivados || []).length ? ' (' + D.archivados.length + ')' : ''}</button>
       <button class="s" onclick="comoInstalar()">📲 Cómo instalar la app</button>
       <button class="s" onclick="formContacto()">✉️ Contactanos</button>
       <a class="btn s" href="/legal.html" style="text-align:left">📄 Términos y privacidad</a>
@@ -1609,6 +1690,8 @@ function formTaller(casoId) {
     const cfg = await llamar('config');
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error('Falta configurar Supabase en el servidor');
     SB = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    const tokenTraspaso = new URLSearchParams(location.search).get('traspaso');
+    if (tokenTraspaso) localStorage.setItem('traspaso', tokenTraspaso);
     const { data } = await SB.auth.getSession();
     if (!data.session) return login();
     // Link del mail de "actualizá los kilómetros": abre directo la carga de km
@@ -1617,6 +1700,7 @@ function formTaller(casoId) {
     run('inicio', [], d => {
       setD(d);
       if (!d.perfil.nombre) pedirNombre();
+      else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso'));
       else if (kmAuto && d.autos.some(a => a.id === kmAuto)) formKm(kmAuto);
       else if (new URLSearchParams(location.search).get('caso')) abrirCaso(new URLSearchParams(location.search).get('caso'));
       else if (d.admin && new URLSearchParams(location.search).get('panel')) verAdmin();

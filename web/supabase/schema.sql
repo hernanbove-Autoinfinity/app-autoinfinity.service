@@ -288,3 +288,21 @@ grant execute on function km_entre(double precision, double precision, double pr
 grant execute on function talleres_cerca(double precision, double precision, double precision, text) to service_role;
 alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on sequences to service_role;
+
+-- Archivar y transferir autos (18/12/2026). estado: activo | archivado | transferido. Un auto archivado o transferido queda congelado (sin avisos ni km estimados).
+alter table autos add column if not exists estado text not null default 'activo';
+alter table autos add column if not exists archivado_en timestamptz;
+create table if not exists traspasos (
+  id            uuid primary key default gen_random_uuid(),
+  auto_id       uuid not null references autos(id) on delete cascade,
+  de_email      text not null,
+  para_email    text,                              -- vacío: cualquiera con el link puede aceptar (una sola vez)
+  token         text not null unique,
+  incluye       jsonb not null default '{}'::jsonb, -- { bitacora, vtv, foto }
+  estado        text not null default 'pendiente',  -- pendiente | aceptado | cancelado
+  nuevo_auto_id uuid,
+  creado        timestamptz not null default now(),
+  aceptado_en   timestamptz
+);
+create index if not exists traspasos_auto on traspasos(auto_id);
+alter table traspasos enable row level security;
