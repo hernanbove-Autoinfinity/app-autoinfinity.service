@@ -107,8 +107,8 @@ const TXT = { type: 'string' };
 const LISTA = { type: 'array', items: { type: 'string' } };
 const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
-  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT } };
-const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT } };
+  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT, agencia: { type: 'boolean' } } };
+const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT, agencia: { type: 'boolean' } } };
 // Infi única (botón del inicio): ella decide si es un problema (síntoma) o un presupuesto (trabajo que ya sabe)
 const ESQ_INFI = { type: 'object', properties: { ...ESQ_PROBLEMA.properties, detalle: TXT, mantenimiento: ESQ_PRESUPUESTO.properties.mantenimiento,
   clase: { type: 'string', enum: ['problema', 'presupuesto'] } } };
@@ -122,7 +122,10 @@ const ESQ_TABLERO = { type: 'object', properties: {
   nota: { type: 'string', description: 'si no se ve bien o es un parcial, qué tiene que hacer el cliente, en una frase' } }, required: ['km', 'esTotal'] };
 
 const BASE_INFI = 'Sos Infi, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
-  'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. Decí siempre "neumáticos", nunca "cubiertas" ni "gomas". ';
+  'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. Decí siempre "neumáticos", nunca "cubiertas" ni "gomas". ' +
+  'Autoinfinity además es una agencia de autos usados en Olivos: compra autos, vende autos y toma autos en consignación. Si el cliente quiere comprar, vender, cambiar ' +
+  'o dejar en consignación un auto, NUNCA digas que no vendemos autos: respondé en "pregunta" recomendándole con gusto la agencia Autoinfinity, en dos o tres frases ' +
+  '(que nos escriba por WhatsApp y que mire los autos en la web; los botones se los mostramos nosotros, no escribas números ni links), con "agencia": true y sin opciones. ';
 // Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
 const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto. ' +
   'Sí se cotiza: service (lo hacen los talleres oficiales), cambio de aceite y filtros (lubricentros), neumáticos, batería, pastillas o discos de freno, ' +
@@ -1028,6 +1031,14 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   // Foto: siempre el modelo bueno. Texto: el barato, y si sale grave se confirma con el bueno.
   let r = await ia(foto ? MODELO_BUENO() : MODELO_BARATO(), sis, msgs, 1500, esq);
   if (!foto && !r.pregunta && tipo !== 'presupuesto' && r.clase !== 'presupuesto' && r.urgencia === 'alta') r = await ia(MODELO_BUENO(), sis, msgs, 1500, esq);
+  // Quiere comprar, vender o consignar un auto: lo mandamos a la agencia y le avisamos a Hernán (es un cliente potencial)
+  if (r.agencia && r.pregunta) {
+    const u = await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null);
+    const dijo = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).slice(-3).join(' / ');
+    await avisarAdmins('Interesado en comprar o vender un auto (desde Infi)',
+      (u && u.nombre ? u.nombre + ' · ' : '') + email + '\nSu auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\nLe dijo a Infi: ' + dijo).catch(e => console.error(e));
+    return { pregunta: r.pregunta, opciones: [], agencia: datosAgencia() };
+  }
   if (r.pregunta && preguntas < 2) return { pregunta: r.pregunta, opciones: r.opciones || [] };
   if (r.pregunta) r = await ia(MODELO_BUENO(), sis + ' NO PREGUNTES MÁS, respondé el resultado final con lo que tengas.', msgs, 1500, esq);
 
@@ -1052,6 +1063,13 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable,
     fotos: ['service', 'distribucion'].includes(r.mantenimiento) ? '' : String(r.fotos || '').trim().slice(0, 200), nFotos: foto ? 1 : 0 } };
+}
+
+// Datos de la agencia para los botones (WhatsApp y web). Variables en Vercel: AGENCIA_WHATSAPP (ej 5491112345678) y AGENCIA_WEB.
+export function datosAgencia() {
+  const wa = String(process.env.AGENCIA_WHATSAPP || '').replace(/\D/g, '');
+  return { whatsapp: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, vengo de la app Autoinfinity Service. Quiero consultar por la compra o venta de un auto.') : '',
+    web: process.env.AGENCIA_WEB || 'https://www.autoinfinity.com.ar' };
 }
 
 // ================== FOTOS PARA EL TALLER ==================

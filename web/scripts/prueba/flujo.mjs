@@ -749,6 +749,13 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   infiIA = { clase: 'problema', titulo: 'Pierde agua', explicacion: 'Puede ser una manguera.', queHacer: 'No andes lejos.', urgencia: 'media', tipoTaller: 'mecánica', cotizable: false, trabajoTaller: 'revisar una pérdida de agua', fotos: '' };
   const r2 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'deja un charco abajo' }]);
   assert.equal(r2.caso.tipo, 'problema'); assert.equal(r2.caso.urgencia, 'media'); assert.equal(r2.caso.fotos, '');
+  infiIA = { pregunta: '¡Qué bueno! En Autoinfinity compramos, vendemos y tomamos autos en consignación. Escribinos y te ayudamos.', agencia: true };
+  process.env.AGENCIA_WHATSAPP = '+54 9 11 1234-5678'; const m0 = enviados.mails.length;
+  const r3 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'quiero comprar un auto nuevo' }]);
+  assert.ok(r3.agencia && r3.agencia.whatsapp.startsWith('https://wa.me/5491112345678') && /autoinfinity\.com\.ar/.test(r3.agencia.web), 'botones de la agencia');
+  assert.ok(!r3.caso, 'no se crea un pedido');
+  assert.ok(enviados.mails.slice(m0).some(m => /comprar o vender/.test(m.subject) && m.text.includes(W)), 'a Hernán le llega el interesado');
+  delete process.env.AGENCIA_WHATSAPP;
   infiIA = null;
   ok('Infi única: decide problema o presupuesto; pide fotos, se suben y le llegan al taller por un link firmado'); }
 

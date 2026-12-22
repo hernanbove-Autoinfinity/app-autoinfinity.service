@@ -1079,6 +1079,8 @@ function pintarInfi() {
   h += `<div class="bub infi">${intro}</div>`;
   INFI.charla.forEach((m, i) => {
     h += `<div class="bub ${m.rol}">${i === 0 && INFI.fotoUrl ? `<img src="${INFI.fotoUrl}" class="foto">` : ''}${esc(m.texto)}</div>`;
+    if (m.agencia) h += `<div style="margin:0 0 12px">${m.agencia.whatsapp ? `<a class="btn p" href="${esc(m.agencia.whatsapp)}" target="_blank" rel="noopener">💬 Escribir a Autoinfinity por WhatsApp</a>` : ''}
+      <a class="btn ${m.agencia.whatsapp ? 's' : 'p'}" href="${esc(m.agencia.web)}" target="_blank" rel="noopener">🚗 Ver los autos de Autoinfinity</a></div>`;
   });
   if (INFI.opciones.length) {
     h += `<div class="chips">` + INFI.opciones.map((o, i) => `<button class="chip" onclick="opcion(${i})">${esc(o)}</button>`).join('') + `</div>`;
@@ -1110,7 +1112,7 @@ function enviarInfi(b) {
   b.disabled = true; b.textContent = 'Infi está pensando…';
   llamar('hablarInfi', [INFI.autoId, INFI.tipo, INFI.charla, INFI.foto])
     .then(r => {
-      if (r.pregunta) { INFI.charla.push({ rol: 'infi', texto: r.pregunta }); INFI.opciones = r.opciones || []; pintarInfi(); }
+      if (r.pregunta) { INFI.charla.push({ rol: 'infi', texto: r.pregunta, ...(r.agencia ? { agencia: r.agencia } : {}) }); INFI.opciones = r.opciones || []; pintarInfi(); }
       else resultado(r.caso);
     })
     .catch(e => { INFI.charla.pop(); b.disabled = false; b.textContent = 'Enviar'; $('me').textContent = e.message; });
