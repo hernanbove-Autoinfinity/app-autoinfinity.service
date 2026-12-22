@@ -1188,7 +1188,8 @@ function pintarCaso(c) {
       ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
       : `<button class="p" onclick="confirmarPedido('${c.id}','${c.autoId}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
-  if ((c.estado === 'nuevo' || c.estado === 'cotizando') && !c.lista) h += bloqueFotos(c.id, c.nFotos || 0, '');
+  // Fotos: solo si ya mandó alguna (para sumar más). Un service o una distribución no las necesitan; si al taller le sirven, Infi las pide en el resultado.
+  if ((c.estado === 'nuevo' || c.estado === 'cotizando') && !c.lista && c.nFotos > 0 && !c.mantenimiento) h += bloqueFotos(c.id, c.nFotos, '');
   if (c.estado === 'cotizando') {
     h += `<div class="card"><b>Estamos consultando talleres cerca tuyo</b>
       <p class="mu">Las respuestas aparecen acá apenas llegan. El pedido se cierra el ${c.vence}.</p>

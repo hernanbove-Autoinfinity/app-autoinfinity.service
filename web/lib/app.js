@@ -1051,7 +1051,7 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     'Tipo: ' + tipo + '\nLo que contó: ' + descripcion + '\n\nInfi respondió: ' + explicacion + (r.queHacer ? '\nQué hacer: ' + r.queHacer : ''));
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable,
-    fotos: String(r.fotos || '').trim().slice(0, 200), nFotos: foto ? 1 : 0 } };
+    fotos: ['service', 'distribucion'].includes(r.mantenimiento) ? '' : String(r.fotos || '').trim().slice(0, 200), nFotos: foto ? 1 : 0 } };
 }
 
 // ================== FOTOS PARA EL TALLER ==================
