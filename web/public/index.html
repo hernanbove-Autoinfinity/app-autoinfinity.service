@@ -589,9 +589,11 @@ function formRevision(id) {
     <label>¿Cuáles hay que cambiar?</label>
     <div class="chips" id="rv-c">${ops.map(o => `<button class="chip${o[0] === '4' ? ' on' : ''}" onclick="RV_CUALES='${o[0]}';[...this.parentNode.children].forEach(x=>x.classList.toggle('on',x===this))">${o[1]}</button>`).join('')}</div>
     <label>Detalle (opcional)</label><input id="rv-d" placeholder="Ej: el delantero derecho">
-    <p class="mu">¿Cuándo? Como te lo dijeron. Con uno de los dos alcanza; te avisamos cuando se acerque.</p>
-    <label>Cambiarlos a los (km)</label><input id="rv-k" ${KMIN} placeholder="Ej: 75.000">
-    <label>o en (mes y año)</label><input id="rv-f" type="month">
+    <label style="margin-top:14px">¿Cuándo te dijeron que hay que cambiarlos?</label>
+    <p class="mu" style="margin:0 0 8px">Completá lo que te hayan dicho: los kilómetros, el mes, o las dos cosas. Con uno solo alcanza. Si te dijeron "ya", poné este mes.</p>
+    <label>A los kilómetros</label><input id="rv-k" ${KMIN} placeholder="Ej: 75.000 km">
+    <label>En el mes</label><input id="rv-f" type="month">
+    <p class="mu" style="margin:4px 0 0">Te avisamos cuando se acerque.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarRevision('${id}',this)">Guardar</button>`);
 }
