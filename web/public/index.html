@@ -1284,9 +1284,9 @@ function nuevoInfi(tipo, autoId, texto) {
 function pintarInfi() {
   const titulo = INFI.tipo === 'infi' ? 'Infi' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.tipo === 'infi'
-    ? 'Hola, soy Infi, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo, dictalo con el micrófono del teclado o mandame una foto.'
+    ? 'Hola, soy Infi, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo o mandame una foto.'
     : INFI.tipo === 'problema'
-    ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
+    ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo o mandame una foto (por ejemplo, de una luz del tablero).'
     : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
   let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Infi, la IA de Autoinfinity'}</small></div></div>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
@@ -1308,7 +1308,7 @@ function pintarInfi() {
       <label class="btnfile">${ico('camera')}Sacar o elegir una foto<input type="file" accept="image/*" class="hide" onchange="leerFoto(this)"></label>`;
   }
   const pre = INFI.texto || ''; INFI.texto = '';
-  h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá el micrófono del teclado para hablar">${esc(pre)}</textarea>
+  h += `<textarea id="tx" rows="3" placeholder="Escribí acá">${esc(pre)}</textarea>
     <div class="err" id="me"></div>
     <button class="p" id="env" onclick="enviarInfi(this)">Enviar</button>`;
   view(h);
