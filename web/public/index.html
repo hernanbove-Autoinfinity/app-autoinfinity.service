@@ -59,6 +59,7 @@ button:disabled{opacity:.6}
 .s{background:transparent;color:var(--tx);border:1px solid var(--ln);font-weight:500}
 .mini{width:auto;padding:8px 12px;font-size:14px;background:transparent;color:var(--tx);border:1px solid var(--ln)}
 .big{padding:20px;font-size:18px;font-weight:700;background:var(--tx);color:var(--bg);margin:0 0 10px}
+.big.faltan{background:#fff4e5;color:#8a4b00;border:1.5px solid #f0b35c;font-size:17px;padding:14px 16px}.big.faltan small{display:block;font-size:13px;font-weight:400;margin-top:3px}
 .big.infi{padding:20px 18px;font-size:20px;line-height:1.25}.big.infi small{display:block;font-size:14px;font-weight:400;opacity:.85;margin-top:6px;line-height:1.35}
 .alt{background:var(--card);color:var(--tx);border:1px solid var(--ln)}
 .rojo{background:var(--rojo);color:#fff}
@@ -204,7 +205,7 @@ window.addEventListener('popstate', () => {
   if (!p || p.inicio) { HIST = []; PANT = null; if (D && D.perfil) { SIN_NAV = true; home(); } return; }
   PANT = p; ENCASO = null; pintarVista(p.h, false);
 });
-function irInicio() { HIST = []; PANT = null; cargar(); }
+function irInicio() { SEGUIR_FALTAN = false; HIST = []; PANT = null; cargar(); }
 function cargando(t) { SIN_NAV = false; pintarVista('<p class="mu">' + (t || 'Cargando…') + '</p>', true); }
 function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
 function cerrar() { $('modal').classList.add('hide'); }
@@ -273,7 +274,38 @@ async function verificar(b) {
 }
 async function salir() { cerrar(); await SB.auth.signOut(); login(); }
 function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso')); }); }
-function setD(d) { D = d; cerrar(); home(); }
+function setD(d) { D = d; cerrar(); home(); if (SEGUIR_FALTAN) siguienteFalta(); }
+// ===== Datos que faltan: un botón en el inicio que lleva a completarlos uno por uno. Si está todo, no aparece.
+let SEGUIR_FALTAN = false;
+function datosFaltantes() {
+  const L = [];
+  D.autos.forEach(a => {
+    const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
+    const faltaMant = ['service', 'cubiertas'].concat(a.distribucion === 'cadena' ? [] : ['distribucion']).some(t => m[t] && m[t].estado === 'sinDato');
+    if (faltaMant) L.push({ ic: '🔧', t: 'Último service, distribución y neumáticos' + n, f: `preguntasMant('${a.id}')` });
+    if (!a.patente) L.push({ ic: '🔢', t: 'Patente' + n, f: `formEditarAuto('${a.id}')` });
+    if (!a.vtvVence) L.push({ ic: '🧾', t: 'Vencimiento de la VTV' + n, f: `formVenc('vtv','${a.id}')` });
+    if (!a.seguroVence) L.push({ ic: '🛡️', t: 'Vencimiento del seguro' + n, f: `formVenc('seguro','${a.id}')` });
+    if (!a.radicacion) L.push({ ic: '💳', t: 'Dónde está radicado (para la patente)' + n, f: `formPatente('${a.id}')` });
+  });
+  if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: '🪪', t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
+  return L;
+}
+function verFaltan() {
+  const L = datosFaltantes();
+  if (!L.length) { SEGUIR_FALTAN = false; return irInicio(); }
+  SEGUIR_FALTAN = true;
+  view(`<div class="top">${volver()}</div><h2>Faltan cargar datos</h2>
+    <p class="mu" style="margin-top:-8px">Con estos datos te avisamos a tiempo de cada cosa. Tocá uno, cargalo, y seguimos con el próximo.</p>
+    <div class="sem">${L.map(x => semRow(x.ic, 'gris', x.t, 'Falta cargar', x.f)).join('')}</div>
+    <button class="p" onclick="${L[0].f}">Empezar</button>`);
+}
+// Después de guardar uno, vuelve a la lista (o avisa que está todo)
+function siguienteFalta() {
+  if (datosFaltantes().length) return verFaltan();
+  SEGUIR_FALTAN = false;
+  abrir(`<h2>¡Listo!</h2><p>Ya cargaste todos los datos. Desde ahora te avisamos a tiempo de cada cosa.</p><button class="p" onclick="cerrar()">Genial</button>`);
+}
 function pedirNombre() {
   abrir(`<h2>¡Bienvenido!</h2><p class="mu">¿Cómo te llamás?</p>
     <input id="pn1" placeholder="Tu nombre" autocomplete="given-name">
@@ -293,6 +325,8 @@ function home() {
       ${(D.archivados || []).length ? `<button class="s" style="margin-top:8px" onclick="verArchivados()">Ver autos archivados (${D.archivados.length})</button>` : ''}</div>`;
   }
   D.autos.forEach(a => { h += heroAuto(a); });
+  const faltan = datosFaltantes().length;
+  if (faltan) h += `<button class="big faltan" onclick="verFaltan()">📝 Faltan cargar datos (${faltan})<small>Tocá y completalos uno por uno</small></button>`;
   if (D.autos.length) h += semaforo();
   h += `<button class="big infi" onclick="nuevoInfi('infi')">🤖 Hablá con Infi<small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></button>
     <div class="pie"><button class="s" onclick="verHistorial()">Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
@@ -511,7 +545,7 @@ function formEditarAuto(id) {
     <label>Dirección del auto (para buscar talleres cerca)</label><input id="ea-d" value="${esc(a.direccion || '')}" placeholder="Calle, número y localidad">
     <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, redondeá la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
     <div class="err" id="me"></div>
-    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,motor:$('ea-m').value,direccion:$('ea-d').value}],d=>{setD(d);verAuto('${id}')},'me',this)">Guardar</button>`);
+    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,motor:$('ea-m').value,direccion:$('ea-d').value}],d=>{const seguir=SEGUIR_FALTAN;setD(d);if(!seguir)verAuto('${id}')},'me',this)">Guardar</button>`);
 }
 
 // ================= VENCIMIENTOS =================
@@ -744,7 +778,7 @@ function formPatente(autoId) {
     ${a.radicacion === 'otro' ? '<p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia. Consultá en la web de tu municipio o provincia.</p>' : ''}`);
 }
 function radicacion(autoId, r, b, para) {
-  run('guardarRadicacion', [{ autoId, radicacion: r }], d => { setD(d); if (para === 'vtv') formTurnoVtv(autoId); else formPatente(autoId); }, 'me', b);
+  run('guardarRadicacion', [{ autoId, radicacion: r }], d => { const seguir = SEGUIR_FALTAN; setD(d); if (seguir) return; if (para === 'vtv') formTurnoVtv(autoId); else formPatente(autoId); }, 'me', b);
 }
 // ---- Cotizaciones de seguro: 1) pedido (sin contacto) -> 2) PDF en la app -> 3) "más info o asegurar" (ahí sí se pasa el contacto)
 // Comparador de cotizaciones: una tarjeta por opción, la más barata primero, con filtros
@@ -818,7 +852,7 @@ function enviarMasInfo(id, opcion, b) {
       abrir(`<h2>¡Listo!</h2><p>Le pasamos tu contacto al productor. Te va a escribir o llamar de parte de Autoinfinity.</p><button class="p" onclick="cerrar()">Entendido</button>`); }, 'me', b);
 }
 function guardarVenc(tipo, autoId, b) {
-  run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], d => { setD(d); if (tipo !== 'seguro') verVencimientos(); }, 'me', b);
+  run('guardarVencimiento', [{ tipo, autoId, fecha: $('vf').value }], d => { const seguir = SEGUIR_FALTAN; setD(d); if (!seguir && tipo !== 'seguro') verVencimientos(); }, 'me', b);
 }
 
 // ================= BIENVENIDA E INSTALACIÓN =================
