@@ -181,29 +181,41 @@ async function idsDeMisAutos(email) {
   return (await q(db().from('auto_usuarios').select('auto_id').eq('email', email))).map(x => x.auto_id);
 }
 
+// El usuario (la primera vez se crea)
+async function usuarioDe(email) {
+  let u = await q(db().from('usuarios').select('*').eq('email', email).maybeSingle());
+  if (!u) { await asegurarUsuario(email); u = (await q(db().from('usuarios').select('*').eq('email', email).maybeSingle())) || {}; }
+  return u;
+}
+// Una consulta opcional: si falla (tabla que todavía no está, etc.) la app sigue andando
+const opcional = p => Promise.resolve(p).then(r => r || { data: [] }, e => { console.error('inicio (opcional)', e); return { data: [] }; });
+
 export async function inicio(email) {
-  await asegurarUsuario(email);
-  await revisarVencidos().catch(e => console.error('revisarVencidos', e));
-  const u = (await q(db().from('usuarios').select('*').eq('email', email).maybeSingle())) || {};
-  const todos = await misAutos(email);
+  // Velocidad: todo lo que no depende de otra cosa se pide a la vez, no una consulta atrás de la otra
+  const [u, , todos] = await Promise.all([
+    usuarioDe(email),
+    revisarVencidos().catch(e => console.error('revisarVencidos', e)),
+    misAutos(email)
+  ]);
   const autos = todos.filter(ACTIVO), archivados = todos.filter(a => !ACTIVO(a));
   const ids = autos.map(a => a.id);
-  // Traspasos pendientes (el comprador todavía no aceptó)
-  try {
-    const tp = ids.length ? await db().from('traspasos').select('id,auto_id,token,para_email,creado').in('auto_id', ids).eq('estado', 'pendiente') : { data: [] };
-    for (const a of autos) { const x = (tp.data || []).find(r => r.auto_id === a.id); a.traspaso = x ? { id: x.id, token: x.token, paraEmail: x.para_email || '', fecha: fd(x.creado) } : null; }
-  } catch (e) { console.error('traspasos', e); }
-  // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
-  try {
-    const fr = ids.length ? await db().storage.from('fotos').createSignedUrls(ids.map(rutaFotoAuto), 3600) : { data: [] };
-    for (const a of autos) { const x = (fr.data || []).find(r => r && r.path === rutaFotoAuto(a.id) && !r.error); a.fotoUrl = x && x.signedUrl ? x.signedUrl : ''; }
-  } catch (e) { console.error('Fotos de autos', e); }
-  // Cotizaciones de seguro (si la tabla todavía no existe, la app sigue andando)
-  const sp = ids.length ? await db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false }) : { data: [] };
+  const nada = { data: [] };
+  const casosDe = cols => q(db().from('casos').select(cols).in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50));
+  const [tp, fr, sp, casos] = await Promise.all([
+    // Traspasos pendientes (el comprador todavía no aceptó)
+    ids.length ? opcional(db().from('traspasos').select('id,auto_id,token,para_email,creado').in('auto_id', ids).eq('estado', 'pendiente')) : nada,
+    // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
+    ids.length ? opcional(db().storage.from('fotos').createSignedUrls(ids.map(rutaFotoAuto), 3600)) : nada,
+    // Cotizaciones de seguro
+    ids.length ? opcional(db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false })) : nada,
+    ids.length ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,mantenimiento,cotizaciones(count)')
+      .catch(e => /column|schema cache/i.test(e.message || '') ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)') : Promise.reject(e)) : []
+  ]);
+  for (const a of autos) {
+    const x = (tp.data || []).find(r => r.auto_id === a.id); a.traspaso = x ? { id: x.id, token: x.token, paraEmail: x.para_email || '', fecha: fd(x.creado) } : null;
+    const y = (fr.data || []).find(r => r && r.path === rutaFotoAuto(a.id) && !r.error); a.fotoUrl = y && y.signedUrl ? y.signedUrl : '';
+  }
   for (const a of autos) { const x = (sp.data || []).find(r => r.auto_id === a.id); a.seguroPedido = x ? { id: x.id, estado: x.estado === 'revision' ? 'pedido' : x.estado, cotizadoDias: x.cotizado_en ? Math.round((Date.now() - new Date(x.cotizado_en)) / 864e5) : null } : null; }
-  const casos = ids.length ? await q(db().from('casos')
-    .select('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)')
-    .in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50)) : [];
   const activos = casos.map(c => ({ c, n: (c.cotizaciones && c.cotizaciones[0] && c.cotizaciones[0].count) || 0 }))
     .filter(({ c, n }) => c.estado === 'cotizando' || (c.estado === 'listo' && (n || (c.modo === 'lista' && Date.now() - new Date(c.fecha) < 3 * 864e5))) || (c.estado === 'elegido' && !c.calificacion))
     .map(({ c, n }) => {
@@ -214,9 +226,9 @@ export async function inicio(email) {
       return { id: c.id, titulo: c.titulo, estadoTexto: t, grupo, modo: c.modo, venceMs: c.vence ? new Date(c.vence).getTime() : 0 };
     });
   // Si ya hay un pedido en marcha para ese mantenimiento, no se le sigue recomendando "pedí presupuestos"
-  const enMarcha = activos.length ? await db().from('casos').select('id,auto_id,tipo,mantenimiento').in('id', activos.map(x => x.id)) : { data: [] };
+  const idsActivos = new Set(activos.map(x => x.id));
   for (const a of autos) {
-    const ya = (enMarcha.data || []).filter(c => c.auto_id === a.id).map(c => c.mantenimiento || (c.tipo === 'service' ? 'service' : ''));
+    const ya = casos.filter(c => idsActivos.has(c.id) && c.auto_id === a.id).map(c => c.mantenimiento || (c.tipo === 'service' ? 'service' : ''));
     a.recs = (a.recs || []).filter(r => !ya.includes(r.tipo));
   }
   return {
@@ -566,8 +578,7 @@ const calcularAuto = async a => { await conFichas([a]); return calcular(a, await
 async function misAutos(email) {
   const filas = await q(db().from('auto_usuarios').select('autos(*)').eq('email', email));
   const autos = filas.map(x => x.autos).filter(Boolean).sort((a, b) => new Date(a.creado) - new Date(b.creado));
-  const mant = await traerMant(autos.map(a => a.id));
-  await conFichas(autos);
+  const [mant] = await Promise.all([traerMant(autos.map(a => a.id)), conFichas(autos)]);
   return autos.map(a => calcular(a, mant.filter(m => m.auto_id === a.id)));
 }
 async function autoDe(email, id, { congelado } = {}) {
@@ -767,7 +778,7 @@ export async function editarAuto(email, autoId, d) {
     let r = await db().from('autos').update(cambios).eq('id', a.id);
     if (faltaColumna(r) && ('motor' in cambios)) { delete cambios.motor; delete cambios.ficha_id; r = Object.keys(cambios).length ? await db().from('autos').update(cambios).eq('id', a.id) : { error: null }; }
     if (r.error) throw new Error(r.error.message);
-    if (cambios.ficha_id === null) { Object.assign(a, cambios); await fichaPara(a, true).catch(e => console.error('Ficha', e)); }
+    if (cambios.ficha_id === null) { Object.assign(a, cambios); await fichaPara(a, false).catch(e => console.error('Ficha', e)); }
   }
   return inicio(email);
 }
@@ -900,7 +911,8 @@ const SIS_DISTRIBUCION = 'Sos mecánico en Argentina. Decís si el motor de este
 // ¿Este auto tiene correa o cadena de distribución? Infi lo deduce por marca, modelo y año; si duda, se le pregunta al cliente
 export async function preguntasAuto(email, autoId) {
   const a = await autoDe(email, autoId);
-  await fichaPara(a, true).catch(e => console.error('Ficha', e));   // una sola vez por modelo y motor: después sirve para todos
+  // Si ya hay ficha de ese modelo, se usa al toque. Si no, se arma por atrás (armarFicha) para no hacer esperar al cliente.
+  const ficha = await fichaPara(a, false).catch(e => { console.error('Ficha', e); return null; });
   let tipo = a.distribucion || '';
   if (!tipo) {
     try {
@@ -911,7 +923,13 @@ export async function preguntasAuto(email, autoId) {
       if (tipo !== 'no_se') await db().from('autos').update({ distribucion: tipo }).eq('id', autoId);
     } catch (e) { tipo = 'no_se'; }
   }
-  return { distribucion: tipo || 'no_se' };
+  return { distribucion: tipo || 'no_se', faltaFicha: !ficha };
+}
+// Arma la ficha del modelo con Infi (tarda unos segundos): la app lo pide por atrás, sin hacer esperar a nadie
+export async function armarFicha(email, autoId) {
+  const a = await autoDe(email, autoId);
+  const f = await fichaPara(a, true).catch(e => { console.error('Ficha', e); return null; });
+  return { ok: !!f };
 }
 
 const fechaMes = v => {   // acepta AAAA-MM o AAAA-MM-DD; no puede ser futura

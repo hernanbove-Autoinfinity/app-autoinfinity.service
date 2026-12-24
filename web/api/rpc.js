@@ -21,16 +21,26 @@ const CON_SESION = [
   'pedirCotizaciones', 'verTalleres', 'verCaso', 'elegirTaller', 'cortarCaso', 'modificarPedido', 'calificar', 'historial', 'enviarContacto',
   'panelAdmin', 'marcarEnvio', 'reenviarWhatsApp', 'cargarRespuesta', 'agregarTallerManual', 'marcarLista', 'marcarAvisado',
   'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos','borrarAuto','editarAuto','archivarAuto','activarAuto','crearTraspaso','cancelarTraspaso','verTraspaso','aceptarTraspaso','subirFotoAuto','quitarFotoAuto','guardarVencimiento','guardarRadicacion','pedirCotizacionSeguro','verCotizacionSeguro','subirCotizacionSeguro','releerCotizacionSeguro','verPdfSeguroAdmin','publicarCotizacionSeguro','pedirMasInfoSeguro','cambiarRubroTaller','editarContactoTaller',
-  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora', 'casoGomerias', 'cargarRevision', 'verComprobante', 'subirFotosCaso', 'panelFichas', 'guardarFicha'
+  'preguntasAuto', 'guardarMantenimientos', 'agregarBitacora', 'borrarBitacora', 'casoGomerias', 'cargarRevision', 'verComprobante', 'subirFotosCaso', 'panelFichas', 'guardarFicha', 'armarFicha'
 ];
 
+// Quién es: se le pregunta a Supabase y se recuerda unos minutos, así cada pantalla no paga ese viaje de ida y vuelta.
+// Nunca más allá del vencimiento de la propia sesión.
+const QUIEN = new Map();
 async function quienEs(req) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) return null;
+  const ahora = Date.now(), c = QUIEN.get(token);
+  if (c && c.hasta > ahora) return c.email;
   const { data, error } = await db().auth.getUser(token);
-  if (error || !data || !data.user || !data.user.email) return null;
-  return data.user.email.toLowerCase();
+  if (error || !data || !data.user || !data.user.email) { QUIEN.delete(token); return null; }
+  const email = data.user.email.toLowerCase();
+  let vence = 0;
+  try { vence = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).exp * 1000; } catch (e) {}
+  if (QUIEN.size > 500) QUIEN.clear();
+  if (vence > ahora) QUIEN.set(token, { email, hasta: Math.min(ahora + 5 * 60e3, vence) });
+  return email;
 }
 
 export default async function handler(req, res) {

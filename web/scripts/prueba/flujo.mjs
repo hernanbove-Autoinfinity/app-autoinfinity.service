@@ -765,7 +765,10 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   let ia0 = iaLlamadas, m0 = enviados.mails.length;
   let d = await app.agregarAuto(F, { marca: 'RENAULT', modelo: 'SANDERO', anio: '2015', patente: 'NOP123', km: 90000, direccion: 'Av. Maipú 3000, Olivos' });
   const id1 = d.autos.at(-1).id;
-  await app.preguntasAuto(F, id1);
+  const pq = await app.preguntasAuto(F, id1);
+  assert.equal(pq.faltaFicha, true, 'las preguntas no esperan a la ficha: se arma por atrás');
+  assert.equal(dbf.T.fichas.filter(x => x.modelo === 'SANDERO').length, 0);
+  ia0 = iaLlamadas; await app.armarFicha(F, id1);
   assert.equal(iaLlamadas, ia0 + 1, 'una consulta a Infi para armar la ficha');
   assert.ok(enviados.mails.slice(m0).some(m => /Ficha nueva para revisar/.test(m.subject)), 'a Hernán le llega la ficha para revisar');
   const fi = dbf.T.fichas.find(x => x.modelo === 'SANDERO'); assert.equal(fi.estado, 'revisar'); assert.equal(fi.motor, '1.6 8v');
@@ -775,8 +778,9 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   // Otro cliente con el mismo modelo: no se consulta de nuevo
   ia0 = iaLlamadas;
   d = await app.agregarAuto('otrofichas@x.com', { marca: 'Renault', modelo: 'Sandero', anio: '2017', patente: 'NOP124', km: 50000, direccion: 'Av. Maipú 3000, Olivos' });
-  await app.preguntasAuto('otrofichas@x.com', d.autos.at(-1).id);
-  assert.equal(iaLlamadas, ia0, 'la ficha ya existía: no se gasta otra consulta');
+  const pq2 = await app.preguntasAuto('otrofichas@x.com', d.autos.at(-1).id);
+  assert.equal(pq2.faltaFicha, false); assert.equal(pq2.distribucion, 'correa', 'la ficha ya dice que es a correa');
+  assert.equal(iaLlamadas, ia0, 'la ficha ya existía: no se gasta ninguna consulta');
   assert.equal(dbf.T.autos.find(x => x.id === d.autos.at(-1).id).ficha_id, fi.id);
   // Hernán la aprueba corrigiendo números
   await assert.rejects(app.panelFichas(F), 'solo el admin ve las fichas');
@@ -788,7 +792,7 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.equal(a1.mant.distribucion.ivKm, 80000, 'aprobada: se usa lo de la ficha'); assert.equal(a1.mant.service.ivKm, 15000);
   // Con motor distinto, ficha propia
   fichaIA = { ...fichaIA, motor: '1.6 16v', distribucion: 'cadena' };
-  d = await app.editarAuto(F, id1, { motor: '1.6 16V' });
+  d = await app.editarAuto(F, id1, { motor: '1.6 16V' }); await app.armarFicha(F, id1);
   assert.notEqual(dbf.T.autos.find(x => x.id === id1).ficha_id, fi.id, 'otro motor: otra ficha');
   assert.equal(dbf.T.fichas.filter(x => x.modelo === 'SANDERO').length, 2);
   fichaIA = { motor: '1.6 16v', anioDesde: 2010, anioHasta: 2020, distribucion: 'correa', distKm: 0, distMeses: 0, serviceKm: 0, serviceMeses: 0, nota: '' };

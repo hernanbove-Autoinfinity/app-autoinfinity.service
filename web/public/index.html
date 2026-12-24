@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Autoinfinity Service</title>
-<meta name="theme-color" content="#1d1d1f">
+<meta name="theme-color" content="#EEF0F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C0D10" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Service">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -12,110 +14,231 @@
 <link rel="icon" href="/icono-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-/* Colores de la marca: gris oscuro y rojo */
-:root{--bg:#f5f5f6;--card:#fff;--tx:#1d1d1f;--mu:#6e6e73;--ac:#d7101f;--pri:#2c2c2e;--ln:#e4e4e7;--wa:#b25a00;--rojo:#c40d1a}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--card:#1c1c1e;--tx:#f2f2f2;--mu:#9a9aa0;--ac:#ff3b45;--pri:#48484a;--ln:#2c2c2e;--wa:#ffb340;--rojo:#ff5b5b}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px -apple-system,system-ui,sans-serif;line-height:1.4;-webkit-text-size-adjust:100%}
-.w{max-width:480px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom))}
-h1{font-size:22px;margin:0}
-h2{font-size:20px;margin:6px 0 14px}
+/* ===== Autoinfinity Service · sistema visual "Tablero" =====
+   Tipografía: Archivo (Omnibus-Type, Buenos Aires): una sola familia, con ancho variable para títulos, números y patentes.
+   Color: grafito y niebla. El rojo es la marca y "atención": nunca un botón común.
+   Radios con jerarquía: tablero 24, tarjetas 20, botones 14, etiquetas en píldora. */
+@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-style:normal;font-display:swap}
+:root{
+  color-scheme:light;
+  --bg:#EEF0F3;--card:#fff;--tx:#16181D;--mu:#5C6370;--ln:#DCE0E6;--in:#F5F6F8;
+  --pri:#16181D;--pri-tx:#fff;
+  --panel:#16181D;--panel2:#272B33;--panel-tx:#F4F5F7;--panel-mu:#A6ACB8;
+  --marca:#E0302A;--ac:#C8241B;--rojo:#C8241B;--wa:#B26205;--ok:#157A4C;
+  --t-rojo:#FCECEA;--t-wa:#FFF4E0;--t-ok:#E5F4EB;--t-gris:#F0F2F5;
+  --l-rojo:#F3C9C4;--l-wa:#F0D9A9;--l-ok:#BFE0CC;
+  --sombra:0 1px 2px rgba(22,24,29,.04),0 10px 24px -18px rgba(22,24,29,.28);
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#0C0D10;--card:#17191E;--tx:#F1F2F4;--mu:#9AA1AD;--ln:#292D35;--in:#101216;
+  --pri:#F1F2F4;--pri-tx:#101216;
+  --panel:#1B1E24;--panel2:#2B2F38;
+  --ac:#FF7B6F;--rojo:#FF7B6F;--wa:#F2AA45;--ok:#4FC48D;
+  --t-rojo:rgba(255,123,111,.13);--t-wa:rgba(242,170,69,.13);--t-ok:rgba(79,196,141,.13);--t-gris:#23262D;
+  --l-rojo:rgba(255,123,111,.3);--l-wa:rgba(242,170,69,.3);--l-ok:rgba(79,196,141,.3);
+  --sombra:none;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--tx);font:400 16px/1.45 Archivo,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+.w{max-width:480px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(112px + env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.08;font-weight:650;font-stretch:108%;letter-spacing:-.022em;margin:0}
+h2{font-size:25px;line-height:1.15;font-weight:650;font-stretch:108%;letter-spacing:-.018em;margin:6px 0 14px}
+h3{font-size:17px;font-weight:650;margin:16px 0 6px}
 p{margin:8px 0}
-.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px;min-height:40px}
-.marca{display:flex;align-items:center;gap:8px;font-weight:700;font-size:19px}
-.fotoauto{display:block;width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:12px;cursor:pointer}
-.mini.chico{display:inline-block;padding:5px 10px;font-size:12px;color:var(--mu);border-radius:14px}
+b,strong{font-weight:650}
+a{color:var(--ac);text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.hide{display:none!important}
+.tap{cursor:pointer}
+.mu{color:var(--mu);font-size:14px}
+.err{color:var(--rojo);font-size:14px;font-weight:500;margin-bottom:8px}
+.err:empty{display:none}
+.fila{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+/* Íconos: trazo único, heredan el color del texto */
+.i{width:1.25em;height:1.25em;flex:none;display:inline-block;vertical-align:-.27em;margin-right:.45em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Encabezado */
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;min-height:42px}
+.top.centro{justify-content:center;margin:8px 0 20px}
 .marca img{height:44px;width:auto;display:block}
-/* Inicio: tarjeta del auto y semáforo (un renglón por tema, un punto de color) */
-.hero .nom{font-size:17px;font-weight:600}
-.hero .km{font-size:38px;margin-top:2px}
-.hero .pat{font-size:13px;letter-spacing:.5px}
-.sem{background:var(--card);border:1px solid var(--ln);border-radius:18px;margin-bottom:12px;overflow:hidden}
-.sem .it{display:flex;align-items:center;gap:12px;padding:15px 16px;border-top:1px solid var(--ln);cursor:pointer}
+.top.centro .marca img{height:58px}
+/* Botones */
+button,.btn{font:inherit;color:inherit;border:0;border-radius:14px;padding:15px 16px;width:100%;cursor:pointer;display:block;text-align:center;text-decoration:none;touch-action:manipulation;transition:transform .08s ease,opacity .15s ease}
+button:active,.btn:active,.tap:active,.sem .it:active,.linea:active{transform:scale(.985)}
+button:disabled{opacity:.55}
+.btn{margin-bottom:10px;font-weight:600}
+.p{background:var(--pri);color:var(--pri-tx);font-weight:600;font-size:16.5px}
+.s{background:var(--card);color:var(--tx);border:1px solid var(--ln);font-weight:550}
+.alt{background:var(--card);color:var(--tx);border:1px solid var(--ln)}
+.rojo{background:var(--marca);color:#fff;font-weight:600}
+.mini{width:auto;padding:9px 14px;font-size:14.5px;font-weight:550;background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:999px}
+.mini.nav{display:inline-flex;align-items:center;padding:9px 16px 9px 9px}
+.mini.nav .i{margin-right:.15em;vertical-align:0}
+.mini.chico{display:inline-block;padding:5px 11px;font-size:12.5px;color:var(--mu)}
+.row{display:flex;gap:8px;margin-top:10px}
+.row button,.row .btn{padding:12px;font-size:15px;margin:0;flex:1}
+.spin{display:inline-block;width:1em;height:1em;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;vertical-align:-.14em;margin-right:.5em;animation:gira .7s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+/* Tablero del auto: el protagonista del inicio */
+.hero{background:var(--panel);color:var(--panel-tx);border-radius:24px;margin-bottom:12px;overflow:hidden;box-shadow:0 18px 30px -20px rgba(22,24,29,.6)}
+.hero .cu{padding:18px 18px 16px}
+.hero .fotoauto{height:172px;border-radius:0;margin:0}
+.hero .fila{align-items:center}
+.hero .nom{font-size:20px;line-height:1.2;font-weight:650;font-stretch:106%;letter-spacing:-.012em;min-width:0}
+.an{font-weight:450;opacity:.62}
+.odo{display:flex;align-items:flex-end;gap:4px;margin:16px 0 14px;font-variant-numeric:tabular-nums}
+.odo b{width:32px;height:46px;border-radius:8px;background:var(--panel2);box-shadow:inset 0 1px 0 rgba(255,255,255,.07);display:grid;place-items:center;font-size:28px;font-weight:600;font-stretch:104%;line-height:1}
+.odo i{width:5px}
+.odo span{font-size:15px;font-weight:500;color:var(--panel-mu);margin:0 0 5px 6px}
+.hero .pie2{font-size:13.5px;color:var(--panel-mu);gap:12px}
+.hero .ver{display:inline-flex;align-items:center;color:var(--panel-tx);font-weight:600;white-space:nowrap}
+.hero .ver .i{margin:0 -4px 0 2px;width:1.15em;height:1.15em;vertical-align:0}
+.hero .avi{color:#FFB4AB;font-weight:600}
+.hero .avi .i{margin-right:.3em}
+.hero .p{background:#F4F5F7;color:#16181D;margin-top:16px}
+.hero .nota{background:var(--panel2);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--panel-tx);margin-top:12px}
+.hero.vacio .cu{padding:22px 20px 20px}
+.hero.vacio .car{width:48px;height:48px;border-radius:14px;background:var(--panel2);display:grid;place-items:center;margin-bottom:14px}
+.hero.vacio .car .i{margin:0;width:26px;height:26px}
+.hero.vacio b{display:block;font-size:22px;font-stretch:106%;letter-spacing:-.015em}
+.hero.vacio p{color:var(--panel-mu);font-size:15px;margin:6px 0 0}
+/* Patente dibujada como chapa: la nueva (AB 123 CD) blanca con franja azul; la vieja (ABC 123) negra */
+.pat{display:inline-flex;flex-direction:column;flex:none;border-radius:5px;overflow:hidden;background:#fff;color:#15171B;border:1.5px solid #15171B;font-size:14px;line-height:1;font-weight:700;font-stretch:78%;letter-spacing:.07em;white-space:nowrap;vertical-align:middle;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
+.pat>span{padding:3px 7px 3px 8px}
+.pat.mer::before{content:'';height:5px;background:#2356B3}
+.pat.vie{background:#15171B;color:#fff;border-color:#15171B;box-shadow:0 0 0 1px rgba(255,255,255,.45)}
+.pat.vie>span{padding:5px 7px 5px 8px}
+/* Semáforo: un renglón por tema y un punto de color */
+.sem{background:var(--card);border:1px solid var(--ln);border-radius:20px;margin-bottom:12px;overflow:hidden;box-shadow:var(--sombra)}
+.sem .it{display:flex;align-items:center;gap:13px;padding:14px 14px 14px 16px;border-top:1px solid var(--ln);cursor:pointer}
 .sem .it:first-child{border-top:0}
-.sem .ic{font-size:22px;width:30px;text-align:center;flex:none}
+.sem .ic{width:40px;height:40px;border-radius:12px;background:var(--t-gris);display:grid;place-items:center;flex:none}
+.sem .ic .i{margin:0;width:21px;height:21px}
 .sem .tt{flex:1;min-width:0}
-.sem .tt b{display:block;font-size:16px}
+.sem .tt b{display:block;font-size:16px;font-weight:600}
 .sem .tt span{display:block;font-size:14px;color:var(--mu);margin-top:1px}
 .sem .tt span.urg{color:var(--rojo);font-weight:600}
-.sem .tt span.ok{color:#1a8f3c;font-weight:600}
-.sem .chev{color:var(--mu);font-size:20px;flex:none}
-.dot{width:10px;height:10px;border-radius:50%;flex:none}
-.dot.r{background:var(--rojo)}.dot.a{background:var(--wa)}.dot.v{background:#1a8f3c}.dot.g{background:var(--ln)}
-.sem .cab{padding:12px 16px 0;font-weight:600;font-size:15px;color:var(--mu)}
-.menu .btn{text-align:left;padding:14px 16px;margin-bottom:8px;font-weight:500}
-.top.centro{justify-content:center;margin:4px 0 18px}
-.top.centro .marca img{height:64px}
-.card{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-bottom:12px}
-.tap{cursor:pointer}
-.km{font-size:34px;font-weight:700;letter-spacing:-.5px}
-.mu{color:var(--mu);font-size:14px}
+.sem .tt span.ok{color:var(--ok);font-weight:600}
+.sem .chev{color:var(--mu);opacity:.75;flex:none;display:grid}
+.sem .chev .i{margin:0;width:18px;height:18px}
+.sem .cab{padding:14px 16px 2px;font-weight:600;font-size:14px;color:var(--mu)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;margin:0 4px}
+.dot.r{background:var(--marca);box-shadow:0 0 0 4px var(--t-rojo)}
+.dot.a{background:#E08A00;box-shadow:0 0 0 4px var(--t-wa)}
+.dot.v{background:#1E9E62;box-shadow:0 0 0 4px var(--t-ok)}
+.dot.g{background:var(--ln)}
+/* Tarjetas */
+.card{background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:18px;margin-bottom:12px;box-shadow:var(--sombra)}
+.card .card{box-shadow:none}
+.card h2{font-size:21px}
+.card>b+.linea{margin-top:10px}
+button+.card,.btn+.card,.p+.sem{margin-top:12px}
+.km{font-size:34px;font-weight:650;font-stretch:104%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fotoauto{display:block;width:100%;height:180px;object-fit:cover;border-radius:16px;margin-bottom:12px;cursor:pointer}
 .bar{height:8px;background:var(--ln);border-radius:4px;margin:14px 0 10px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
-button,.btn{font:inherit;border:0;border-radius:14px;padding:14px;width:100%;cursor:pointer;display:block;text-align:center;text-decoration:none}
-button:disabled{opacity:.6}
-.btn{margin-bottom:10px;font-weight:600}
-.p{background:var(--pri);color:#fff;font-weight:600}
-.s{background:transparent;color:var(--tx);border:1px solid var(--ln);font-weight:500}
-.mini{width:auto;padding:8px 12px;font-size:14px;background:transparent;color:var(--tx);border:1px solid var(--ln)}
-.big{padding:20px;font-size:18px;font-weight:700;background:var(--tx);color:var(--bg);margin:0 0 10px}
-.big.faltan{background:#fff4e5;color:#8a4b00;border:1.5px solid #f0b35c;font-size:17px;padding:14px 16px}.big.faltan small{display:block;font-size:13px;font-weight:400;margin-top:3px}
-.big.infi{padding:20px 18px;font-size:20px;line-height:1.25}.big.infi small{display:block;font-size:14px;font-weight:400;opacity:.85;margin-top:6px;line-height:1.35}
-.alt{background:var(--card);color:var(--tx);border:1px solid var(--ln)}
-.rojo{background:var(--rojo);color:#fff}
-.row{display:flex;gap:8px;margin-top:10px}
-.row button,.row .btn{padding:11px;font-size:15px;margin:0;flex:1}
-input,textarea,select{font:inherit;font-size:16px;width:100%;padding:13px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);margin-bottom:10px}
-.codigo{font-size:28px;letter-spacing:10px;text-align:center;font-weight:700}
-label{font-size:14px;color:var(--mu);display:block;margin-bottom:4px}
-.aviso{border-left:4px solid var(--wa);padding:10px 12px;margin-top:12px;background:var(--bg);border-radius:8px;font-size:15px}
-.aviso a{color:var(--ac);font-weight:600}
-.alerta{border-left:4px solid var(--rojo);background:var(--card);padding:12px 14px;border-radius:10px;margin-bottom:12px}
-.badge{display:inline-block;color:#fff;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:700}
-.err{color:var(--rojo);font-size:14px;min-height:20px;margin-bottom:6px}
-.hide{display:none!important}
-#btn-inicio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;width:60px;height:60px;border-radius:50%;padding:0;margin:0;background:var(--pri);color:#fff;border:0;box-shadow:0 2px 10px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;line-height:1}
-#btn-inicio span{font-size:10px;font-weight:600;margin-top:1px}
-.bub{padding:12px 14px;border-radius:16px;margin:8px 0;max-width:88%}
-.bub.infi{background:var(--card);border:1px solid var(--ln)}
-.bub.cliente{background:var(--ac);color:#fff;margin-left:auto}
-.foto{max-width:100%;border-radius:12px;display:block;margin-bottom:8px}
+.bar i{display:block;height:100%;background:var(--marca);border-radius:4px}
+/* Botones grandes del inicio */
+.big{display:flex;align-items:center;gap:14px;text-align:left;padding:18px;font-size:18px;font-weight:650;background:var(--panel);color:var(--panel-tx);margin:0 0 12px;border-radius:22px}
+.big .tx{flex:1;min-width:0}
+.big b{display:block}
+.big small{display:block;font-weight:400;line-height:1.35}
+.big .i.ch{margin:0;width:20px;height:20px;opacity:.6}
+.big.infi{box-shadow:0 16px 28px -20px rgba(22,24,29,.65)}
+.big.infi b{font-size:20px;font-stretch:106%;letter-spacing:-.012em}
+.big.infi small{font-size:14px;color:var(--panel-mu);margin-top:3px}
+.av{width:48px;height:48px;border-radius:50%;background:var(--panel2);color:var(--marca);display:grid;place-items:center;flex:none}
+.av .i{margin:0;width:28px;height:28px;stroke-width:2.3}
+.av.ch{width:38px;height:38px;background:var(--panel)}
+.av.ch .i{width:22px;height:22px}
+.big.faltan{background:var(--t-wa);color:var(--tx);border:1px solid var(--l-wa);padding:13px 14px 13px 16px;border-radius:20px;gap:13px}
+.big.faltan .ic{width:40px;height:40px;border-radius:12px;background:var(--card);color:var(--wa);display:grid;place-items:center;flex:none}
+.big.faltan .ic .i{margin:0;width:21px;height:21px}
+.big.faltan b{font-size:16px;font-weight:600}
+.big.faltan small{font-size:14px;color:var(--mu);margin-top:1px}
+.big.faltan .cnt{background:var(--wa);color:#fff}
+.pie{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pie button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;font-size:15px;font-weight:600;line-height:1.25;text-align:left;border-radius:20px;box-shadow:var(--sombra)}
+.pie .i{margin:0;width:22px;height:22px;color:var(--mu)}
+/* Menús: lista de acciones */
+.menu button,.menu .btn{position:relative;margin-bottom:8px;text-align:left;padding:15px 16px;font-weight:550}
+.menu .p{text-align:center}
+.menu .s{padding-right:40px}
+.menu .s::after{content:'';position:absolute;right:18px;top:50%;width:7px;height:7px;margin-top:-4px;border-top:1.8px solid var(--mu);border-right:1.8px solid var(--mu);transform:rotate(45deg);opacity:.7}
+.menu .s .i{color:var(--mu)}
+.menu .mu{font-weight:400}
+/* Formularios */
+label{font-size:14px;font-weight:500;color:var(--mu);display:block;margin-bottom:5px}
+input,textarea,select{font:inherit;font-size:16px;width:100%;min-height:52px;padding:14px;border-radius:12px;border:1px solid var(--ln);background:var(--in);color:var(--tx);margin-bottom:10px;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:0;line-height:1.4;display:block;resize:none}
+input::placeholder,textarea::placeholder{color:#8F96A3}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--tx);box-shadow:0 0 0 3px rgba(92,99,112,.2)}
+input[type=checkbox],input[type=radio]{min-height:0;width:20px;height:20px;padding:0;flex:none;accent-color:var(--pri)}
+input[type=file]{min-height:0}
+select{-webkit-appearance:none;appearance:none;padding-right:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%238F96A3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:20px}
+.codigo{font-size:30px;letter-spacing:.32em;text-align:center;font-weight:650;font-stretch:108%;font-variant-numeric:tabular-nums}
+.btnfile{display:block;text-align:center;padding:14px;border-radius:14px;margin-bottom:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);font-size:16px;font-weight:600;cursor:pointer}
+.btnfile.p{background:var(--pri);color:var(--pri-tx);border:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.chip{width:auto;padding:9px 14px;border:1px solid var(--ac);color:var(--ac);background:transparent;font-size:15px}
-.chip.on{background:var(--ac);color:#fff}
-.btnfile{display:block;text-align:center;padding:13px;border-radius:14px;margin-bottom:10px;border:1px solid var(--ln);color:var(--ac);font-weight:600;cursor:pointer}
-.btnfile.p{color:#fff;border:0}
-.fila{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-.env{border-top:1px solid var(--ln);padding:10px 0}
-.stars{display:flex;gap:4px;justify-content:center;margin:8px 0}
-.stars button{width:auto;font-size:30px;background:none;padding:2px;color:var(--wa)}
+.chip{width:auto;padding:10px 16px;border:1px solid var(--ln);background:var(--card);color:var(--tx);font-size:15px;font-weight:500;border-radius:999px}
+.chip.on{background:var(--pri);border-color:var(--pri);color:var(--pri-tx);font-weight:600}
+.chip.mini2{font-size:13.5px;padding:7px 12px}
+/* Avisos */
+.aviso{background:var(--t-wa);border:1px solid var(--l-wa);border-radius:14px;padding:12px 14px;margin-top:12px;font-size:15px}
+.aviso.ok{background:var(--t-ok);border-color:var(--l-ok)}
+.aviso a{font-weight:600}
+.alerta{background:var(--t-rojo);border:1px solid var(--l-rojo);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.badge{display:inline-block;color:#fff;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:650;letter-spacing:.01em}
+.cnt{display:inline-block;background:var(--pri);color:var(--pri-tx);border-radius:999px;padding:1px 9px;font-size:13px;font-weight:650;margin-left:6px;font-variant-numeric:tabular-nums}
+.reloj{color:var(--wa);font-weight:600;font-variant-numeric:tabular-nums}
+/* Botón Inicio, siempre abajo a la izquierda */
+#btn-inicio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;width:auto;height:50px;padding:0 20px 0 15px;margin:0;border-radius:999px;background:var(--panel);color:#fff;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;box-shadow:0 12px 24px -8px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.08)}
+#btn-inicio .i{margin:0;width:21px;height:21px}
+/* Infi: charla */
+.infi-cab{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.infi-cab b{display:block;font-size:22px;line-height:1.15;font-stretch:108%;letter-spacing:-.015em}
+.infi-cab small{display:block;font-size:14px;color:var(--mu)}
+.bub{padding:12px 15px;border-radius:18px;margin:8px 0;max-width:88%;width:fit-content}
+.bub.infi{background:var(--card);border:1px solid var(--ln);border-bottom-left-radius:6px}
+.bub.cliente{background:var(--pri);color:var(--pri-tx);margin-left:auto;border-bottom-right-radius:6px}
+.bub.esc{display:flex;gap:5px;padding:16px 16px}
+.bub.esc i{width:7px;height:7px;border-radius:50%;background:var(--mu);animation:late 1.1s ease-in-out infinite}
+.bub.esc i:nth-child(2){animation-delay:.15s}.bub.esc i:nth-child(3){animation-delay:.3s}
+@keyframes late{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.foto{max-width:100%;border-radius:12px;display:block;margin-bottom:8px}
+/* Listas y comparador */
+.env{border-top:1px solid var(--ln);padding:11px 0}
+.stars{display:flex;gap:6px;justify-content:center;margin:8px 0}
+.stars button{width:auto;font-size:32px;line-height:1;background:none;padding:2px;color:#E39A12}
 details summary{cursor:pointer;font-weight:600}
-.grupo{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:12px 16px;margin-bottom:12px}
+.grupo{background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:12px 16px;margin-bottom:12px}
 .grupo summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:4px 0}
 .grupo summary::-webkit-details-marker{display:none}
-.cnt{background:var(--ac);color:#fff;border-radius:20px;padding:1px 9px;font-size:13px;margin-left:6px}
-.linea{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--ln);cursor:pointer}
+.linea{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-top:1px solid var(--ln);cursor:pointer}
 .linea b{font-weight:600;font-size:15px}
-.reloj{color:var(--wa);font-weight:600}
-.comp .cot{border-top:1px solid var(--ln);padding:12px 0}
-.comp .cot.abierta{background:var(--bg);margin:0 -16px;padding:12px 16px}
-.comp .precio{font-size:17px;white-space:nowrap}
+.comp .cot{border-top:1px solid var(--ln);padding:13px 0}
+.comp .cot.abierta{background:var(--in);margin:0 -18px;padding:13px 18px}
+.comp .precio{font-size:18px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
 .comp .of{font-size:11px;font-weight:700;color:var(--card);background:var(--tx);border-radius:6px;padding:1px 6px;vertical-align:2px}
-.comp .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.comp .tags span{font-size:12px;font-weight:600;color:var(--ac);border:1px solid var(--ac);border-radius:20px;padding:1px 8px}
+.comp .tags,.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.comp .tags span,.tags span{font-size:12.5px;font-weight:600;color:var(--tx);background:var(--t-gris);border-radius:999px;padding:3px 10px}
+.tags .i{width:1.1em;height:1.1em;margin-right:.3em}
 .comp .det{margin-top:8px}
 .comp .det p{margin:6px 0}
-.chip.mini2{font-size:13px;padding:6px 10px}
-.pie{display:flex;gap:8px;margin-top:14px}
-.pie button{flex:1;padding:12px;font-size:15px}
-.menu button{margin-bottom:8px;text-align:left;padding:14px 16px}
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:30}
-#modal .card{width:100%;max-width:480px;margin:0 auto;border-radius:22px 22px 0 0;padding-bottom:calc(30px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+/* Hoja que sube desde abajo */
+#modal{position:fixed;inset:0;background:rgba(12,13,16,.5);display:flex;align-items:flex-end;z-index:30;animation:velo .18s ease}
+#mc{width:100%;max-width:480px;margin:0 auto;border:0;border-radius:26px 26px 0 0;padding:10px 20px calc(28px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto;box-shadow:0 -10px 40px rgba(0,0,0,.2);animation:sube .26s cubic-bezier(.2,.85,.25,1)}
+#mc::before{content:'';display:block;width:38px;height:5px;border-radius:3px;background:var(--ln);margin:0 auto 14px}
+#modal h2{font-size:22px;margin-top:2px}
+@keyframes sube{from{transform:translateY(36px)}to{transform:none}}
+@keyframes velo{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.8 8-10V5.2L12 2.5 4 5.2V12c0 6.2 8 10 8 10z"/><path d="M8.8 11.8l2.3 2.3 4.2-4.4"/></symbol><symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M15.5 4.5H18a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2.5"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.2"/><path d="M8.5 12h7M8.5 16.5h4.5"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></symbol><symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h3"/></symbol><symbol id="i-semaforo" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="4"/><circle cx="12" cy="7" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="17" r="1.3"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="10.8" r="1.9"/><path d="M5.6 15.8c.5-1.3 1.6-1.9 2.9-1.9s2.4.6 2.9 1.9M14.5 10h4M14.5 13.5h2.5"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol><symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 2.5v5.9M12 15.6v5.9M2.5 12h5.9M15.6 12h5.9"/></symbol><symbol id="i-plate" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2.5"/><path d="M6.2 12h2.2M10.9 12h2.2M15.6 12h2.2"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.8 3.2a2.83 2.83 0 0 1 4 4L7.6 20.4 2.5 21.5l1.1-5.1z"/><path d="M14.5 5.5l4 4"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M22 18.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.2L9 4h6l1.8 3H20a2 2 0 0 1 2 2z"/><circle cx="12" cy="13.2" r="3.8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-3.3a2 2 0 0 1 1.3-1.9L6 10l1.6-3.3a2 2 0 0 1 1.8-1.2h5.2a2 2 0 0 1 1.8 1.2L18 10l2.2.8a2 2 0 0 1 1.3 1.9V16a1 1 0 0 1-1 1H19M9 17h6M6 10h12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M18.5 6.5V20a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6.5M8.5 6.5v-2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="2.8"/><path d="M10.5 18.2h3"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M20.5 15v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4M7.5 10.5l4.5 4.5 4.5-4.5M12 15V3"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="5" rx="1.2"/><path d="M4 8.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5M10 13h4"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21v-1.5a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5V21"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.8"/><path d="M2 21v-1.5A4.5 4.5 0 0 1 6.5 15h5a4.5 4.5 0 0 1 4.5 4.5V21M16 3.9a3.8 3.8 0 0 1 0 7.3M22 21v-1.5a4.5 4.5 0 0 0-3.2-4.3"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10.2c0 6-8 11.8-8 11.8s-8-5.8-8-11.8a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="2.8"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5L9.5 17.5l-5-5"/></symbol><symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 12.3l2.8 2.8L16 9.6"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="M21.2 11.3l-9 9a5.8 5.8 0 0 1-8.2-8.2l9-9a3.9 3.9 0 0 1 5.5 5.5l-9 9a1.9 1.9 0 0 1-2.7-2.7l8.3-8.3"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M3 7l9 6.5L21 7"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5L10.8 13.2M21.5 2.5l-6.8 19-3.9-8.3-8.3-3.9z"/></symbol><symbol id="i-tel" viewBox="0 0 24 24"><path d="M21.5 16.9v2.8a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 3.6 2h2.8a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.5 9.8a16 16 0 0 0 6 6l1.2-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.9 2z"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2L12 3l8.5 7.2V19.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.5 21.5v-7h5v7"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L3.5 14h8l-1 7.5L20 10h-8z"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11l4-8.5a2.8 2.8 0 0 1 2.8 2.8V9h5.4a2 2 0 0 1 2 2.3l-1.3 8.5a2 2 0 0 1-2 1.7H7M7 21.5H4.5a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2H7z"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M2 6.5v15l6.5-3.5 7 3.5 6.5-3.5V3l-6.5 3.5-7-3.5z"/><path d="M8.5 3v15M15.5 6.5v15"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 19.2A2.3 2.3 0 0 1 6.8 17H19.5V2.5H6.8a2.3 2.3 0 0 0-2.3 2.3z"/><path d="M4.5 19.2a2.3 2.3 0 0 0 2.3 2.3H19.5V17M9 7h6.5M9 11h4"/></symbol><symbol id="i-infi" viewBox="0 0 24 24"><path d="M12 12c-2-2.7-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.2 18.5a9.5 9.5 0 1 1 15.6 0"/><path d="M12 13.5l4-5"/><circle cx="12" cy="13.5" r="1.2"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.5 12S5.5 4.8 12 4.8 22.5 12 22.5 12 18.5 19.2 12 19.2 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21.5H5a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2h4M16 16.5l4.5-4.5L16 7.5M20.5 12H9"/></symbol></defs></svg>
 <div class="w" id="app"><p class="mu">Cargando…</p></div>
-<button id="btn-inicio" class="hide" onclick="irInicio()" aria-label="Ir al inicio">⌂<span>Inicio</span></button>
+<button id="btn-inicio" class="hide" onclick="irInicio()" aria-label="Ir al inicio"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Inicio</span></button>
 <div id="modal" class="hide"><div class="card" id="mc"></div></div>
 
 <script>
@@ -132,6 +255,10 @@ window.onerror = function (msg, src, linea, col) {
 let SB = null, D = { autos: [], perfil: {}, activos: [], admin: false }, INFI = null, CASO = null, ORDEN = 'precio', ESTRELLAS = 0, LOGIN_EMAIL = '';
 
 const $ = id => document.getElementById(id);
+// Íconos propios (trazo único). Están dibujados una sola vez en el <svg> del principio de la página.
+// Cambia el texto de un botón de archivo (label con el <input> adentro) sin perder el input
+function rotulo(lab, html) { if (!lab) return; const inp = lab.querySelector('input'); lab.innerHTML = html; if (inp) lab.appendChild(inp); }
+const ico = (n, c) => `<svg class="i${c ? ' ' + c : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const fmt = n => Number(n).toLocaleString('es-AR');
 // Kilómetros: se escriben con punto de miles (132.450); al mandar se sacan los puntos
 const nm = v => String(v == null ? '' : v).replace(/\D/g, '');
@@ -169,13 +296,13 @@ async function llamar(fn, args) {
   try { r = await fetch('/api/rpc', { method: 'POST', headers: h, body: JSON.stringify({ fn, args: args || [] }) }); }
   catch (e) { throw new Error('Sin conexión. Revisá internet y probá de nuevo.'); }
   const j = await r.json().catch(() => ({ error: 'Respuesta rara del servidor' }));
-  if (r.status === 401 && j.sesion === false) { await SB.auth.signOut(); login(); throw new Error(j.error); }
+  if (r.status === 401 && j.sesion === false) { olvidar(); await SB.auth.signOut(); login(); throw new Error(j.error); }
   if (!r.ok) throw new Error(j.error || 'Algo falló');
   return j.ok;
 }
 function run(fn, args, ok, errId, btn, siFalla) {
-  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'Un momento…'; }
-  const fin = () => { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; } };
+  if (btn) { btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.innerHTML = '<span class="spin"></span>Un momento…'; }
+  const fin = () => { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.t; } };
   llamar(fn, args).then(r => { fin(); ok(r); })
     .catch(e => { fin(); if (siFalla) siFalla(e); if (errId && $(errId)) $(errId).textContent = e.message; else alert(e.message); });
 }
@@ -205,12 +332,18 @@ window.addEventListener('popstate', () => {
   if (!p || p.inicio) { HIST = []; PANT = null; if (D && D.perfil) { SIN_NAV = true; home(); } return; }
   PANT = p; ENCASO = null; pintarVista(p.h, false);
 });
-function irInicio() { SEGUIR_FALTAN = false; HIST = []; PANT = null; cargar(); }
+function irInicio() {
+  SEGUIR_FALTAN = false; HIST = []; PANT = null;
+  if (!(D && D.perfil && D.perfil.nombre)) return cargar();
+  cerrar(); SIN_NAV = true; home();   // al toque, con lo que ya hay
+  refrescar().catch(() => {});        // y por atrás se actualiza
+  if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso'));
+}
 function cargando(t) { SIN_NAV = false; pintarVista('<p class="mu">' + (t || 'Cargando…') + '</p>', true); }
 function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
 function cerrar() { $('modal').classList.add('hide'); }
 $('modal').onclick = e => { if (e.target.id === 'modal') cerrar(); };
-const volver = (t, fn) => fn ? `<button class="mini" data-nav onclick="${fn}">‹ ${t || 'Atrás'}</button>` : `<button class="mini" data-nav onclick="atras()">‹ Atrás</button>`;
+const volver = (t, fn) => fn ? `<button class="mini nav" data-nav onclick="${fn}">${ico('back')}${t || 'Atrás'}</button>` : `<button class="mini nav" data-nav onclick="atras()">${ico('back')}Atrás</button>`;
 // Logo: si todavía no está el archivo, muestra el nombre en texto
 const marca = () => `<div class="marca"><picture><source srcset="/logo-service-oscuro.png" media="(prefers-color-scheme: dark)"><img src="/logo-service-claro.png" alt="Autoinfinity Service"></picture></div>`;
 
@@ -234,7 +367,8 @@ function achicar(archivo, max) {
 function login() {
   D = { autos: [], perfil: null, activos: [], admin: false }; HIST = []; PANT = null; SIN_NAV = true; $('btn-inicio').classList.add('hide');
   view(`<div class="top centro">${marca()}</div>
-    <p class="mu" style="margin-bottom:20px">Tu auto, siempre al día.</p>
+    <h1 style="margin:26px 0 8px">Tu auto, siempre al día.</h1>
+    <p class="mu" style="font-size:16px;margin:0 0 22px">Te avisamos del service, la VTV y el seguro, y te conseguimos presupuestos de talleres cerca tuyo.</p>
     <div class="card">
       <label>Tu email</label>
       <input id="em" type="email" placeholder="nombre@mail.com" autocomplete="email" inputmode="email" value="${esc(LOGIN_EMAIL)}">
@@ -272,9 +406,38 @@ async function verificar(b) {
   if (error) { $('er').textContent = 'Código incorrecto o vencido. Pedí uno nuevo si hace falta.'; return; }
   cargar();
 }
-async function salir() { cerrar(); await SB.auth.signOut(); login(); }
+async function salir() { cerrar(); olvidar(); await SB.auth.signOut(); login(); }
 function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso')); }); }
-function setD(d) { D = d; cerrar(); home(); if (SEGUIR_FALTAN) siguienteFalta(); }
+// ===== Velocidad: el inicio se pinta al instante con lo último que se vio y se actualiza solo, por atrás
+const K_D = 'ai-inicio', K_CFG = 'ai-cfg', K_FOTOS = 'ai-fotos';
+const leerJ = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const guardarJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const olvidar = () => { try { [K_D, K_FOTOS].forEach(k => localStorage.removeItem(k)); } catch (e) {} };
+// El link de cada foto cambia en cada consulta aunque la foto sea la misma: se reusa el anterior (dura 1 hora) para no bajarla de nuevo
+function fotosEstables(d) {
+  const m = leerJ(K_FOTOS) || {}, ahora = Date.now(), n = {};
+  (d.autos || []).forEach(a => {
+    if (!a.fotoUrl) return;
+    const v = m[a.id];
+    if (v && v.u && ahora - v.t < 45 * 60e3) { a.fotoUrl = v.u; n[a.id] = v; } else n[a.id] = { u: a.fotoUrl, t: ahora };
+  });
+  guardarJ(K_FOTOS, n);
+}
+function fotoNueva(id) { const m = leerJ(K_FOTOS) || {}; delete m[id]; guardarJ(K_FOTOS, m); }
+function ponerD(d) { fotosEstables(d); D = d; if (d && d.email) guardarJ(K_D, d); }
+function setD(d) { ponerD(d); cerrar(); home(); if (SEGUIR_FALTAN) siguienteFalta(); }
+const enInicio = () => !!(PANT && PANT.inicio) && $('modal').classList.contains('hide') && !!(D && D.perfil);
+// Trae lo último del servidor sin frenar la pantalla. Si algo cambió y seguís en el inicio, lo repinta
+let REFRESCO = null;
+function refrescar() {
+  if (!REFRESCO) REFRESCO = llamar('inicio').then(d => {
+    REFRESCO = null;
+    const antes = JSON.stringify(D); ponerD(d);
+    if (enInicio() && JSON.stringify(D) !== antes) { const y = window.scrollY; SIN_NAV = true; home(); window.scrollTo(0, y); }
+    return d;
+  }, e => { REFRESCO = null; throw e; });
+  return REFRESCO;
+}
 // ===== Datos que faltan: un botón en el inicio que lleva a completarlos uno por uno. Si está todo, no aparece.
 let SEGUIR_FALTAN = false;
 function datosFaltantes() {
@@ -282,13 +445,13 @@ function datosFaltantes() {
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
     const faltaMant = ['service', 'cubiertas'].concat(a.distribucion === 'cadena' ? [] : ['distribucion']).some(t => m[t] && m[t].estado === 'sinDato');
-    if (faltaMant) L.push({ ic: '🔧', t: 'Último service, distribución y neumáticos' + n, f: `preguntasMant('${a.id}')` });
-    if (!a.patente) L.push({ ic: '🔢', t: 'Patente' + n, f: `formEditarAuto('${a.id}')` });
-    if (!a.vtvVence) L.push({ ic: '🧾', t: 'Vencimiento de la VTV' + n, f: `formVenc('vtv','${a.id}')` });
-    if (!a.seguroVence) L.push({ ic: '🛡️', t: 'Vencimiento del seguro' + n, f: `formVenc('seguro','${a.id}')` });
-    if (!a.radicacion) L.push({ ic: '💳', t: 'Dónde está radicado (para la patente)' + n, f: `formPatente('${a.id}')` });
+    if (faltaMant) L.push({ ic: ico('wrench'), t: 'Último service, distribución y neumáticos' + n, f: `preguntasMant('${a.id}')` });
+    if (!a.patente) L.push({ ic: ico('plate'), t: 'Patente' + n, f: `formEditarAuto('${a.id}')` });
+    if (!a.vtvVence) L.push({ ic: ico('doc'), t: 'Vencimiento de la VTV' + n, f: `formVenc('vtv','${a.id}')` });
+    if (!a.seguroVence) L.push({ ic: ico('shield'), t: 'Vencimiento del seguro' + n, f: `formVenc('seguro','${a.id}')` });
+    if (!a.radicacion) L.push({ ic: ico('card'), t: 'Dónde está radicado (para la patente)' + n, f: `formPatente('${a.id}')` });
   });
-  if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: '🪪', t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
+  if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: ico('idcard'), t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
   return L;
 }
 function verFaltan() {
@@ -320,31 +483,50 @@ function home() {
   SIN_NAV = true;
   let h = `<div class="top centro">${marca()}</div>`;
   if (!D.autos.length) {
-    h += `<div class="card"><p style="margin-top:0">${(D.archivados || []).length ? 'No tenés autos activos.' : 'Todavía no cargaste ningún auto.'}</p>
-      <button class="p" onclick="formAuto()">Agregar mi auto</button>
-      ${(D.archivados || []).length ? `<button class="s" style="margin-top:8px" onclick="verArchivados()">Ver autos archivados (${D.archivados.length})</button>` : ''}</div>`;
+    h += `<div class="hero vacio"><div class="cu"><div class="car">${ico('car')}</div>
+      <b>${(D.archivados || []).length ? 'No tenés autos activos' : 'Agregá tu auto'}</b>
+      <p>Con la marca, el modelo y los kilómetros te avisamos cuándo toca cada cosa.</p>
+      <button class="p" onclick="formAuto()">Agregar mi auto</button></div></div>
+      ${(D.archivados || []).length ? `<button class="s" style="margin-bottom:12px" onclick="verArchivados()">${ico('archive')}Ver autos archivados (${D.archivados.length})</button>` : ''}`;
   }
   D.autos.forEach(a => { h += heroAuto(a); });
   const faltan = datosFaltantes().length;
-  if (faltan) h += `<button class="big faltan" onclick="verFaltan()">📝 Faltan cargar datos (${faltan})<small>Tocá y completalos uno por uno</small></button>`;
+  if (faltan) h += `<button class="big faltan" onclick="verFaltan()"><span class="ic">${ico('pencil')}</span><span class="tx"><b>Faltan cargar datos<span class="cnt">${faltan}</span></b><small>Tocá y completalos uno por uno</small></span>${ico('chev', 'ch')}</button>`;
   if (D.autos.length) h += semaforo();
-  h += `<button class="big infi" onclick="nuevoInfi('infi')">🤖 Hablá con Infi<small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></button>
-    <div class="pie"><button class="s" onclick="verHistorial()">Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">Perfil</button></div>
-    ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">🛠 Panel de administrador</button>` : ''}`;
+  h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Infi</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
+    <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${ico('user')}Perfil</button></div>
+    ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">${ico('sliders')}Panel de administrador</button>` : ''}`;
   view(h);
 }
+// La patente dibujada como chapa: la nueva (AB 123 CD) blanca con franja azul, la vieja (ABC 123) negra
+function patente(p) {
+  p = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!p) return '';
+  const nueva = /^[A-Z]{2}\d{3}[A-Z]{2}$/.test(p), vieja = /^[A-Z]{3}\d{3}$/.test(p);
+  const txt = nueva ? p.slice(0, 2) + ' ' + p.slice(2, 5) + ' ' + p.slice(5) : vieja ? p.slice(0, 3) + ' ' + p.slice(3) : p;
+  return `<span class="pat${nueva ? ' mer' : vieja ? ' vie' : ''}" role="img" aria-label="Patente ${p}"><span>${txt}</span></span>`;
+}
+// Los kilómetros como cuentakilómetros: un casillero por número
+function odometro(km) {
+  const n = String(Math.max(0, Math.round(Number(km) || 0)));
+  let h = '';
+  for (let i = 0; i < n.length; i++) { if (i && (n.length - i) % 3 === 0) h += '<i></i>'; h += '<b>' + n[i] + '</b>'; }
+  return `<div class="odo" role="img" aria-label="${fmt(km)} kilómetros">${h}<span>km</span></div>`;
+}
+const nombreAuto = a => `${esc(a.marca)} ${esc(a.modelo)} <span class="an">${esc(a.anio)}</span>`;
 function heroAuto(a) {
-  return `<div class="card hero tap" onclick="verAuto('${a.id}')">
+  return `<div class="hero tap" onclick="verAuto('${a.id}')">
     ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">` : ''}
-    <div class="fila"><span class="nom">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</span><span class="mu pat">${esc(a.patente || '')}</span></div>
-    <div class="km">${fmt(a.kmEstimado)} km</div>
-    <div class="fila"><span class="mu">${a.pedirLectura ? `<span style="color:var(--rojo);font-weight:600">Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'estimados · última carga ' + esc(a.ultimaLectura)}</span><span class="mu" style="white-space:nowrap">Ver el auto ›</span></div>
-  </div>`;
+    <div class="cu">
+      <div class="fila"><span class="nom">${nombreAuto(a)}</span>${patente(a.patente)}</div>
+      ${odometro(a.kmEstimado)}
+      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span><span class="ver">Ver el auto${ico('chev')}</span></div>
+    </div></div>`;
 }
 // Un renglón del semáforo. nivel: rojo (hay que hacer algo ya), naranja (algo en marcha o próximo), verde (todo bien), gris (sin dato)
 const DOT = { rojo: 'r', naranja: 'a', verde: 'v', gris: 'g' };
 function semRow(ic, nivel, titulo, sub, onclick) {
-  return `<div class="it" onclick="${onclick}"><div class="ic">${ic}</div><div class="tt"><b>${titulo}</b><span class="${nivel === 'rojo' ? 'urg' : nivel === 'verde' ? 'ok' : ''}">${sub}</span></div><div class="dot ${DOT[nivel]}"></div><div class="chev">›</div></div>`;
+  return `<div class="it" onclick="${onclick}"><div class="ic">${ic}</div><div class="tt"><b>${titulo}</b><span class="${nivel === 'rojo' ? 'urg' : nivel === 'verde' ? 'ok' : ''}">${sub}</span></div><div class="dot ${DOT[nivel]}"></div><div class="chev">${ico('chev')}</div></div>`;
 }
 const PESO = { rojo: 3, naranja: 2, gris: 1, verde: 0 };
 const peor = (x, y) => PESO[x] >= PESO[y] ? x : y;
@@ -364,7 +546,7 @@ function lineaMant(a, tipo) {
   if (m.estado === 'pronto') return ['naranja', 'Se acerca · ' + (m.faltanKm != null && m.faltanKm > 0 ? 'faltan ' + fmt(m.faltanKm) + ' km' : 'unos ' + m.faltanDias + ' días')];
   return ['verde', 'Al día · próximo ' + cuando];
 }
-const MANT_ROWS = [['service', '🔧', 'Service'], ['distribucion', '⚙️', 'Distribución'], ['cubiertas', '🛞', 'Neumáticos']];
+const MANT_ROWS = [['service', ico('wrench'), 'Service'], ['distribucion', ico('gear'), 'Distribución'], ['cubiertas', ico('tire'), 'Neumáticos']];
 function semaforo() {
   // Mantenimiento: el peor de todos los autos
   let mNivel = 'verde', mTexto = '';
@@ -408,10 +590,10 @@ function semaforo() {
   else if (calif) { pNivel = 'naranja'; pTexto = 'Contanos cómo te fue en el taller'; }
   const unoOElegir = fn => D.autos.length === 1 ? `${fn}('${D.autos[0].id}')` : `elegirAuto('${fn}')`;
   return `<div class="sem">` +
-    semRow('🔧', mNivel, 'Mantenimiento', mTexto, unoOElegir('verAuto')) +
-    semRow('📅', vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
-    semRow('🛡️', sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
-    semRow('📋', pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
+    semRow(ico('wrench'), mNivel, 'Mantenimiento', mTexto, unoOElegir('verAuto')) +
+    semRow(ico('calendar'), vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
+    semRow(ico('shield'), sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
+    semRow(ico('clipboard'), pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
     `</div>`;
 }
 function elegirAuto(fn) {
@@ -422,23 +604,25 @@ function elegirAuto(fn) {
 function verAuto(id) {
   const a = D.autos.find(x => x.id === id); if (!a) return home();
   cerrar();
-  let h = `<div class="top">${volver()}</div><h2>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}${a.patente ? ' · <span class="pat">' + esc(a.patente) + '</span>' : ''}</h2>`;
-  if (a.fotoUrl) h += `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">`;
-  h += `<div class="card"><div class="km" style="font-size:34px">${fmt(a.kmEstimado)} km</div><div class="mu">estimados · última carga ${esc(a.ultimaLectura)}</div>
-    ${a.pedirLectura ? `<div class="aviso">Hace ${a.diasSinCargar} días que no cargás los km. Con el número real te avisamos mejor.</div>` : ''}
-    <button class="p" style="margin-top:12px" onclick="formKm('${a.id}')">Actualizar km</button></div>`;
+  let h = `<div class="top">${volver()}</div><div class="hero">
+    ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">` : ''}
+    <div class="cu"><div class="fila"><span class="nom">${nombreAuto(a)}</span>${patente(a.patente)}</div>
+      ${odometro(a.kmEstimado)}
+      <div class="pie2">Estimados, última carga ${esc(a.ultimaLectura)}</div>
+      ${a.pedirLectura ? `<div class="nota">Hace ${a.diasSinCargar} días que no cargás los km. Con el número real te avisamos mejor.</div>` : ''}
+      <button class="p" onclick="formKm('${a.id}')">${ico('gauge')}Actualizar km</button></div></div>`;
   if (a.preguntar) h += `<div class="aviso" style="margin:0 0 12px">Contanos cuándo fue el último service, la distribución y los neumáticos, y te ayudamos a planificar el mantenimiento.
     <button class="s" style="margin-top:8px" onclick="preguntasMant('${a.id}')">Responder (30 segundos)</button></div>`;
   h += `<div class="sem">` + MANT_ROWS.filter(([t]) => t !== 'distribucion' || a.distribucion !== 'cadena').map(([t, ic, nom]) => { const [n, txt] = lineaMant(a, t); return semRow(ic, n, nom, txt, `detalleMant('${a.id}','${t}')`); }).join('') + `</div>
     <p class="mu" style="margin-top:-4px">Tocá cada uno para pedir presupuestos, anotar que lo hiciste o corregir la fecha.</p>
     <div class="menu">
-      <label class="btn s">📷 ${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>
+      <label class="btn s">${ico('camera')}${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>
       ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${a.id}'],setD,null,this)">Quitar la foto</button>` : ''}
-      <button class="s" onclick="formCompartir('${a.id}')">👥 Compartir con otra persona</button>
-      <button class="s" onclick="formEditarAuto('${a.id}')">✏️ Patente, motor y dirección</button>
-      <button class="s" onclick="formAuto()">＋ Agregar otro auto</button>
-      ${a.traspaso ? '' : `<button class="s" onclick="formVendido('${a.id}')">🚗 Lo vendí o ya no lo tengo</button>`}
-      ${D.admin ? `<button class="s" style="color:var(--rojo)" onclick="formBorrarAuto('${a.id}')">🗑 Borrar este auto (administrador)</button>` : ''}
+      <button class="s" onclick="formCompartir('${a.id}')">${ico('users')}Compartir con otra persona</button>
+      <button class="s" onclick="formEditarAuto('${a.id}')">${ico('pencil')}Patente, motor y dirección</button>
+      <button class="s" onclick="formAuto()">${ico('plus')}Agregar otro auto</button>
+      ${a.traspaso ? '' : `<button class="s" onclick="formVendido('${a.id}')">${ico('car')}Lo vendí o ya no lo tengo</button>`}
+      ${D.admin ? `<button class="s" style="color:var(--rojo)" onclick="formBorrarAuto('${a.id}')">${ico('trash')}Borrar este auto (administrador)</button>` : ''}
     </div>`;
   if (a.traspaso) h = h.replace('<div class="sem">', `<div class="aviso" style="margin:0 0 12px"><b>Traspaso pendiente</b> desde el ${esc(a.traspaso.fecha)}: ${a.traspaso.paraEmail ? 'le mandamos el link a ' + esc(a.traspaso.paraEmail) : 'falta que el comprador acepte el link'}. Cuando acepte, este auto te queda archivado como registro.
     <div class="row" style="margin-top:8px"><button class="s" onclick="compartirLink('${location.origin}/?traspaso=${esc(a.traspaso.token)}',this)">Mandar el link</button><button class="s" onclick="run('cancelarTraspaso',['${a.traspaso.id}'],d=>{setD(d);verAuto('${a.id}')},null,this)">Cancelar</button></div></div><div class="sem">`);
@@ -457,7 +641,7 @@ function formVendido(id) {
 function confirmarArchivar(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>¿Archivar ${esc(a.marca)} ${esc(a.modelo)}?</h2>
-    <p>Sale del inicio y no te avisamos más nada de este auto. Los km, la bitácora y los vencimientos quedan guardados tal cual. Lo vas a encontrar en Perfil › Autos archivados, y lo podés volver a activar cuando quieras.</p>
+    <p>Sale del inicio y no te avisamos más nada de este auto. Los km, la bitácora y los vencimientos quedan guardados tal cual. Lo vas a encontrar en Perfil, en Autos archivados, y lo podés volver a activar cuando quieras.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="run('archivarAuto',['${id}'],setD,'me',this)">Sí, archivarlo</button>
     <button class="s" style="margin-top:10px" onclick="cerrar()">No, dejarlo</button>`);
@@ -490,7 +674,7 @@ function enviarTraspaso(id, b) {
 async function compartirLink(link, b) {
   const texto = 'Te paso la historia del auto en Autoinfinity Service (km, service y vencimientos). Es gratis: entrá con tu mail y aceptalo acá: ' + link;
   try { if (navigator.share) { await navigator.share({ text: texto }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(texto); if (b) b.textContent = 'Copiado ✓'; } catch (e) { prompt('Copiá el link:', link); }
+  try { await navigator.clipboard.writeText(texto); if (b) b.textContent = 'Copiado \u2713'; } catch (e) { prompt('Copiá el link:', link); }
 }
 // El comprador abre el link ?traspaso=TOKEN
 function aceptarTraspasoUI(token) {
@@ -514,7 +698,7 @@ function verArchivados() {
   const L = D.archivados || [];
   let h = `<div class="top">${volver()}</div><h2>Autos archivados</h2>`;
   if (!L.length) h += `<p class="mu">No tenés autos archivados. Cuando vendas uno o dejes de usarlo, desde "Mi auto" lo podés archivar o transferir.</p>`;
-  h += L.map(a => `<div class="card"><div class="fila"><b>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</b><span class="mu pat">${esc(a.patente || '')}</span></div>
+  h += L.map(a => `<div class="card"><div class="fila"><b>${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</b>${patente(a.patente)}</div>
     <div class="mu">${a.estado === 'transferido' ? 'Transferido' : 'Archivado'} el ${esc(a.archivadoEn)} · quedó en ${fmt(a.kmUltimo)} km</div>
     <div class="row" style="margin-top:10px"><button class="s" onclick="verBitacora('${a.id}')">Ver bitácora</button>
     ${a.estado === 'transferido' ? '' : `<button class="s" onclick="run('activarAuto',['${a.id}'],setD,null,this)">Volver a activar</button>`}</div></div>`).join('');
@@ -532,8 +716,8 @@ function detalleMant(id, tipo) {
     h += `<button class="p" onclick="cotizarMant('${id}','${tipo}',this)">Pedir presupuestos</button>`;
     if (tipo === 'cubiertas') h += `<button class="s" onclick="formRevision('${id}')">Cargar lo que me dijeron en la gomería</button>`;
   }
-  h += `<button class="s" onclick="BIT_AUTO='${id}';formBitacora('${tipo}')">✅ Ya lo hice: anotarlo</button>
-    <button class="s" onclick="preguntasMant('${id}')">📋 Corregir cuándo hice cada cosa</button></div>`;
+  h += `<button class="s" onclick="BIT_AUTO='${id}';formBitacora('${tipo}')">${ico('check-circle')}Ya lo hice: anotarlo</button>
+    <button class="s" onclick="preguntasMant('${id}')">${ico('clipboard')}Corregir cuándo hice cada cosa</button></div>`;
   abrir(h);
 }
 function formEditarAuto(id) {
@@ -545,7 +729,7 @@ function formEditarAuto(id) {
     <label>Dirección del auto (para buscar talleres cerca)</label><input id="ea-d" value="${esc(a.direccion || '')}" placeholder="Calle, número y localidad">
     <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, redondeá la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
     <div class="err" id="me"></div>
-    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,motor:$('ea-m').value,direccion:$('ea-d').value}],d=>{const seguir=SEGUIR_FALTAN;setD(d);if(!seguir)verAuto('${id}')},'me',this)">Guardar</button>`);
+    <button class="p" onclick="run('editarAuto',['${id}',{patente:$('ea-p').value,motor:$('ea-m').value,direccion:$('ea-d').value}],d=>{const seguir=SEGUIR_FALTAN;setD(d);llamar('armarFicha',['${id}']).catch(()=>{});if(!seguir)verAuto('${id}')},'me',this)">Guardar</button>`);
 }
 
 // ================= VENCIMIENTOS =================
@@ -555,12 +739,12 @@ function verVencimientos() {
   let h = `<div class="top">${volver()}</div><h2>Vencimientos</h2><p class="mu" style="margin-top:-8px">Te avisamos por mail antes de que venzan. Tocá cada uno para hacer el trámite o cambiar la fecha.</p>`;
   D.autos.forEach(a => {
     h += `<div class="sem">${D.autos.length > 1 ? `<div class="cab">${esc(a.marca)} ${esc(a.modelo)}${a.patente ? ' · ' + esc(a.patente) : ''}</div>` : ''}` +
-      semRow('🧾', nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `menuVtv('${a.id}')`) +
-      semRow('🛡️', nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
-      semRow('💳', 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) +
-      semRow('🚦', 'gris', 'Infracciones', 'Ver si tiene multas', `formInfracciones('${a.id}')`) + `</div>`;
+      semRow(ico('doc'), nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `menuVtv('${a.id}')`) +
+      semRow(ico('shield'), nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
+      semRow(ico('card'), 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) +
+      semRow(ico('semaforo'), 'gris', 'Infracciones', 'Ver si tiene multas', `formInfracciones('${a.id}')`) + `</div>`;
   });
-  h += `<div class="sem">` + semRow('🪪', nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `menuLicencia()`) + `</div>`;
+  h += `<div class="sem">` + semRow(ico('idcard'), nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `menuLicencia()`) + `</div>`;
   view(h);
 }
 // Al tocar un vencimiento: primero el trámite (sacar turno, renovar), después cambiar o borrar la fecha
@@ -569,18 +753,18 @@ function menuVtv(id) {
   let h = `<h2>VTV · ${esc(a.marca)} ${esc(a.modelo)}</h2><p>${hay ? 'Tu VTV: ' + textoVencPlano(a.vtvDias, a.vtvVence) + '.' : 'No cargaste cuándo vence la VTV.'}</p><div class="menu">`;
   const turno = u ? `<a class="btn ${hay ? 'p' : 's'}" href="${u[1]}" target="_blank" rel="noopener">Sacar turno para la VTV</a>`
     : `<button class="${hay ? 'p' : 's'}" onclick="formTurnoVtv('${a.id}')">Sacar turno para la VTV</button>`;
-  if (!hay) h += `<button class="p" onclick="formVenc('vtv','${a.id}')">📅 Cargar cuándo vence</button>` + turno;
-  else h += turno + `<button class="s" onclick="formVenc('vtv','${a.id}')">📅 Cambiar la fecha</button>
-    <button class="s" onclick="borrarVenc('vtv','${a.id}',this)">Borrar la fecha</button>`;
+  if (!hay) h += `<button class="p" onclick="formVenc('vtv','${a.id}')">${ico('calendar')}Cargar cuándo vence</button>` + turno;
+  else h += turno + `<button class="s" onclick="formVenc('vtv','${a.id}')">${ico('calendar')}Cambiar la fecha</button>
+    <button class="s" onclick="borrarVenc('vtv','${a.id}',this)">${ico('trash')}Borrar la fecha</button>`;
   abrir(h + `</div><div class="err" id="me"></div>`);
 }
 function menuLicencia() {
   const p = D.perfil, hay = p.licenciaDias != null;
   let h = `<h2>Licencia de conducir</h2><p>${hay ? 'Tu licencia: ' + textoVencPlano(p.licenciaDias, p.licenciaVence) + '.' : 'No cargaste cuándo vence tu licencia.'}</p><div class="menu">`;
-  if (!hay) h += `<button class="p" onclick="formVenc('licencia')">📅 Cargar cuándo vence</button><button class="s" onclick="formRenovarLicencia()">Renovar la licencia</button>`;
+  if (!hay) h += `<button class="p" onclick="formVenc('licencia')">${ico('calendar')}Cargar cuándo vence</button><button class="s" onclick="formRenovarLicencia()">Renovar la licencia</button>`;
   else h += `<button class="p" onclick="formRenovarLicencia()">Renovar la licencia</button>
-    <button class="s" onclick="formVenc('licencia')">📅 Cambiar la fecha</button>
-    <button class="s" onclick="borrarVenc('licencia','',this)">Borrar la fecha</button>`;
+    <button class="s" onclick="formVenc('licencia')">${ico('calendar')}Cambiar la fecha</button>
+    <button class="s" onclick="borrarVenc('licencia','',this)">${ico('trash')}Borrar la fecha</button>`;
   abrir(h + `</div><div class="err" id="me"></div>`);
 }
 function borrarVenc(tipo, autoId, b) { run('guardarVencimiento', [{ tipo, autoId, fecha: '' }], d => { setD(d); verVencimientos(); }, 'me', b); }
@@ -589,13 +773,13 @@ function menuSeguro(id) {
   const a = D.autos.find(x => x.id === id), p = a.seguroPedido;
   let h = `<h2>Seguro · ${esc(a.marca)} ${esc(a.modelo)}</h2>`;
   h += `<p>${a.seguroDias == null ? 'No cargaste hasta cuándo está vigente tu póliza.' : 'Tu seguro: ' + textoVencPlano(a.seguroDias, a.seguroVence) + '.'}</p>`;
-  if (p && p.estado === 'pedido') h += `<div class="aviso" style="margin:0 0 12px">📨 Ya pedimos tus cotizaciones. Te avisamos por mail cuando lleguen.</div>`;
-  if (p && p.estado === 'contacto') h += `<div class="aviso" style="margin:0 0 12px">✅ El productor te va a contactar de parte de Autoinfinity.</div>`;
+  if (p && p.estado === 'pedido') h += `<div class="aviso" style="margin:0 0 12px">${ico('send')}Ya pedimos tus cotizaciones. Te avisamos por mail cuando lleguen.</div>`;
+  if (p && p.estado === 'contacto') h += `<div class="aviso" style="margin:0 0 12px">${ico('check-circle')}El productor te va a contactar de parte de Autoinfinity.</div>`;
   h += `<div class="menu">`;
   if (p && (p.estado === 'cotizado' || p.estado === 'contacto')) h += `<button class="p" onclick="verSeguros('${p.id}','${p.estado}',this)">Comparar cotizaciones</button>`;
   if (!p) h += `<button class="p" onclick="formSeguro('${a.id}')">Pedir cotizaciones de seguro</button>`;
   else if (p.estado !== 'pedido' && (D.admin || p.cotizadoDias >= 30)) h += `<button class="s" onclick="formSeguro('${a.id}')">Pedir cotizaciones de nuevo</button>`;
-  h += `<button class="s" onclick="formVenc('seguro','${a.id}')">📅 ${a.seguroDias == null ? 'Cargar' : 'Cambiar'} hasta cuándo está vigente</button></div>`;
+  h += `<button class="s" onclick="formVenc('seguro','${a.id}')">${ico('calendar')}${a.seguroDias == null ? 'Cargar' : 'Cambiar'} hasta cuándo está vigente</button></div>`;
   abrir(h);
 }
 
@@ -603,7 +787,7 @@ function menuSeguro(id) {
 function verPedidos() {
   cerrar();
   let h = `<div class="top">${volver()}</div><h2>Presupuestos</h2>`;
-  [['listo', '📋 Informes listos'], ['esperando', '⏳ Esperando respuestas'], ['calificar', '⭐ Para contar cómo te fue']].forEach(([g, nombre]) => {
+  [['listo', ico('clipboard') + 'Informes listos'], ['esperando', ico('clock') + 'Esperando respuestas'], ['calificar', ico('star') + 'Para contar cómo te fue']].forEach(([g, nombre]) => {
     const lista = D.activos.filter(c => c.grupo === g);
     if (!lista.length) return;
     h += `<div class="card"><b>${nombre}</b>` + lista.map(c => `<div class="linea" onclick="abrirCaso('${c.id}')"><b>${esc(c.titulo)}</b>
@@ -640,8 +824,8 @@ function cotizarMant(id, tipo, b) {
 }
 async function fotoAuto(id, inp) {
   const fl = inp.files[0]; if (!fl) return;
-  const et = inp.parentNode; if (et && et.firstChild) et.firstChild.textContent = '⏳ Subiendo la foto… ';
-  try { const f = await achicar(fl, 1000); run('subirFotoAuto', [id, f.base64], setD, null, null); }
+  rotulo(inp.parentNode, 'Subiendo la foto…');
+  try { const f = await achicar(fl, 1000); run('subirFotoAuto', [id, f.base64], d => { fotoNueva(id); setD(d); }, null, null); }
   catch (e) { alert(e.message); }
 }
 function formBorrarAuto(id) {
@@ -656,13 +840,13 @@ function formBorrarAuto(id) {
 function menuPerfil() {
   abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
     <div class="menu">
-      <button class="s" onclick="formPerfil()">👤 Mis datos, mecánico y seguro</button>
-      <button class="s" onclick="verArchivados()">🗄 Autos archivados${(D.archivados || []).length ? ' (' + D.archivados.length + ')' : ''}</button>
-      <button class="s" onclick="comoInstalar()">📲 Cómo instalar la app</button>
-      <button class="s" onclick="formContacto()">✉️ Contactanos</button>
-      <a class="btn s" href="/legal.html" style="text-align:left">📄 Términos y privacidad</a>
-      ${D.admin ? `<button class="s" onclick="verAdmin()">🛠 Panel Autoinfinity</button>` : ''}
-      <button class="s" onclick="salir()">Salir</button>
+      <button class="s" onclick="formPerfil()">${ico('user')}Mis datos, mecánico y seguro</button>
+      <button class="s" onclick="verArchivados()">${ico('archive')}Autos archivados${(D.archivados || []).length ? ' (' + D.archivados.length + ')' : ''}</button>
+      <button class="s" onclick="comoInstalar()">${ico('download')}Cómo instalar la app</button>
+      <button class="s" onclick="formContacto()">${ico('mail')}Contactanos</button>
+      <a class="btn s" href="/legal.html" style="text-align:left">${ico('doc')}Términos y privacidad</a>
+      ${D.admin ? `<button class="s" onclick="verAdmin()">${ico('sliders')}Panel Autoinfinity</button>` : ''}
+      <button class="s" onclick="salir()">${ico('logout')}Salir</button>
     </div>`);
 }
 
@@ -732,7 +916,7 @@ function infProv() {
 // Copia la patente al tocar el link (mismo toque: el celular lo permite) para pegarla en la página oficial
 function copiarSolo(pat) { if (!pat) return; try { navigator.clipboard.writeText(pat).catch(() => {}); } catch (e) {} }
 function copiarPatente(pat, b) {
-  try { navigator.clipboard.writeText(pat).then(() => { b.textContent = 'Copiada ✓'; }, () => { b.textContent = 'No se pudo'; }); } catch (e) { b.textContent = 'No se pudo'; }
+  try { navigator.clipboard.writeText(pat).then(() => { b.textContent = 'Copiada \u2713'; }, () => { b.textContent = 'No se pudo'; }); } catch (e) { b.textContent = 'No se pudo'; }
 }
 function licMuni() {
   const m = $('lm').value.trim(); $('me').textContent = '';
@@ -812,8 +996,8 @@ function pintarSeguros() {
       <div class="fila" style="margin-top:4px"><span class="km" style="font-size:26px">${plataS(o.precio)}</span><span class="mu">por ${esc(o.periodo || 'mes')}${k === 0 && lista.length > 1 ? ' · la más barata' : ''}</span></div>
       <div style="font-size:15px;margin-top:4px">${esc(o.plan)}</div>
       <div class="mu" style="margin-top:6px">${o.franquicia ? 'Franquicia: ' + esc(o.franquicia) + '<br>' : ''}${o.suma ? 'Suma asegurada: ' + plataS(o.suma) : ''}</div>
-      ${o.cubre.length ? `<div class="mu" style="margin-top:6px">${o.cubre.map(c => '✓ ' + esc(c)).join('<br>')}</div>` : ''}
-      ${SV.estado === 'contacto' ? (SV.elegida === o.i ? '<div class="mu" style="margin-top:8px">✅ Elegiste esta. El productor te va a contactar.</div>' : '')
+      ${o.cubre.length ? `<div class="mu" style="margin-top:6px">${o.cubre.map(c => ico('check') + esc(c)).join('<br>')}</div>` : ''}
+      ${SV.estado === 'contacto' ? (SV.elegida === o.i ? '<div class="mu" style="margin-top:8px">' + ico('check-circle') + 'Elegiste esta. El productor te va a contactar.</div>' : '')
         : `<div class="row"><button class="p" onclick="formMasInfoSeguro('${SV.id}',${o.i})">Me interesa esta</button></div>`}</div>`).join('') +
     `<p class="mu">Los precios son los que cotizó el productor de seguros en esa fecha y pueden cambiar: se confirman al contratar. Autoinfinity no es la aseguradora ni te recomienda una opción: te las ordena para que compares.</p>
     ${SV.estado === 'contacto' ? '' : `<button class="s" onclick="formMasInfoSeguro('${SV.id}')">No sé cuál elegir: que me asesore el productor</button>`}`;
@@ -860,10 +1044,10 @@ let INSTALAR = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALAR = e; });
 const instalada = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 function pasosInstalar() {
-  if (instalada()) return '<p class="mu">✅ Ya la tenés instalada.</p>';
+  if (instalada()) return '<p class="mu">' + ico('check-circle') + 'Ya la tenés instalada.</p>';
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), android = /Android/.test(ua);
   const enApp = /FBAN|FBAV|Instagram|WhatsApp|Line\//.test(ua);
-  let h = '<h3 style="margin:14px 0 6px">📲 Dejala en tu pantalla de inicio</h3><p class="mu" style="margin-top:0">Así la abrís como cualquier app, sin buscar el link.</p>';
+  let h = '<h3 style="margin:14px 0 6px">' + ico('download') + 'Dejala en tu pantalla de inicio</h3><p class="mu" style="margin-top:0">Así la abrís como cualquier app, sin buscar el link.</p>';
   if (enApp) h += '<p class="aviso" style="margin:8px 0">Estás en el navegador de otra app. Abrí este link en <b>' + (ios ? 'Safari' : 'Chrome') + '</b> para poder instalarla.</p>';
   if (ios) h += '<ol style="padding-left:20px;margin:6px 0"><li>Abrila en <b>Safari</b>.</li><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elegí <b>Agregar a pantalla de inicio</b> y tocá <b>Agregar</b>.</li></ol>';
   else if (android) h += INSTALAR ? '<button class="p" onclick="instalarApp(this)">Instalar la app</button>'
@@ -920,7 +1104,7 @@ let PM = {};
 function preguntasMant(id) {
   PM = {};
   abrir(`<h2>Mantenimiento de tu auto</h2><p class="mu">Un momento…</p>`);
-  llamar('preguntasAuto', [id]).then(r => pintarPreguntas(id, r.distribucion)).catch(() => pintarPreguntas(id, 'no_se'));
+  llamar('preguntasAuto', [id]).then(r => { pintarPreguntas(id, r.distribucion); if (r.faltaFicha) llamar('armarFicha', [id]).catch(() => {}); }).catch(() => pintarPreguntas(id, 'no_se'));
 }
 function filaMant(k, titulo) {
   return `<div class="card"><b>${titulo}</b>
@@ -933,7 +1117,7 @@ let PMN = { modo: '4', cuales: '', otros: '' };
 function filaNeum() {
   PMN = { modo: '4', cuales: '', otros: '' };
   const chip = (g, v, t) => `<button class="chip" data-g="${g}" data-v="${v}" onclick="pmnElegir('${g}','${v}')">${t}</button>`;
-  return `<div class="card"><b>🛞 Último cambio de neumáticos</b>
+  return `<div class="card"><b>${ico('tire')}Último cambio de neumáticos</b>
     <div class="chips" style="margin:8px 0 0">${chip('modo', '4', 'Los 4 juntos')}${chip('modo', 'algunos', 'Solo algunos')}${chip('modo', 'nose', 'No sé')}</div>
     <div id="pmn-alg" class="hide"><label>¿Cuáles cambiaste?</label>
       <div class="chips" style="margin:0">${chip('cuales', 'delanteras', 'Los 2 de adelante')}${chip('cuales', 'traseras', 'Los 2 de atrás')}${chip('cuales', '1', 'Uno solo')}</div></div>
@@ -958,11 +1142,11 @@ function pintarPreguntas(id, dist) {
   const a = D.autos.find(x => x.id === id) || {};
   abrir(`<h2>Mantenimiento de tu ${esc(a.marca || 'auto')}</h2>
     <p class="mu">Contanos cuándo hiciste cada cosa y te ayudamos a planificar el mantenimiento. Son 30 segundos. Si no sabés, tocá "No sé" y te decimos qué conviene.</p>
-    ${filaMant('service', '🔧 Último service o cambio de aceite')}
+    ${filaMant('service', ico('wrench') + 'Último service o cambio de aceite')}
     ${dist === 'cadena' ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
       <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
       <p class="mu">Solo si tiene correa te preguntamos la distribución: completá abajo.</p>` : '') +
-      filaMant('distribucion', '⚙️ Último cambio de distribución (correa)')}
+      filaMant('distribucion', ico('gear') + 'Último cambio de distribución (correa)')}
     ${filaNeum()}
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPreguntas('${id}','${dist}',this)">Guardar</button>
@@ -991,7 +1175,7 @@ function formKm(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>Actualizar kilómetros</h2>
     <p class="mu">${esc(a.marca)} ${esc(a.modelo)} · último cargado: ${fmt(a.kmUltimo)} km</p>
-    <label class="btnfile p">📷 Sacar foto del tablero<input type="file" accept="image/*" capture="environment" class="hide" onchange="fotoTablero('${id}',this)"></label>
+    <label class="btnfile p">${ico('camera')}Sacar foto del tablero<input type="file" accept="image/*" capture="environment" class="hide" onchange="fotoTablero('${id}',this)"></label>
     <p class="mu" style="text-align:center">Con el auto en contacto, que se vea el kilometraje total.</p>
     <div id="lectura"></div>
     <label style="margin-top:14px">O escribilo a mano</label>
@@ -1068,8 +1252,8 @@ function gracias() {
 
 // ================= RESEÑAS =================
 function bloqueResenas(r) {
-  if (!r || !r.n) return `<p class="mu">⭐ Reseñas de Autoinfinity: todavía nadie lo calificó.</p>`;
-  if (r.faltan) return `<p class="mu">⭐ Reseñas de Autoinfinity: todavía faltan reseñas (${r.n} de 5).</p>`;
+  if (!r || !r.n) return `<p class="mu">${ico('star')}Reseñas de Autoinfinity: todavía nadie lo calificó.</p>`;
+  if (r.faltan) return `<p class="mu">${ico('star')}Reseñas de Autoinfinity: todavía faltan reseñas (${r.n} de 5).</p>`;
   return `<div style="margin:12px 0"><b>Reseñas de Autoinfinity · ★ ${r.prom} (${r.n})</b>` +
     (repTags(r).length ? `<div class="tags" style="margin:6px 0">${repTags(r).map(x => `<span>${x}</span>`).join('')}</div>` : '') +
     r.lista.map(x => `<div class="env"><div class="fila"><b>${esc(x.nombre)}</b><span class="mu">${x.fecha}</span></div>
@@ -1104,7 +1288,7 @@ function pintarInfi() {
     : INFI.tipo === 'problema'
     ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
     : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
-  let h = `<div class="top">${volver()}</div><h2>${titulo}</h2>`;
+  let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Infi, la IA de Autoinfinity'}</small></div></div>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
     h += `<label>¿Qué auto?</label><select onchange="INFI.autoId=this.value">` +
       D.autos.map(a => `<option value="${a.id}" ${a.id === INFI.autoId ? 'selected' : ''}>${esc(a.marca)} ${esc(a.modelo)}</option>`).join('') +
@@ -1113,15 +1297,15 @@ function pintarInfi() {
   h += `<div class="bub infi">${intro}</div>`;
   INFI.charla.forEach((m, i) => {
     h += `<div class="bub ${m.rol}">${i === 0 && INFI.fotoUrl ? `<img src="${INFI.fotoUrl}" class="foto">` : ''}${esc(m.texto)}</div>`;
-    if (m.agencia) h += `<div style="margin:0 0 12px">${m.agencia.whatsapp ? `<a class="btn p" href="${esc(m.agencia.whatsapp)}" target="_blank" rel="noopener">💬 Escribir a Autoinfinity por WhatsApp</a>` : ''}
-      <a class="btn ${m.agencia.whatsapp ? 's' : 'p'}" href="${esc(m.agencia.web)}" target="_blank" rel="noopener">🚗 Ver los autos de Autoinfinity</a></div>`;
+    if (m.agencia) h += `<div style="margin:0 0 12px">${m.agencia.whatsapp ? `<a class="btn p" href="${esc(m.agencia.whatsapp)}" target="_blank" rel="noopener">${ico('chat')}Escribir a Autoinfinity por WhatsApp</a>` : ''}
+      <a class="btn ${m.agencia.whatsapp ? 's' : 'p'}" href="${esc(m.agencia.web)}" target="_blank" rel="noopener">${ico('car')}Ver los autos de Autoinfinity</a></div>`;
   });
   if (INFI.opciones.length) {
     h += `<div class="chips">` + INFI.opciones.map((o, i) => `<button class="chip" onclick="opcion(${i})">${esc(o)}</button>`).join('') + `</div>`;
   }
   if (!INFI.charla.length) {
     h += `<img id="pv" class="foto ${INFI.fotoUrl ? '' : 'hide'}" src="${INFI.fotoUrl}">
-      <label class="btnfile">📷 Sacar o elegir una foto<input type="file" accept="image/*" class="hide" onchange="leerFoto(this)"></label>`;
+      <label class="btnfile">${ico('camera')}Sacar o elegir una foto<input type="file" accept="image/*" class="hide" onchange="leerFoto(this)"></label>`;
   }
   const pre = INFI.texto || ''; INFI.texto = '';
   h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá el micrófono del teclado para hablar">${esc(pre)}</textarea>
@@ -1143,13 +1327,16 @@ function enviarInfi(b) {
   const txt = $('tx').value.trim();
   if (!txt && !(INFI.foto && !INFI.charla.length)) { $('me').textContent = 'Escribí algo o mandá una foto'; return; }
   INFI.charla.push({ rol: 'cliente', texto: txt });
-  b.disabled = true; b.textContent = 'Infi está pensando…';
+  b.disabled = true; b.innerHTML = '<span class="spin"></span>Infi está pensando…';
+  // Lo que escribió aparece al toque, con Infi "escribiendo" abajo
+  const tx = $('tx');
+  if (tx) { tx.insertAdjacentHTML('beforebegin', (txt ? `<div class="bub cliente">${esc(txt)}</div>` : '') + '<div class="bub infi esc" id="esc"><i></i><i></i><i></i></div>'); tx.value = ''; tx.classList.add('hide'); document.querySelectorAll('#app .chips, #app .btnfile, #pv').forEach(x => x.classList.add('hide')); window.scrollTo(0, document.body.scrollHeight); }
   llamar('hablarInfi', [INFI.autoId, INFI.tipo, INFI.charla, INFI.foto])
     .then(r => {
       if (r.pregunta) { INFI.charla.push({ rol: 'infi', texto: r.pregunta, ...(r.agencia ? { agencia: r.agencia } : {}) }); INFI.opciones = r.opciones || []; pintarInfi(); }
       else resultado(r.caso);
     })
-    .catch(e => { INFI.charla.pop(); b.disabled = false; b.textContent = 'Enviar'; $('me').textContent = e.message; });
+    .catch(e => { INFI.charla.pop(); INFI.texto = txt; pintarInfi(); $('me').textContent = e.message; });
 }
 function resultado(c) {
   const p = D.perfil;
@@ -1174,27 +1361,27 @@ function resultado(c) {
     ? `<div class="card"><b>Esto lo tiene que ver un mecánico</b><p class="mu" style="margin-bottom:0">Un problema así no se puede cotizar por mensaje: hay que llevar el auto al taller. Te mostramos los talleres de tu zona, con su reputación, para que elijas.</p></div>
        <button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button>`
     : `<button class="p" onclick="confirmarPedido('${c.id}','${INFI.autoId}')">Pedir cotizaciones a talleres cerca</button>`;
-  h += `<button class="s" style="margin-top:10px" onclick="cargar()">Listo, volver al inicio</button>`;
+  h += `<button class="s" style="margin-top:10px" onclick="irInicio()">Listo, volver al inicio</button>`;
   view(h);
 }
 
 // Fotos para el taller: Infi dice cuáles sirven y el cliente las sube ahí mismo. Les llegan a los talleres con el pedido.
 function bloqueFotos(casoId, n, que) {
-  return `<div class="card" id="bf-${casoId}"><b>📷 ${que ? 'Al taller le sirven fotos' : 'Fotos para el taller'}</b>
+  return `<div class="card" id="bf-${casoId}"><b>${ico('camera')}${que ? 'Al taller le sirven fotos' : 'Fotos para el taller'}</b>
     ${que ? `<p style="margin:6px 0">${esc(que)}</p>` : `<p class="mu" style="margin:6px 0">Si al taller le sirve ver algo (un golpe, una pérdida, una luz), sumá fotos y se las mandamos con el pedido.</p>`}
     <p class="mu" id="bfn-${casoId}" style="margin:0 0 8px">${n ? (n === 1 ? '1 foto cargada' : n + ' fotos cargadas') + '. Les llegan a los talleres con el pedido.' : 'Todavía no cargaste fotos.'}</p>
-    <label class="btnfile ${n ? 's' : 'p'}" style="margin:0">${n ? '＋ Sumar más fotos' : '📷 Sacar o elegir fotos'}<input type="file" accept="image/*" multiple class="hide" onchange="subirFotosCaso('${casoId}',this)"></label>
+    <label class="btnfile ${n ? 's' : 'p'}" style="margin:0">${n ? ico('plus') + 'Sumar más fotos' : ico('camera') + 'Sacar o elegir fotos'}<input type="file" accept="image/*" multiple class="hide" onchange="subirFotosCaso('${casoId}',this)"></label>
     <div class="err" id="bfe-${casoId}"></div></div>`;
 }
 async function subirFotosCaso(casoId, inp) {
   const fls = [...inp.files].slice(0, 6); if (!fls.length) return;
-  const lab = inp.parentNode, txt = lab.firstChild.textContent; lab.firstChild.textContent = 'Subiendo…'; $('bfe-' + casoId).textContent = '';
+  const lab = inp.parentNode, txt = lab.innerHTML.split('<input')[0]; rotulo(lab, 'Subiendo…'); $('bfe-' + casoId).textContent = '';
   try {
     let r;
     for (const fl of fls) { const f = await achicar(fl, 1400); r = await llamar('subirFotosCaso', [casoId, [f.base64]]); }
-    $('bfn-' + casoId).textContent = (r.nFotos === 1 ? '1 foto cargada' : r.nFotos + ' fotos cargadas') + ' ✓ Les llegan a los talleres con el pedido.';
-    lab.firstChild.textContent = '＋ Sumar más fotos'; lab.classList.remove('p'); lab.classList.add('s');
-  } catch (e) { lab.firstChild.textContent = txt; $('bfe-' + casoId).textContent = e.message; }
+    $('bfn-' + casoId).textContent = (r.nFotos === 1 ? '1 foto cargada' : r.nFotos + ' fotos cargadas') + ' \u2713 Les llegan a los talleres con el pedido.';
+    rotulo(lab, ico('plus') + 'Sumar más fotos'); lab.classList.remove('p'); lab.classList.add('s');
+  } catch (e) { rotulo(lab, txt); $('bfe-' + casoId).textContent = e.message; }
   inp.value = '';
 }
 
@@ -1231,12 +1418,12 @@ function pintarCaso(c) {
   if (c.estado === 'cotizando') {
     h += `<div class="card"><b>Estamos consultando talleres cerca tuyo</b>
       <p class="mu">Las respuestas aparecen acá apenas llegan. El pedido se cierra el ${c.vence}.</p>
-      <p style="margin:6px 0 4px">⏳ <span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span></p>
+      <p style="margin:6px 0 4px">${ico('clock')}<span class="reloj" data-vence="${c.venceMs}">${falta(c.venceMs)}</span></p>
       <p class="mu">Ya respondieron ${c.respondieron} de ${c.consultados} talleres.</p>` +
       (c.pedido ? `<p class="mu" style="margin-top:10px"><b>Lo que pedimos:</b> ${esc(c.pedido)}</p>` : '') +
       `<div class="row"><button class="s" onclick="formModificar()">Modificar pedido</button>
          <button class="s" onclick="yaElegi()">Ya elegí un taller</button></div>` +
-      (c.admin ? `<button class="s" style="margin-top:10px;border-style:dashed" onclick="run('forzarInforme',['${c.id}'],pintarCaso,null,this)">⚡ Cerrar el informe ya (solo prueba)</button>` : '') +
+      (c.admin ? `<button class="s" style="margin-top:10px;border-style:dashed" onclick="run('forzarInforme',['${c.id}'],pintarCaso,null,this)">${ico('bolt')}Cerrar el informe ya (solo prueba)</button>` : '') +
       `</div>`;
   }
   if (c.elegido) {
@@ -1259,7 +1446,7 @@ function pintarCaso(c) {
         <div class="mu">¿Y los tiempos?</div><div class="chips" id="op-tiempo" style="margin-top:6px">${chipsOpinion('tiempo')}</div>
         <textarea id="cm" rows="3" placeholder="Contá cómo fue tu experiencia: atención, precio, tiempos, prolijidad"></textarea>
         <img id="pvc" class="foto hide">
-        <label class="btnfile">📷 Agregar una foto (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoCalif(this)"></label>
+        <label class="btnfile">${ico('camera')}Agregar una foto (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoCalif(this)"></label>
         <div class="err" id="me"></div>
         <button class="p" onclick="enviarCalif(this)">Enviar calificación</button></div>`;
     } else {
@@ -1321,7 +1508,7 @@ function panelLista() {
         ${repTags(t.interna).length ? `<div class="tags">${repTags(t.interna).map(x => `<span>${x}</span>`).join('')}</div>` : ''}
       </div>
       ${abierta ? `<div class="det">
-        <p class="mu">📍 ${esc(t.direccion)}</p>
+        <p class="mu">${ico('pin')}${esc(t.direccion)}</p>
         ${bloqueResenas(t.interna)}
         <a href="${fichaGoogle(t)}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600;font-size:14px">Cómo llegar y reseñas en Google</a>
         <div class="row">
@@ -1371,7 +1558,7 @@ function etiquetas(cs) {
     poner(max(con(q => reputacion(q)), q => reputacion(q) * 100 + Math.min(cantResenas(q), 99)), 'Mejor puntuado');
     poner(min(con(q => q.distancia != null), q => q.distancia), 'Más cerca');
     // Recomendado: el más barato entre los bien puntuados (4,3 o más con reseñas suficientes)
-    poner(min(con(q => q.precio && reputacion(q) >= 4.3 && cantResenas(q) >= 10), q => q.precio), '👍 Recomendado');
+    poner(min(con(q => q.precio && reputacion(q) >= 4.3 && cantResenas(q) >= 10), q => q.precio), ico('thumb') + 'Recomendado');
   }
   return t;
 }
@@ -1389,18 +1576,18 @@ function panelComparar() {
   h += cs.map(q => {
     const abierta = ABIERTA === q.placeId;
     const rep = q.interna && !q.interna.faltan ? `★ ${q.interna.prom} Autoinfinity (${q.interna.n})` : q.rating ? `★ ${q.rating} (${q.resenas})` : 'Sin reseñas';
-    const cuando = q.disponible ? '📅 ' + fechaCorta(q.disponible) : (q.cuando ? '📅 ' + q.cuando : '');
+    const cuando = q.disponible ? fechaCorta(q.disponible) : (q.cuando || '');
     return `<div class="cot ${abierta ? 'abierta' : ''}">
       <div class="tap" onclick="ABIERTA=${abierta ? 'null' : `'${q.placeId}'`};repintar()">
         <div class="fila"><b>${esc(q.nombre)}${q.oficial ? ' <span class="of">Oficial</span>' : ''}</b><b class="precio">${money(q.precio)}</b></div>
-        <div class="mu">${rep}${q.distancia != null ? ' · ' + q.distancia + ' km' : ''}${cuando ? ' · ' + esc(cuando) : ''}</div>
+        <div class="mu">${rep}${q.distancia != null ? ' · ' + q.distancia + ' km' : ''}${cuando ? ' · ' + ico('calendar') + esc(cuando) : ''}</div>
         ${(tags[q.placeId] || []).length ? `<div class="tags">${tags[q.placeId].map(x => `<span>${x}</span>`).join('')}</div>` : ''}
       </div>
       ${abierta ? `<div class="det">
         ${q.incluye ? `<p><b>Incluye:</b> ${esc(q.incluye)}</p>` : ''}
         ${q.cuando ? `<p><b>Cuándo:</b> ${esc(q.cuando)}</p>` : ''}
         ${q.rubro ? `<p class="mu">${esc(q.rubro)}</p>` : ''}
-        <p class="mu">📍 ${esc(q.direccion)}</p>
+        <p class="mu">${ico('pin')}${esc(q.direccion)}</p>
         ${bloqueResenas(q.interna)}
         ${q.googleId ? `<a href="${fichaGoogle(q)}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600;font-size:14px">Ver reseñas y fotos en Google</a>` : ''}
         <div class="row">
@@ -1480,16 +1667,16 @@ function pintarHistorial(lista, autoId) {
   let h = `<div class="top">${volver()}</div><h2>Bitácora de mantenimiento${au ? ' · ' + esc(au.marca) + ' ' + esc(au.modelo) : ''}</h2>
     <p class="mu">Todo lo que le hiciste al auto. Lo que pasa por la app se anota solo; lo demás lo anotás vos.</p>
     ${D.autos.length > 1 ? `<button class="s" style="margin-bottom:8px" onclick="verHistorial()">Cambiar de auto</button>` : ''}
-    ${au ? `<button class="p" onclick="formBitacora()">＋ Anotar algo que le hice</button>` : '<p class="mu">Este auto está archivado: la bitácora quedó como registro.</p>'}`;
+    ${au ? `<button class="p" onclick="formBitacora()">${ico('plus')}Anotar algo que le hice</button>` : '<p class="mu">Este auto está archivado: la bitácora quedó como registro.</p>'}`;
   if (!lista.length) h += `<p class="mu" style="margin-top:14px">Todavía no hay nada. Acá va a quedar todo lo que hagas con tu auto.</p>`;
-  const icono = { problema: '⚠️', presupuesto: '🧾', service: '🔧', distribucion: '⚙️', cubiertas: '🛞', otro: '📝' };
+  const icono = { problema: ico('alert'), presupuesto: ico('doc'), service: ico('wrench'), distribucion: ico('gear'), cubiertas: ico('tire'), otro: ico('pencil') };
   lista.forEach(c => {
     const abre = c.kind === 'caso' ? c.id : c.casoId;
     h += `<div class="card ${abre ? 'tap' : ''}" ${abre ? `onclick="abrirCaso('${abre}')"` : ''}>
       <div class="fila"><b>${icono[c.tipo] || ''} ${esc(c.titulo)}${c.kind === 'mant' && c.casoId ? ' (hecho)' : ''}</b>${c.kind === 'mant' && c.borrable ? `<button class="s" style="width:auto;padding:4px 10px" onclick="event.stopPropagation();borrarBit('${c.mid}',this)">Borrar</button>` : ''}</div>
       ${c.nota && c.nota !== 'Hecho con Autoinfinity' ? `<div>${esc(c.nota)}</div>` : ''}
       <div class="mu">${c.fecha}${c.km != null ? ' · ' + fmt(c.km) + ' km' : ''}${c.taller ? ' · en ' + esc(c.taller) : ''}${c.declarado ? ' · lo contaste vos' : ''}</div>
-      ${c.comprobante ? `<button class="s" style="width:auto;padding:4px 10px;margin-top:6px" onclick="event.stopPropagation();verComp('${c.mid}',this)">📎 Ver comprobante</button>` : ''}</div>`;
+      ${c.comprobante ? `<button class="s" style="width:auto;padding:4px 10px;margin-top:6px" onclick="event.stopPropagation();verComp('${c.mid}',this)">${ico('clip')}Ver comprobante</button>` : ''}</div>`;
   });
   view(h);
 }
@@ -1518,7 +1705,7 @@ function formBitacora(tipo) {
     <label>¿Cuándo?</label>
     <input id="bt-f" type="date" value="${new Date().toLocaleDateString('en-CA')}" max="${new Date().toLocaleDateString('en-CA')}">
     <input id="bt-k" ${KMIN} placeholder="Kilómetros en ese momento (opcional)">
-    <label class="btnfile" id="bt-fl">📎 Subir comprobante (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoComp(this)"></label>
+    <label class="btnfile" id="bt-fl">${ico('clip')}Subir comprobante (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoComp(this)"></label>
     <p class="mu">Service, distribución y neumáticos reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarBit(this)">Guardar</button>`);
@@ -1526,7 +1713,7 @@ function formBitacora(tipo) {
 }
 async function fotoComp(inp) {
   const fl = inp.files[0]; if (!fl) return;
-  try { const f = await achicar(fl, 1600); BT_FOTO = f.base64; $('bt-fl').firstChild.textContent = '✓ Comprobante cargado '; }
+  try { const f = await achicar(fl, 1600); BT_FOTO = f.base64; rotulo($('bt-fl'), ico('check') + 'Comprobante cargado'); }
   catch (e) { $('me').textContent = e.message; }
 }
 function guardarBit(b) {
@@ -1535,7 +1722,7 @@ function guardarBit(b) {
 }
 
 // ================= PANEL AUTOINFINITY =================
-const estadoEnv = e => ({ pendiente: 'Sin enviar', enviado: 'Enviado', respondio: 'Respondió ✓', 'no cotiza': 'No cotiza' }[e] || e);
+const estadoEnv = e => ({ pendiente: 'Sin enviar', enviado: 'Enviado', respondio: 'Respondió ' + ico('check'), 'no cotiza': 'No cotiza' }[e] || e);
 let AQUI = null;
 // Mapa con el pin del taller (no la ruta) y link a su ficha de Google con reseñas y fotos
 const mapaEmbed = e => 'https://maps.google.com/maps?q=' + encodeURIComponent(e.nombre + ', ' + (e.direccion || (e.lat + ',' + e.lng))) + '&z=15&output=embed';
@@ -1591,7 +1778,7 @@ function pintarFichas(h) {
   if (!L.length) h += `<p class="mu">${PFTODAS ? 'Todavía no hay fichas.' : 'No hay fichas para revisar.'}</p>`;
   h += L.map(f => {
     const n = (k, v, ph) => `<input id="f-${k}-${f.id}" inputmode="numeric" value="${v == null ? '' : esc(v)}" placeholder="${ph}" style="margin:0">`;
-    return `<div class="card"><div class="fila"><b>${esc(f.marca)} ${esc(f.modelo)}</b><span class="mu">${f.estado === 'aprobada' ? '✅ aprobada' : '🕓 para revisar'} · ${f.autos} auto${f.autos === 1 ? '' : 's'}</span></div>
+    return `<div class="card"><div class="fila"><b>${esc(f.marca)} ${esc(f.modelo)}</b><span class="mu">${f.estado === 'aprobada' ? ico('check-circle') + 'aprobada' : ico('clock') + 'para revisar'} · ${f.autos} auto${f.autos === 1 ? '' : 's'}</span></div>
       ${f.nota ? `<p class="mu" style="margin:4px 0">${esc(f.nota)}</p>` : ''}
       <label>Motor</label><input id="f-motor-${f.id}" value="${esc(f.motor)}" style="margin:0">
       <label>Años · desde · hasta</label><div class="row">${n('ad', f.anioDesde, 'Desde')}${n('ah', f.anioHasta, 'Hasta')}</div>
@@ -1630,10 +1817,10 @@ function panelPedidos() {
   let h = `<div class="chips">` + fil.map(([k, t]) => `<button class="chip mini2${PFIL === k ? ' on' : ''}" onclick="PFIL='${k}';mostrarPanel(true)">${t}</button>`).join('') + `</div>`;
   if (!lista.length) return h + '<p class="mu">No hay pedidos.</p>';
   return h + lista.map(p => `<div class="card tap" onclick="abrirCaso('${p.id}',true)" style="padding:12px 14px">
-    <div class="mu" style="font-size:13px">${p.fecha} · 👤 ${quienPide(p.usuario === p.usuarioMail ? '' : p.usuario, p.usuarioMail)} · ${esc(p.auto)}</div>
+    <div class="mu" style="font-size:13px">${p.fecha} · ${ico('user')}${quienPide(p.usuario === p.usuarioMail ? '' : p.usuario, p.usuarioMail)} · ${esc(p.auto)}</div>
     <div class="fila"><b>${esc(p.titulo)}</b><span class="mu" style="font-size:13px;white-space:nowrap">${p.lista && p.estado === 'listo' ? 'Lista de talleres' : (ESTADOS_PED[p.estado] || p.estado)}</span></div>
     <div class="mu" style="font-size:13px">${esc(p.rubro)}${p.talleres ? ' · ' + p.talleres + ' talleres · ' + p.enviados + ' enviados · <b>' + p.respuestas + ' respuestas</b>' : ''}${p.estado === 'cotizando' ? ' · vence ' + p.vence : ''}</div>
-    ${p.elegido ? `<div style="font-size:14px;margin-top:4px">✓ Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
+    ${p.elegido ? `<div style="font-size:14px;margin-top:4px">${ico('check')}Eligió <b>${esc(p.elegido)}</b>${p.calificacion ? ' · ' + '★'.repeat(p.calificacion) + '☆'.repeat(5 - p.calificacion) : ''}</div>` : ''}
     ${p.comentario ? `<div class="mu" style="font-size:13px">“${esc(p.comentario)}”</div>` : ''}</div>`).join('');
 }
 const RUBROS_PANEL = ['mecánica','gomería','chapa y pintura','sacabollos','electricidad','detailing','tapicería','cristales','aire acondicionado','alineación y tren delantero','escapes','cerrajería','audio y alarmas','lavadero','gnc','lubricentro'];
@@ -1654,10 +1841,10 @@ function panelTalleres() {
     const ab = PABIERTO === t.id;
     let x = `<div class="env"><div class="fila tap" onclick="PABIERTO=PABIERTO==='${t.id}'?'':'${t.id}';mostrarPanel(true)">
       <span><b>${esc(t.nombre)}</b> ${t.lista === 'si' ? '<span class="badge" style="background:var(--ac);font-size:11px;padding:2px 8px">Anotado</span>' : t.lista === 'no' ? '<span class="badge" style="background:var(--mu);font-size:11px;padding:2px 8px">Lista negra</span>' : ''}<br>
-      <span class="mu" style="font-size:13px">${esc(t.tipo)}${t.rating ? ' · ⭐ ' + t.rating + ' (' + t.resenas + ')' : ''}${t.pedidos ? ' · ' + t.pedidos + ' pedidos · ' + t.respuestas + ' resp.' : ''}${t.califN ? ' · <b>' + t.calif + '★ nuestras (' + t.califN + ')</b>' : ''}</span></span>
+      <span class="mu" style="font-size:13px">${esc(t.tipo)}${t.rating ? ' · ' + ico('star') + t.rating + ' (' + t.resenas + ')' : ''}${t.pedidos ? ' · ' + t.pedidos + ' pedidos · ' + t.respuestas + ' resp.' : ''}${t.califN ? ' · <b>' + t.calif + '★ nuestras (' + t.califN + ')</b>' : ''}</span></span>
       <span class="mu">${ab ? '▴' : '▾'}</span></div>`;
     if (ab) {
-      x += `<div class="mu" style="font-size:14px;margin-top:6px">${t.direccion ? '📍 ' + esc(t.direccion) + '<br>' : ''}${t.telefono ? (t.wa ? '📱 ' : '☎️ ') + esc(t.telefono) + '<br>' : ''}${t.email ? '✉️ ' + esc(t.email) + '<br>' : ''}${t.contacto ? '👤 ' + esc(t.contacto) + '<br>' : ''}
+      x += `<div class="mu" style="font-size:14px;margin-top:6px">${t.direccion ? ico('pin') + esc(t.direccion) + '<br>' : ''}${t.telefono ? (t.wa ? ico('phone') : ico('tel')) + esc(t.telefono) + '<br>' : ''}${t.email ? ico('mail') + esc(t.email) + '<br>' : ''}${t.contacto ? ico('user') + esc(t.contacto) + '<br>' : ''}
         En la base desde ${t.alta}${t.invitado ? ' · invitado: ' + esc(t.invitado) : ''}${t.elegido ? ' · elegido ' + t.elegido + ' veces' : ''}</div>` +
         t.opiniones.map(o => `<div style="font-size:14px;margin-top:6px">${'★'.repeat(o.n)}${'☆'.repeat(5 - o.n)} <span class="mu">${esc(o.quien)} · ${o.fecha}</span>${o.texto ? '<br>' + esc(o.texto) : ''}</div>`).join('') +
         `<label style="margin-top:10px">Rubro</label><select onchange="run('cambiarRubroTaller',['${t.id}',this.value],pintarAdmin,null,this)">` +
@@ -1668,8 +1855,8 @@ function panelTalleres() {
         <button class="s" onclick="run('editarContactoTaller',['${t.id}',{email:$('ce${t.id}').value,telefono:$('ct${t.id}').value,whatsapp:$('cw${t.id}').value}],pintarAdmin,null,this)">Guardar contacto</button>` +
         `<div class="row">${t.wa ? `<a class="btn s" href="${t.wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.telefono ? `<a class="btn s" href="tel:${esc(t.telefono.replace(/[^\d+]/g, ''))}">Llamar</a>` : ''}
           <a class="btn s" href="${fichaGoogle(t)}" target="_blank" rel="noopener">Google Maps</a></div>
-        <div class="row">${t.lista !== 'si' ? `<button class="s" onclick="run('marcarLista',['${t.id}','si'],pintarAdmin,null,this)">✓ Anotado</button>` : ''}
-          ${t.lista !== 'no' ? `<button class="s" onclick="if(confirm('¿Lista negra? No le vamos a escribir más.'))run('marcarLista',['${t.id}','no'],pintarAdmin,null,this)">✕ Lista negra</button>` : ''}
+        <div class="row">${t.lista !== 'si' ? `<button class="s" onclick="run('marcarLista',['${t.id}','si'],pintarAdmin,null,this)">${ico('check')}Anotado</button>` : ''}
+          ${t.lista !== 'no' ? `<button class="s" onclick="if(confirm('¿Lista negra? No le vamos a escribir más.'))run('marcarLista',['${t.id}','no'],pintarAdmin,null,this)">${ico('x')}Lista negra</button>` : ''}
           ${t.lista ? `<button class="s" onclick="run('marcarLista',['${t.id}',''],pintarAdmin,null,this)">Sin marcar</button>` : ''}</div>`;
     }
     return x + '</div>';
@@ -1681,7 +1868,7 @@ function panelUsuarios() {
   if (!PX.usuarios.length) return '<p class="mu">Todavía no hay usuarios.</p>';
   return PX.usuarios.map(u => `<div class="card" style="padding:12px 14px"><div class="fila"><b>${esc(u.nombre || '(sin nombre)')}</b><span class="mu" style="font-size:13px">desde ${u.alta}</span></div>
     <div class="mu" style="font-size:13px">${esc(u.email)}${u.pedidos ? ' · ' + u.pedidos + ' consultas/pedidos' : ''}</div>` +
-    u.autos.map(a => `<div style="font-size:14px;margin-top:6px">🚗 <b>${esc(a.nombre)}</b> · ${a.km} km <span class="mu">(cargado ${a.actualizado})</span><br><span class="mu" style="font-size:13px">📍 ${esc(a.direccion)}</span></div>`).join('') + `</div>`).join('');
+    u.autos.map(a => `<div style="font-size:14px;margin-top:6px">${ico('car')}<b>${esc(a.nombre)}</b> · ${a.km} km <span class="mu">(cargado ${a.actualizado})</span><br><span class="mu" style="font-size:13px">${ico('pin')}${esc(a.direccion)}</span></div>`).join('') + `</div>`).join('');
 }
 function panelMensajes() {
   if (!PX.contactos.length) return '<p class="mu">No hay mensajes de clientes.</p>';
@@ -1694,7 +1881,7 @@ const quienPide = (n, m) => (n ? esc(n) + ' · ' : '') + esc(m || '');
 function subirPdfSeguro(id, inp) {
   const fl = inp.files[0]; if (!fl) return;
   if (fl.size > 2.8 * 1024 * 1024) { alert('El PDF pesa más de 2,8 MB. Comprimilo y probá de nuevo.'); return; }
-  const lb = inp.parentNode; if (lb && lb.firstChild) lb.firstChild.textContent = '⏳ Subiendo y leyendo el PDF (puede tardar un minuto)…';
+  rotulo(inp.parentNode, 'Subiendo y leyendo el PDF (puede tardar un minuto)…');
   const rd = new FileReader();
   rd.onload = () => run('subirCotizacionSeguro', [id, String(rd.result).split(',')[1]], d => { pintarAdmin(d); if (d.avisoSeguro) alert(d.avisoSeguro); }, null, null);
   rd.readAsDataURL(fl);
@@ -1711,24 +1898,24 @@ function segPublicar(id, soloPdf, b) {
   run('publicarCotizacionSeguro', [id, { opciones: soloPdf ? [] : ops, soloPdf }], pintarAdmin, null, b);
 }
 function tarjetaSeguroPanel(x) {
-  const cab = `${x.prueba ? '<span class="badge" style="background:var(--wa)">PRUEBA</span> ' : ''}<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">👤 ${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
-  const archivo = txt => `<label class="btnfile${txt.startsWith('📎') ? ' p' : ''}">${txt}<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label>`;
-  if (x.estado !== 'revision') return `<div class="card"><div class="mu">🛡️ Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div>${cab}
-    <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Infi lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('📎 Subir PDF de cotización')}</div>`;
+  const cab = `${x.prueba ? '<span class="badge" style="background:var(--wa)">PRUEBA</span> ' : ''}<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">${ico('user')}${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
+  const archivo = txt => `<label class="btnfile${txt === 'Subir PDF de cotización' ? ' p' : ''}">${ico('clip')}${txt}<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label>`;
+  if (x.estado !== 'revision') return `<div class="card"><div class="mu">${ico('shield')}Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div>${cab}
+    <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Infi lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('Subir PDF de cotización')}</div>`;
   const l = x.lectura || {}, ops = SEGL[x.id] = (l.opciones || []).map(o => ({ ...o })), c = l.control || { avisos: [] };
-  const estado = l.error ? `<div class="alerta">⚠️ ${esc(l.error)}</div>` : l.leyendo ? `<div class="alerta">⚠️ La lectura no terminó. Tocá "Leer de nuevo".</div>`
-    : !ops.length ? `<div class="alerta">⚠️ Infi no encontró opciones en ese PDF.</div>`
-    : c.ok ? `<div class="aviso" style="border-color:#1a8f3c">✅ <b>Control automático: las ${c.total} opciones coinciden con el PDF</b> (precio, plan y suma asegurada). La compañía se lee del logo: mirá que esté bien.</div>`
-    : `<div class="alerta">⚠️ <b>Revisá antes de publicar.</b> ${c.verificadas || 0} de ${c.total || ops.length} opciones coinciden con el PDF.<br>${(c.avisos || []).map(esc).join('<br>')}</div>`;
+  const estado = l.error ? `<div class="alerta">${ico('alert')}${esc(l.error)}</div>` : l.leyendo ? `<div class="alerta">${ico('alert')}La lectura no terminó. Tocá "Leer de nuevo".</div>`
+    : !ops.length ? `<div class="alerta">${ico('alert')}Infi no encontró opciones en ese PDF.</div>`
+    : c.ok ? `<div class="aviso ok">${ico('check-circle')}<b>Control automático: las ${c.total} opciones coinciden con el PDF</b> (precio, plan y suma asegurada). La compañía se lee del logo: mirá que esté bien.</div>`
+    : `<div class="alerta">${ico('alert')}<b>Revisá antes de publicar.</b> ${c.verificadas || 0} de ${c.total || ops.length} opciones coinciden con el PDF.<br>${(c.avisos || []).map(esc).join('<br>')}</div>`;
   const campo = (i, k, et, val, extra) => `<label>${et}</label><input value="${esc(val)}" ${extra || ''} oninput="segSet('${x.id}',${i},'${k}',this.value)">`;
-  return `<div class="card"><div class="mu">🛡️ Seguro para revisar #${esc(x.corto)} · ${esc(x.fecha)}${l.broker ? ' · ' + esc(l.broker) : ''}</div>${cab}${estado}` +
-    ops.map((o, i) => `<details class="env"><summary style="font-weight:500">${o.v === false ? '⚠️' : '✓'} ${esc(o.compania)} · ${plataS(o.precio)}<br><span class="mu">${esc(TIPO_CORTO[o.tipo] || o.tipo)} · ${esc(o.plan)}${o.nota ? ' · <b style="color:var(--rojo)">' + esc(o.nota) + '</b>' : ''}</span></summary>
+  return `<div class="card"><div class="mu">${ico('shield')}Seguro para revisar #${esc(x.corto)} · ${esc(x.fecha)}${l.broker ? ' · ' + esc(l.broker) : ''}</div>${cab}${estado}` +
+    ops.map((o, i) => `<details class="env"><summary style="font-weight:500">${o.v === false ? ico('alert') : ico('check')} ${esc(o.compania)} · ${plataS(o.precio)}<br><span class="mu">${esc(TIPO_CORTO[o.tipo] || o.tipo)} · ${esc(o.plan)}${o.nota ? ' · <b style="color:var(--rojo)">' + esc(o.nota) + '</b>' : ''}</span></summary>
       <div style="margin-top:10px">${campo(i, 'compania', 'Compañía', o.compania)}
       <label>Tipo</label><select onchange="segSet('${x.id}',${i},'tipo',this.value)">${TIPOS_SEG.map(t => `<option${o.tipo === t ? ' selected' : ''}>${t}</option>`).join('')}</select>
       ${campo(i, 'plan', 'Plan', o.plan)}${campo(i, 'precio', 'Precio por ' + esc(o.periodo || 'mes') + ' ($)', plataEd(o.precio), 'inputmode="decimal"')}
       ${campo(i, 'franquicia', 'Franquicia', o.franquicia || '')}${campo(i, 'suma', 'Suma asegurada ($)', plataEd(o.suma), 'inputmode="decimal"')}
       ${campo(i, 'cubre', 'Qué cubre (separado por comas)', (o.cubre || []).join(', '))}
-      <button class="mini" onclick="segQuitar('${x.id}',${i},this)">🗑 Quitar esta opción</button></div></details>`).join('') +
+      <button class="mini" onclick="segQuitar('${x.id}',${i},this)">${ico('trash')}Quitar esta opción</button></div></details>`).join('') +
     `<div style="margin-top:12px">${ops.length ? `<button class="p" onclick="segPublicar('${x.id}',false,this)">Publicar para el cliente</button>` : ''}
     <div class="row"><button class="s" onclick="run('verPdfSeguroAdmin',['${x.id}'],r=>abrir('<h2>PDF del productor</h2><a class=&quot;btn p&quot; href=&quot;'+r.url+'&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>Abrir el PDF</a>'),null,this)">Ver el PDF</button>
     <button class="s" onclick="this.textContent='Leyendo…';run('releerCotizacionSeguro',['${x.id}'],pintarAdmin,null,this)">Leer de nuevo</button></div>
@@ -1746,7 +1933,7 @@ function pintarPendientes(d, h) {
   d.seguros.forEach(x => { h += tarjetaSeguroPanel(x); });
   // Base de talleres por zona
   const b = d.base || { zonas: [], invitarWa: [], anotados: 0 };
-  h += `<details class="grupo"><summary><b>🗺️ Base de talleres<span class="cnt">${b.anotados}</span></b><span class="mu">▾</span></summary>
+  h += `<details class="grupo"><summary><b>${ico('map')}Base de talleres<span class="cnt">${b.anotados}</span></b><span class="mu">▾</span></summary>
     <p class="mu">Cada zona sale de donde duerme el auto de un cliente. Todos los días se busca un rubro por zona hasta tener 5 anotados por rubro.</p>` +
     b.zonas.map(z => `<div class="env"><div class="fila"><b>${esc(z.nombre)}</b>
       <button class="mini" onclick="run('reclutarAhora',['${z.id}'],pintarAdmin,null,this)">Buscar ahora</button></div>
@@ -1754,16 +1941,16 @@ function pintarPendientes(d, h) {
         ${esc(r.rubro)} ${r.anotados}/5${r.km > 8 ? ' · ' + r.km + 'km' : ''}</span>`).join('') + `</div></div>`).join('') +
     `<div class="row"><input id="nz" placeholder="Sumar zona: dirección o barrio" style="margin:0"><button class="mini" onclick="run('agregarZona',[$('nz').value],pintarAdmin,null,this)">Sumar</button></div></details>`;
   if (b.invitarWa.length) {
-    h += `<details class="grupo"><summary><b>📲 Invitar por WhatsApp<span class="cnt">${b.invitarWa.length}</span></b><span class="mu">▾</span></summary>
+    h += `<details class="grupo"><summary><b>${ico('download')}Invitar por WhatsApp<span class="cnt">${b.invitarWa.length}</span></b><span class="mu">▾</span></summary>
       <p class="mu">Talleres sin mail. El mensaje lleva un link para que se anoten solos.</p>` +
       b.invitarWa.map(t => `<div class="env fila"><span><b>${esc(t.nombre)}</b><br><span class="mu">${esc(t.tipo)} · ${esc(t.telefono)}</span></span>
-        <a class="btn s" style="width:auto;margin:0;padding:9px 14px" href="${t.wa}" target="_blank" rel="noopener" onclick="llamar('marcarInvitado',['${t.placeId}']);this.textContent='Enviado ✓'">WhatsApp</a></div>`).join('') + `</details>`;
+        <a class="btn s" style="width:auto;margin:0;padding:9px 14px" href="${t.wa}" target="_blank" rel="noopener" onclick="llamar('marcarInvitado',['${t.placeId}']);this.textContent='Enviado \u2713'">WhatsApp</a></div>`).join('') + `</details>`;
   }
   d.pedidos.forEach(p => {
     const auto = p.autoLat ? { lat: p.autoLat, lng: p.autoLng } : null;
     const pendientes = p.envios.filter(e => e.estado === 'pendiente' && e.celular).length;
     h += `<div class="card"><div class="mu">vence ${p.vence} · ${esc(p.auto)}</div>
-      <div class="mu">👤 Lo pidió: <b>${quienPide(p.usuario, p.usuarioMail)}</b></div>
+      <div class="mu">${ico('user')}Lo pidió: <b>${quienPide(p.usuario, p.usuarioMail)}</b></div>
       <div class="fila"><b>${esc(p.titulo)}</b><span class="tap" style="color:var(--ac);font-size:14px" onclick="abrirCaso('${p.casoId}')">ver</span></div>
       ${w.configurado && pendientes ? `<button class="s" style="margin-top:8px" onclick="run('reenviarWhatsApp',['${p.casoId}'],pintarAdmin,null,this)">Mandar WhatsApp a los ${pendientes} pendientes</button>` : ''}`;
     p.envios.forEach(e => {
@@ -1771,13 +1958,13 @@ function pintarPendientes(d, h) {
       const desde = AQUI || auto;
       const km = dest && desde ? kmEntre(desde, dest) : null;
       h += `<div class="env"><div class="fila"><b>${esc(e.nombre)}</b><span class="mu">${estadoEnv(e.estado)}</span></div>
-        <div style="margin:4px 0">${e.lista === 'si' ? '<span class="badge" style="background:var(--ac)">En la lista ✓</span>'
+        <div style="margin:4px 0">${e.lista === 'si' ? '<span class="badge" style="background:var(--ac)">En la lista ' + ico('check') + '</span>'
           : e.primeraVez ? '<span class="badge" style="background:var(--wa)">Nuevo · va con presentación</span>' : ''}</div>
         ${e.waError ? `<div class="mu" style="color:var(--rojo)">WhatsApp: ${esc(e.waError)}</div>` : ''}
-        ${e.rating ? `<div class="mu">⭐ ${e.rating} (${e.resenas} reseñas)</div>` : ''}
-        <div class="mu">${e.telefono ? (e.celular ? '📱 Celular / WhatsApp: ' : '☎️ Fijo: ') + esc(e.telefono) : 'Sin teléfono'}</div>
-        ${e.direccion ? `<div class="mu">📍 ${esc(e.direccion)}</div>` : ''}
-        ${km != null ? `<div class="mu">🚗 a ${km} km ${AQUI ? 'de donde estás' : 'de donde duerme el auto'}${AQUI && e.kmAuto != null ? ' · ' + e.kmAuto + ' km del auto' : ''}</div>` : ''}
+        ${e.rating ? `<div class="mu">${ico('star')}${e.rating} (${e.resenas} reseñas)</div>` : ''}
+        <div class="mu">${e.telefono ? (e.celular ? ico('phone') + 'Celular / WhatsApp: ' : ico('tel') + 'Fijo: ') + esc(e.telefono) : 'Sin teléfono'}</div>
+        ${e.direccion ? `<div class="mu">${ico('pin')}${esc(e.direccion)}</div>` : ''}
+        ${km != null ? `<div class="mu">${ico('car')}a ${km} km ${AQUI ? 'de donde estás' : 'de donde duerme el auto'}${AQUI && e.kmAuto != null ? ' · ' + e.kmAuto + ' km del auto' : ''}</div>` : ''}
         ${dest ? `<iframe src="${mapaEmbed(e)}" loading="lazy" style="width:100%;height:170px;border:0;border-radius:12px;margin:8px 0"></iframe>` : ''}
         ${e.googleId ? `<a href="${fichaGoogle(e)}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600;font-size:14px">Ver reseñas y fotos en Google Maps</a>` : ''}`;
       if (e.estado === 'pendiente' || e.estado === 'enviado') {
@@ -1788,15 +1975,15 @@ function pintarPendientes(d, h) {
           <button class="s" onclick="marcar('${p.casoId}','${e.placeId}','no cotiza',true)">No cotiza</button></div>`;
       }
       if (e.lista !== 'si' && e.googleId) {
-        h += `<div class="row"><button class="s" onclick="run('marcarLista',['${e.placeId}','si'],pintarAdmin,null,this)">✓ Se suma a la lista</button>
-          <button class="s" onclick="if(confirm('¿Lista negra? No le vamos a escribir más.'))run('marcarLista',['${e.placeId}','no'],pintarAdmin,null,this)">✕ No quiere</button></div>`;
+        h += `<div class="row"><button class="s" onclick="run('marcarLista',['${e.placeId}','si'],pintarAdmin,null,this)">${ico('check')}Se suma a la lista</button>
+          <button class="s" onclick="if(confirm('¿Lista negra? No le vamos a escribir más.'))run('marcarLista',['${e.placeId}','no'],pintarAdmin,null,this)">${ico('x')}No quiere</button></div>`;
       }
       h += `</div>`;
     });
     h += `<button class="s" style="margin-top:10px" onclick="formTaller('${p.casoId}')">+ Agregar taller a mano</button></div>`;
   });
   d.cierres.forEach(c => {
-    h += `<div class="card"><div class="mu">Avisar que se cerró${c.usuarioMail ? ' · 👤 ' + esc(c.usuarioMail) : ''}</div><b>${esc(c.titulo)}</b>`;
+    h += `<div class="card"><div class="mu">Avisar que se cerró${c.usuarioMail ? ' · ' + ico('user') + esc(c.usuarioMail) : ''}</div><b>${esc(c.titulo)}</b>`;
     c.talleres.forEach(t => {
       h += `<div class="env fila"><span>${esc(t.nombre)}</span>${t.wa ? `<a href="${t.wa}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600">WhatsApp</a>` : ''}</div>`;
     });
@@ -1824,26 +2011,40 @@ function formTaller(casoId) {
 // ================= ARRANQUE =================
 (async function () {
   try {
-    const cfg = await llamar('config');
+    // La configuración se recuerda: no hace falta esperarla cada vez que se abre la app
+    let cfg = leerJ(K_CFG);
+    const fresca = llamar('config').then(c => {
+      const cambio = cfg && (c.supabaseUrl !== cfg.supabaseUrl || c.supabaseAnonKey !== cfg.supabaseAnonKey);
+      guardarJ(K_CFG, c); if (cambio) location.reload();
+      return c;
+    });
+    if (cfg && cfg.supabaseUrl && cfg.supabaseAnonKey) fresca.catch(() => {}); else cfg = await fresca;
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error('Falta configurar Supabase en el servidor');
     SB = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
-    const tokenTraspaso = new URLSearchParams(location.search).get('traspaso');
-    if (tokenTraspaso) localStorage.setItem('traspaso', tokenTraspaso);
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('traspaso')) localStorage.setItem('traspaso', qs.get('traspaso'));
     const { data } = await SB.auth.getSession();
     if (!data.session) return login();
-    // Link del mail de "actualizá los kilómetros": abre directo la carga de km
-    const kmAuto = new URLSearchParams(location.search).get('km');
-    cargando();
-    run('inicio', [], d => {
-      setD(d);
+    // Lo que se abre solo al entrar (links de los mails, bienvenida)
+    const alAbrir = d => {
+      const kmAuto = qs.get('km');   // link del mail de "actualizá los kilómetros": abre directo la carga de km
       if (!d.perfil.nombre) pedirNombre();
       else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso'));
       else if (kmAuto && d.autos.some(a => a.id === kmAuto)) formKm(kmAuto);
-      else if (new URLSearchParams(location.search).get('caso')) abrirCaso(new URLSearchParams(location.search).get('caso'));
-      else if (d.admin && new URLSearchParams(location.search).get('panel')) verAdmin();
+      else if (qs.get('caso')) abrirCaso(qs.get('caso'));
+      else if (d.admin && qs.get('panel')) verAdmin();
       else if (hayBienvenida()) bienvenida();
       if (location.search) history.replaceState(null, '', '/');
-    });
+    };
+    // Si ya entró antes en este celular: el inicio aparece al instante con lo último que vio, y se actualiza por atrás
+    const mail = String((data.session.user || {}).email || '').toLowerCase(), guardado = leerJ(K_D);
+    if (mail && guardado && guardado.email === mail && guardado.perfil && guardado.perfil.nombre && Array.isArray(guardado.autos)) {
+      D = guardado; SIN_NAV = true; home(); alAbrir(D);
+      refrescar().catch(() => {});
+    } else {
+      cargando();
+      run('inicio', [], d => { setD(d); alAbrir(d); });
+    }
   } catch (e) {
     view(`<div class="card"><b>No pudimos abrir la app</b><p class="mu">${esc(e.message)}</p><button class="p" onclick="location.reload()">Probar de nuevo</button></div>`);
   }
