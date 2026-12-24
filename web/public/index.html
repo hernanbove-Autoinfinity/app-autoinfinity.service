@@ -206,6 +206,17 @@ select{-webkit-appearance:none;appearance:none;padding-right:42px;background-ima
 .bub.esc i:nth-child(2){animation-delay:.15s}.bub.esc i:nth-child(3){animation-delay:.3s}
 @keyframes late{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
 .foto{max-width:100%;border-radius:12px;display:block;margin-bottom:8px}
+/* Infi: hablar y escuchar */
+.infi-cab>div{flex:1;min-width:0}
+.infi-cab .mini{flex:none;display:inline-flex;align-items:center}
+.infi-cab .mini .i{margin-right:.35em}
+.voz{display:flex;gap:10px}
+.voz #mic{flex:0 0 auto;width:auto;padding:15px 20px}
+.voz #env{flex:1}
+.voz #mic.oyendo{flex:1;background:var(--t-rojo);border-color:var(--l-rojo);color:var(--rojo);font-weight:600}
+.voz #mic.oyendo+#env{display:none}
+.pulso{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--marca);margin-right:.6em;animation:pulso 1.1s ease-in-out infinite}
+@keyframes pulso{0%,100%{transform:scale(.7);opacity:.5}50%{transform:scale(1.15);opacity:1}}
 /* Listas y comparador */
 .env{border-top:1px solid var(--ln);padding:11px 0}
 .stars{display:flex;gap:6px;justify-content:center;margin:8px 0}
@@ -236,7 +247,7 @@ details summary{cursor:pointer;font-weight:600}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.8 8-10V5.2L12 2.5 4 5.2V12c0 6.2 8 10 8 10z"/><path d="M8.8 11.8l2.3 2.3 4.2-4.4"/></symbol><symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M15.5 4.5H18a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2.5"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.2"/><path d="M8.5 12h7M8.5 16.5h4.5"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></symbol><symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h3"/></symbol><symbol id="i-semaforo" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="4"/><circle cx="12" cy="7" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="17" r="1.3"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="10.8" r="1.9"/><path d="M5.6 15.8c.5-1.3 1.6-1.9 2.9-1.9s2.4.6 2.9 1.9M14.5 10h4M14.5 13.5h2.5"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol><symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 2.5v5.9M12 15.6v5.9M2.5 12h5.9M15.6 12h5.9"/></symbol><symbol id="i-plate" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2.5"/><path d="M6.2 12h2.2M10.9 12h2.2M15.6 12h2.2"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.8 3.2a2.83 2.83 0 0 1 4 4L7.6 20.4 2.5 21.5l1.1-5.1z"/><path d="M14.5 5.5l4 4"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M22 18.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.2L9 4h6l1.8 3H20a2 2 0 0 1 2 2z"/><circle cx="12" cy="13.2" r="3.8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-3.3a2 2 0 0 1 1.3-1.9L6 10l1.6-3.3a2 2 0 0 1 1.8-1.2h5.2a2 2 0 0 1 1.8 1.2L18 10l2.2.8a2 2 0 0 1 1.3 1.9V16a1 1 0 0 1-1 1H19M9 17h6M6 10h12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M18.5 6.5V20a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6.5M8.5 6.5v-2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="2.8"/><path d="M10.5 18.2h3"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M20.5 15v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4M7.5 10.5l4.5 4.5 4.5-4.5M12 15V3"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="5" rx="1.2"/><path d="M4 8.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5M10 13h4"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21v-1.5a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5V21"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.8"/><path d="M2 21v-1.5A4.5 4.5 0 0 1 6.5 15h5a4.5 4.5 0 0 1 4.5 4.5V21M16 3.9a3.8 3.8 0 0 1 0 7.3M22 21v-1.5a4.5 4.5 0 0 0-3.2-4.3"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10.2c0 6-8 11.8-8 11.8s-8-5.8-8-11.8a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="2.8"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5L9.5 17.5l-5-5"/></symbol><symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 12.3l2.8 2.8L16 9.6"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="M21.2 11.3l-9 9a5.8 5.8 0 0 1-8.2-8.2l9-9a3.9 3.9 0 0 1 5.5 5.5l-9 9a1.9 1.9 0 0 1-2.7-2.7l8.3-8.3"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M3 7l9 6.5L21 7"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5L10.8 13.2M21.5 2.5l-6.8 19-3.9-8.3-8.3-3.9z"/></symbol><symbol id="i-tel" viewBox="0 0 24 24"><path d="M21.5 16.9v2.8a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 3.6 2h2.8a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.5 9.8a16 16 0 0 0 6 6l1.2-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.9 2z"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2L12 3l8.5 7.2V19.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.5 21.5v-7h5v7"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L3.5 14h8l-1 7.5L20 10h-8z"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11l4-8.5a2.8 2.8 0 0 1 2.8 2.8V9h5.4a2 2 0 0 1 2 2.3l-1.3 8.5a2 2 0 0 1-2 1.7H7M7 21.5H4.5a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2H7z"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M2 6.5v15l6.5-3.5 7 3.5 6.5-3.5V3l-6.5 3.5-7-3.5z"/><path d="M8.5 3v15M15.5 6.5v15"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 19.2A2.3 2.3 0 0 1 6.8 17H19.5V2.5H6.8a2.3 2.3 0 0 0-2.3 2.3z"/><path d="M4.5 19.2a2.3 2.3 0 0 0 2.3 2.3H19.5V17M9 7h6.5M9 11h4"/></symbol><symbol id="i-infi" viewBox="0 0 24 24"><path d="M12 12c-2-2.7-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.2 18.5a9.5 9.5 0 1 1 15.6 0"/><path d="M12 13.5l4-5"/><circle cx="12" cy="13.5" r="1.2"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.5 12S5.5 4.8 12 4.8 22.5 12 22.5 12 18.5 19.2 12 19.2 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21.5H5a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2h4M16 16.5l4.5-4.5L16 7.5M20.5 12H9"/></symbol></defs></svg>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.8 8-10V5.2L12 2.5 4 5.2V12c0 6.2 8 10 8 10z"/><path d="M8.8 11.8l2.3 2.3 4.2-4.4"/></symbol><symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M15.5 4.5H18a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2.5"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.2"/><path d="M8.5 12h7M8.5 16.5h4.5"/></symbol><symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></symbol><symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h3"/></symbol><symbol id="i-semaforo" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="20" rx="4"/><circle cx="12" cy="7" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="17" r="1.3"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="10.8" r="1.9"/><path d="M5.6 15.8c.5-1.3 1.6-1.9 2.9-1.9s2.4.6 2.9 1.9M14.5 10h4M14.5 13.5h2.5"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol><symbol id="i-tire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 2.5v5.9M12 15.6v5.9M2.5 12h5.9M15.6 12h5.9"/></symbol><symbol id="i-plate" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2.5"/><path d="M6.2 12h2.2M10.9 12h2.2M15.6 12h2.2"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.8 3.2a2.83 2.83 0 0 1 4 4L7.6 20.4 2.5 21.5l1.1-5.1z"/><path d="M14.5 5.5l4 4"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M22 18.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.2L9 4h6l1.8 3H20a2 2 0 0 1 2 2z"/><circle cx="12" cy="13.2" r="3.8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-3.3a2 2 0 0 1 1.3-1.9L6 10l1.6-3.3a2 2 0 0 1 1.8-1.2h5.2a2 2 0 0 1 1.8 1.2L18 10l2.2.8a2 2 0 0 1 1.3 1.9V16a1 1 0 0 1-1 1H19M9 17h6M6 10h12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M18.5 6.5V20a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6.5M8.5 6.5v-2a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="2.8"/><path d="M10.5 18.2h3"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M20.5 15v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4M7.5 10.5l4.5 4.5 4.5-4.5M12 15V3"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="5" rx="1.2"/><path d="M4 8.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5M10 13h4"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21v-1.5a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5V21"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.8"/><path d="M2 21v-1.5A4.5 4.5 0 0 1 6.5 15h5a4.5 4.5 0 0 1 4.5 4.5V21M16 3.9a3.8 3.8 0 0 1 0 7.3M22 21v-1.5a4.5 4.5 0 0 0-3.2-4.3"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10.2c0 6-8 11.8-8 11.8s-8-5.8-8-11.8a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="2.8"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5L9.5 17.5l-5-5"/></symbol><symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 12.3l2.8 2.8L16 9.6"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="M21.2 11.3l-9 9a5.8 5.8 0 0 1-8.2-8.2l9-9a3.9 3.9 0 0 1 5.5 5.5l-9 9a1.9 1.9 0 0 1-2.7-2.7l8.3-8.3"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M3 7l9 6.5L21 7"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5L10.8 13.2M21.5 2.5l-6.8 19-3.9-8.3-8.3-3.9z"/></symbol><symbol id="i-tel" viewBox="0 0 24 24"><path d="M21.5 16.9v2.8a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 3.6 2h2.8a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.5 9.8a16 16 0 0 0 6 6l1.2-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.9 2z"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2L12 3l8.5 7.2V19.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9.5 21.5v-7h5v7"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L3.5 14h8l-1 7.5L20 10h-8z"/></symbol><symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11l4-8.5a2.8 2.8 0 0 1 2.8 2.8V9h5.4a2 2 0 0 1 2 2.3l-1.3 8.5a2 2 0 0 1-2 1.7H7M7 21.5H4.5a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2H7z"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M2 6.5v15l6.5-3.5 7 3.5 6.5-3.5V3l-6.5 3.5-7-3.5z"/><path d="M8.5 3v15M15.5 6.5v15"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 19.2A2.3 2.3 0 0 1 6.8 17H19.5V2.5H6.8a2.3 2.3 0 0 0-2.3 2.3z"/><path d="M4.5 19.2a2.3 2.3 0 0 0 2.3 2.3H19.5V17M9 7h6.5M9 11h4"/></symbol><symbol id="i-infi" viewBox="0 0 24 24"><path d="M12 12c-2-2.7-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.2 18.5a9.5 9.5 0 1 1 15.6 0"/><path d="M12 13.5l4-5"/><circle cx="12" cy="13.5" r="1.2"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.5 12S5.5 4.8 12 4.8 22.5 12 22.5 12 18.5 19.2 12 19.2 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21.5H5a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2h4M16 16.5l4.5-4.5L16 7.5M20.5 12H9"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M8.5 21.5h7"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5.5L6.5 9H3v6h3.5l4.5 3.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5.5L6.5 9H3v6h3.5l4.5 3.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></symbol></defs></svg>
 <div class="w" id="app"><p class="mu">Cargando…</p></div>
 <button id="btn-inicio" class="hide" onclick="irInicio()" aria-label="Ir al inicio"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Inicio</span></button>
 <div id="modal" class="hide"><div class="card" id="mc"></div></div>
@@ -313,6 +324,7 @@ const llave = h => { const m = /<h2[^>]*>([^<]{1,60})/.exec(h); return m ? m[1] 
 function pintarVista(h, esInicio) {
   const conNav = !esInicio && !!(D && D.perfil && D.perfil.nombre !== undefined);
   if (conNav && h.indexOf('data-nav') < 0) h = `<div class="top">${volver()}</div>` + h;
+  callar(); dejarDeOir();
   $('app').innerHTML = h; window.scrollTo(0, 0);
   $('btn-inicio').classList.toggle('hide', !conNav);
 }
@@ -1284,11 +1296,11 @@ function nuevoInfi(tipo, autoId, texto) {
 function pintarInfi() {
   const titulo = INFI.tipo === 'infi' ? 'Infi' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.tipo === 'infi'
-    ? 'Hola, soy Infi, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo, dictalo con el micrófono del teclado o mandame una foto.'
+    ? 'Hola, soy Infi, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo, tocá Hablar para decírmelo, o mandame una foto.'
     : INFI.tipo === 'problema'
-    ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, dictalo con el micrófono del teclado, o mandame una foto (por ejemplo, de una luz del tablero).'
+    ? 'Hola, soy Infi. Contame qué le pasa al auto: escribilo, tocá Hablar para decírmelo, o mandame una foto (por ejemplo, de una luz del tablero).'
     : 'Hola, soy Infi. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
-  let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Infi, la IA de Autoinfinity'}</small></div></div>`;
+  let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Infi, la IA de Autoinfinity'}</small></div>${hayVoz() ? `<button class="mini" id="bvoz" onclick="alternarVoz()">${rotuloVoz()}</button>` : ''}</div>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
     h += `<label>¿Qué auto?</label><select onchange="INFI.autoId=this.value">` +
       D.autos.map(a => `<option value="${a.id}" ${a.id === INFI.autoId ? 'selected' : ''}>${esc(a.marca)} ${esc(a.modelo)}</option>`).join('') +
@@ -1308,11 +1320,115 @@ function pintarInfi() {
       <label class="btnfile">${ico('camera')}Sacar o elegir una foto<input type="file" accept="image/*" class="hide" onchange="leerFoto(this)"></label>`;
   }
   const pre = INFI.texto || ''; INFI.texto = '';
-  h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá el micrófono del teclado para hablar">${esc(pre)}</textarea>
+  h += `<textarea id="tx" rows="3" placeholder="Escribí acá, o tocá Hablar">${esc(pre)}</textarea>
+    <div class="aviso hide" id="tip-voz" style="margin:0 0 10px"></div>
     <div class="err" id="me"></div>
-    <button class="p" id="env" onclick="enviarInfi(this)">Enviar</button>`;
+    <div class="voz"><button class="s" id="mic" onclick="hablar()">${ico('mic')}Hablar</button><button class="p" id="env" onclick="enviarInfi(this)">Enviar</button></div>`;
   view(h);
   if (INFI.charla.length) window.scrollTo(0, document.body.scrollHeight);
+  // Con la voz prendida, Infi dice en voz alta lo último que escribió (una sola vez)
+  const ult = INFI.charla[INFI.charla.length - 1];
+  if (VOZ && ult && ult.rol === 'infi' && INFI.dicho !== INFI.charla.length) {
+    INFI.dicho = INFI.charla.length;
+    decir(ult.texto + (INFI.opciones.length ? ' Podés decir: ' + INFI.opciones.join(', ') + '.' : ''));
+  }
+}
+
+// ================= INFI HABLA Y ESCUCHA =================
+// Versión simple y gratis: usa la voz y el dictado del propio celular.
+// - Hablar: el celular pasa la voz a texto y se manda solo cuando terminás de hablar.
+// - Infi contesta en voz alta mientras la voz esté prendida (se prende al tocar Hablar; arranca apagada cada vez que abrís la app).
+// - Si en ese celular la app no puede escuchar (pasa en algunos iPhone con la app instalada), te guía al micrófono del teclado.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let VOZ = false, REC = null, SIN_OIR = 0, DICIENDO = null, VOZ_LISTA = false, VOCES = [];
+const hayVoz = () => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+const rotuloVoz = () => ico(VOZ ? 'volume' : 'mute') + (VOZ ? 'Con voz' : 'Sin voz');
+function cargarVoces() { try { VOCES = speechSynthesis.getVoices() || []; } catch (e) {} }
+if (hayVoz()) { cargarVoces(); try { speechSynthesis.addEventListener('voiceschanged', cargarVoces); } catch (e) {} }
+// La mejor voz en castellano que tenga el celular: primero la argentina, después las latinoamericanas
+function vozEs() {
+  if (!VOCES.length) cargarVoces();
+  const es = VOCES.filter(v => /^es([-_]|$)/i.test(v.lang || ''));
+  const puntos = v => { const l = String(v.lang).replace('_', '-').toLowerCase(); return (['es-ar', 'es-mx', 'es-us', 'es-419', 'es-es'].indexOf(l) + 1 || 9) * 2 - (/enhanced|premium|mejorad/i.test(v.name || '') ? 1 : 0); };
+  return es.sort((a, b) => puntos(a) - puntos(b))[0] || null;
+}
+// En el iPhone la voz solo arranca si la primera vez nació de un toque: se "despierta" en el momento del toque
+function despertarVoz() { if (VOZ_LISTA || !hayVoz()) return; try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; speechSynthesis.speak(u); VOZ_LISTA = true; } catch (e) {} }
+function callar() { DICIENDO = null; if (hayVoz()) { try { speechSynthesis.cancel(); } catch (e) {} } }
+function decir(texto, alTerminar) {
+  if (!hayVoz()) return;
+  callar();
+  // Sin emojis ni signos sueltos, para que no los lea
+  const limpio = String(texto || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').replace(/([.!?])[.]+/g, '$1').trim();
+  if (!limpio) return;
+  setTimeout(() => {
+    try {
+      const u = new SpeechSynthesisUtterance(limpio), v = vozEs();
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-AR';
+      u.onend = u.onerror = () => { if (DICIENDO === u) { DICIENDO = null; if (alTerminar) alTerminar(); } };
+      DICIENDO = u; speechSynthesis.speak(u);
+    } catch (e) {}
+  }, 80);
+}
+function alternarVoz() {
+  VOZ = !VOZ;
+  if (VOZ) despertarVoz(); else callar();
+  if ($('bvoz')) $('bvoz').innerHTML = rotuloVoz();
+}
+// ¿El celular puede escuchar desde la app? Si falló hace poco, se va directo al micrófono del teclado
+const puedeOir = () => !!SR && !(Date.now() - (Number(leerJ('ai-oir-mal')) || 0) < 7 * 864e5);
+function botonMic(oyendo) {
+  const b = $('mic'); if (!b) return;
+  b.classList.toggle('oyendo', oyendo);
+  b.innerHTML = oyendo ? '<span class="pulso"></span>Te escucho… tocá para enviar' : ico('mic') + 'Hablar';
+}
+function dejarDeOir() { if (REC) { const r = REC; REC = null; r._cancelado = true; try { r.abort(); } catch (e) {} } }
+function hablar() {
+  if (REC) { REC._parar(); return; }   // segundo toque: terminé de hablar
+  VOZ = true; despertarVoz(); callar();
+  if ($('bvoz')) $('bvoz').innerHTML = rotuloVoz();
+  if ($('me')) $('me').textContent = '';
+  if (!puedeOir()) return hablarConTeclado(false);
+  let r, oyo = false, fallo = '', terminado = false, tope = 0, silencio = 0;
+  try { r = new SR(); } catch (e) { return hablarConTeclado(true); }
+  r.lang = 'es-AR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onresult = e => {
+    let t = ''; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+    if (t.trim() && $('tx')) { oyo = true; $('tx').value = t.trim(); }
+  };
+  r.onerror = e => { fallo = (e && e.error) || 'error'; };
+  const fin = () => {
+    if (terminado || r._cancelado) return;
+    terminado = true; clearTimeout(tope); clearTimeout(silencio); if (REC === r) REC = null; botonMic(false);
+    if (!$('tx') || !$('env')) return;                       // ya se fue de la pantalla
+    if (oyo && $('tx').value.trim()) { SIN_OIR = 0; return enviarInfi($('env')); }
+    if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(fallo) || ++SIN_OIR >= 2) return hablarConTeclado(true);
+    $('me').textContent = 'No te escuché. Tocá Hablar y probá de nuevo.';
+  };
+  // Cortar: se le pide al celular que termine; si no avisa en 2 segundos, se da por terminado igual (hay iPhone que no avisan)
+  const parar = () => { try { r.stop(); } catch (e) {} setTimeout(fin, 2000); };
+  r.onend = fin; r._parar = parar;
+  try { r.start(); } catch (e) { return hablarConTeclado(true); }
+  REC = r; botonMic(true);
+  if ($('tip-voz')) $('tip-voz').classList.add('hide');
+  silencio = setTimeout(() => { if (!oyo) parar(); }, 8000);   // 8 segundos sin oír nada: no está escuchando
+  tope = setTimeout(parar, 30000);
+}
+// Plan B que anda en todos los celulares: el micrófono del teclado. Infi igual contesta en voz alta.
+function hablarConTeclado(fallo) {
+  if (fallo) { guardarJ('ai-oir-mal', Date.now()); SIN_OIR = 0; }
+  const tip = $('tip-voz'), tx = $('tx'); if (!tx) return;
+  if (tip) {
+    tip.innerHTML = `<b>Para hablar en este celular:</b> tocá el casillero de arriba, después el micrófono ${ico('mic')}del teclado, contame qué le pasa al auto y tocá <b>Enviar</b>. Yo te contesto en voz alta.`;
+    tip.classList.remove('hide');
+  }
+  try { tx.focus(); } catch (e) {}
+}
+let LEER = '';
+function escucharResultado(b) {
+  if (DICIENDO) { callar(); b.innerHTML = ico('volume') + 'Escuchar'; return; }
+  despertarVoz(); b.innerHTML = ico('stop') + 'Parar';
+  decir(LEER, () => { if (b.isConnected) b.innerHTML = ico('volume') + 'Escuchar'; });
 }
 async function leerFoto(inp) {
   const fl = inp.files[0]; if (!fl) return;
@@ -1327,6 +1443,8 @@ function enviarInfi(b) {
   const txt = $('tx').value.trim();
   if (!txt && !(INFI.foto && !INFI.charla.length)) { $('me').textContent = 'Escribí algo o mandá una foto'; return; }
   INFI.charla.push({ rol: 'cliente', texto: txt });
+  if (VOZ) despertarVoz();
+  callar(); dejarDeOir(); if ($('mic')) $('mic').classList.add('hide');
   b.disabled = true; b.innerHTML = '<span class="spin"></span>Infi está pensando…';
   // Lo que escribió aparece al toque, con Infi "escribiendo" abajo
   const tx = $('tx');
@@ -1343,6 +1461,8 @@ function resultado(c) {
   let h = `<div class="top">${volver()}</div>`;
   if (c.tipo === 'problema') h += `<span class="badge" style="background:${colorUrg(c.urgencia)}">${textoUrg(c.urgencia)}</span>`;
   h += `<h2>${esc(c.titulo)}</h2>`;
+  LEER = [c.titulo, c.seguridad ? 'Primero, tu seguridad. ' + c.seguridad : '', c.explicacion, c.queHacer ? 'Qué hacer: ' + c.queHacer : ''].filter(Boolean).map(x => String(x).replace(/[.\s]+$/, '')).join('. ') + '.';
+  if (hayVoz()) h += `<button class="mini" id="besc" style="margin:-6px 0 14px;display:inline-flex;align-items:center" onclick="escucharResultado(this)">${ico(VOZ ? 'stop' : 'volume')}${VOZ ? 'Parar' : 'Escuchar'}</button>`;
   if (c.seguridad) h += `<div class="alerta"><b>Primero, tu seguridad</b><br>${esc(c.seguridad)}</div>`;
   if (c.bomberos) h += `<a class="btn rojo" href="tel:100">Llamar a bomberos (100)</a><a class="btn rojo" href="tel:911">Emergencias (911)</a>`;
   h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>
@@ -1363,6 +1483,8 @@ function resultado(c) {
     : `<button class="p" onclick="confirmarPedido('${c.id}','${INFI.autoId}')">Pedir cotizaciones a talleres cerca</button>`;
   h += `<button class="s" style="margin-top:10px" onclick="irInicio()">Listo, volver al inicio</button>`;
   view(h);
+  // Con la voz prendida, Infi lee el resultado en voz alta
+  if (VOZ) decir(LEER, () => { const x = $('besc'); if (x) x.innerHTML = ico('volume') + 'Escuchar'; });
 }
 
 // Fotos para el taller: Infi dice cuáles sirven y el cliente las sube ahí mismo. Les llegan a los talleres con el pedido.
