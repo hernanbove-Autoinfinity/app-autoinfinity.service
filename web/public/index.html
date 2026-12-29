@@ -1390,7 +1390,7 @@ function confirmarPedido(id, autoId) {
   const au = D.autos.find(x => x.id === autoId);
   const pedirPat = au && !au.patente;
   abrir(`<h2>Pedir cotizaciones</h2>
-    <p>Le consultamos a talleres cerca tuyo. Las respuestas van apareciendo en el informe a medida que llegan, y el pedido se cierra en 48 horas.</p>
+    <p>Le consultamos a talleres cerca tuyo. Las respuestas van apareciendo en el informe a medida que llegan, y el pedido se cierra en 48 horas hábiles: los sábados, domingos y feriados no cuentan.</p>
     <p class="mu">Cuando ya elegiste un taller, tocá "Ya elegí" y el pedido se cierra.</p>
     ${pedirPat ? `<label>Patente del auto</label><input id="pat" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">
       <p class="mu">Los talleres suelen pedirla para cotizar.</p>` : ''}

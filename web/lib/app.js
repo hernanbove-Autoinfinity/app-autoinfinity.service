@@ -5,7 +5,7 @@
 // =====================================================================
 import crypto from 'node:crypto';
 import {
-  db, q, aviso, esAdmin, soloAdmin, admins, appUrl, f, fd, fdc, diaSemana, sumarHorasHabiles, fmtKm, lindo,
+  db, q, aviso, esAdmin, soloAdmin, admins, appUrl, f, fd, fdc, diaSemana, fmtKm, lindo,
   distancia, redondo1, normTel, esCelular, waLink, firma, firmaOk, linkAlta, linkBaja, esc, env, TZ
 } from './base.js';
 import {
@@ -30,7 +30,36 @@ const sumarMeses = (fecha, m) => { const d = new Date(fecha); d.setUTCMonth(d.ge
 const limpiarPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const patenteValida = p => /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]\d{3}[A-Z]{3})$/.test(p);
 const MAX_TALLERES = 10;
-const HORAS_PEDIDO = 48;   // todos los pedidos duran 48 horas; el informe se va llenando en vivo
+const HORAS_PEDIDO = 48;   // todos los pedidos duran 48 horas HÁBILES; el informe se va llenando en vivo
+// Días que no cuentan para el plazo (además de sábados y domingos): feriados nacionales que caen en día de semana,
+// más el 24 y el 31 de diciembre, que los talleres no trabajan. Hora de Argentina.
+// 2027: falta que el Gobierno publique los días puente turísticos y si se mueve el 20/11 (cae sábado). Cuando salgan, se suman acá
+// o en Vercel, en la variable FERIADOS_EXTRA (fechas AAAA-MM-DD separadas por coma). En diciembre de 2027, cargar los de 2028.
+const FERIADOS = [
+  '2026-12-24', '2026-12-25', '2026-12-31',
+  '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-25', '2027-03-26', '2027-04-02', '2027-05-25',
+  '2027-06-21', '2027-07-09', '2027-08-16', '2027-10-11', '2027-12-08', '2027-12-24', '2027-12-31'
+];
+const AR = 3 * 36e5, DIA = 864e5;   // Argentina: 3 horas menos que la hora universal, todo el año
+export function esDiaHabil(ms) {
+  const d = new Date(ms - AR), dia = d.toISOString().slice(0, 10);
+  if (d.getUTCDay() === 0 || d.getUTCDay() === 6) return false;
+  return !FERIADOS.includes(dia) && !String(process.env.FERIADOS_EXTRA || '').split(/[\s,;]+/).includes(dia);
+}
+// Suma horas contando solo días hábiles: un pedido del viernes a las 15 con 48 horas cierra el martes a las 15;
+// uno del sábado a las 11 cierra el miércoles a las 11
+export function cierreHabil(desdeMs, horas) {
+  let t = desdeMs, falta = horas * 36e5;
+  // Pedido hecho un sábado, domingo o feriado: el plazo arranca el próximo día hábil, a la misma hora
+  for (let i = 0; i < 30 && !esDiaHabil(t); i++) t += DIA;
+  for (let i = 0; i < 400; i++) {
+    const finDelDia = (Math.floor((t - AR) / DIA) + 1) * DIA + AR;   // medianoche de Argentina
+    if (!esDiaHabil(t)) { t = finDelDia; continue; }
+    if (falta <= finDelDia - t) return t + falta;
+    falta -= finDelDia - t; t = finDelDia;
+  }
+  return t + falta;
+}
 const MIN_POR_RUBRO = 5;          // talleres anotados que queremos por rubro y zona
 const RADIOS_KM = [8, 15, 25];    // si no alcanzan, se agranda la búsqueda
 const MAX_MAILS_DIA = 40;         // pocos mails de invitación por día, para no caer en spam
@@ -1373,7 +1402,7 @@ export async function pedirCotizaciones(email, casoId, patente) {
     nota = ' (' + r.oficiales + ' oficiales ' + a.marca + ' + ' + r.otros + ' lubricentros/talleres)' +
       (r.oficiales < 3 || r.otros < 3 ? ' ⚠️ No llegamos a 3 y 3: sumá talleres a mano desde el panel.' : '');
   } else lista = await buscarTalleres(a, c.tipo_taller || 'mecánica');
-  const vence = new Date(Date.now() + HORAS_PEDIDO * 36e5);
+  const vence = new Date(cierreHabil(Date.now(), HORAS_PEDIDO));   // sábados, domingos y feriados no cuentan
   if (lista.length) await q(db().from('envios').upsert(lista.map(t => ({ caso_id: casoId, taller_id: t.id })), { onConflict: 'caso_id,taller_id', ignoreDuplicates: true }));
   await q(db().from('casos').update({ modo, vence: vence.toISOString(), estado: 'cotizando' }).eq('id', casoId));
   const wa = await enviarPedidoWhatsApp(casoId).catch(e => { console.error('WhatsApp pedido', e); return { enviados: 0 }; });

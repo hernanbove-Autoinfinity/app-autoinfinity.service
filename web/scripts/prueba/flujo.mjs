@@ -132,7 +132,7 @@ const h = await app.historial(OTRO); assert.equal(h.length, 1); ok('historial co
 r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'cubiertas' }, { rol: 'infi', texto: '?' }, { rol: 'cliente', texto: 'Michelin' }]);
 const caso2 = r.caso.id;
 c = await app.pedirCotizaciones(U, caso2, 'urgente'); // el modo ya no existe: siempre son 48 horas
-assert.equal(c.modo, 'normal'); assert.ok(c.venceMs > Date.now() + 47 * 36e5 && c.venceMs < Date.now() + 49 * 36e5);
+assert.equal(c.modo, 'normal'); assert.ok(Math.abs(c.venceMs - app.cierreHabil(Date.now(), 48)) < 60e3 && c.venceMs >= Date.now() + 48 * 36e5 - 60e3, '48 horas hábiles');
 const waAntes2 = enviados.wa.length;
 c = await app.modificarPedido(U, caso2, '2 cubiertas Michelin');
 assert.equal(c.pedido, '2 cubiertas Michelin'); assert.ok(enviados.wa.length > waAntes2);
@@ -814,5 +814,24 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   m = d.autos.find(x => x.id === id).mant.cubiertas; assert.equal(m.estado, 'ok'); assert.equal(m.ivKm, 20000, 'los viejos se controlan antes');
   assert.equal(dbf.T.mantenimientos.filter(x => x.auto_id === id && x.tipo === 'cubiertas').length, 1, 'se reemplaza la respuesta anterior');
   ok('neumáticos en parte: cuáles se cambiaron y cómo están los otros; el aviso va por los más gastados'); }
+
+// ===== Plazo de los pedidos: 48 horas hábiles (no cuentan sábados, domingos ni feriados) =====
+{ const ar = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h + 3, mi), c48 = t => app.cierreHabil(t, 48);
+  assert.equal(c48(ar(2027, 1, 11, 10, 30)), ar(2027, 1, 13, 10, 30), 'lunes → miércoles a la misma hora');
+  assert.equal(c48(ar(2027, 1, 15, 15)), ar(2027, 1, 19, 15), 'viernes 15 hs → martes 15 hs');
+  assert.equal(c48(ar(2027, 1, 14, 18)), ar(2027, 1, 18, 18), 'jueves → lunes');
+  assert.equal(c48(ar(2027, 1, 16, 11)), ar(2027, 1, 20, 11), 'sábado 11 hs → arranca el lunes → miércoles 11 hs');
+  assert.equal(c48(ar(2027, 1, 17, 23, 50)), ar(2027, 1, 20, 23, 50), 'domingo → miércoles');
+  assert.equal(c48(ar(2026, 12, 30, 10)), ar(2027, 1, 5, 10), 'miércoles 30/12: el 31 y el 1° no cuentan → martes 5/1');
+  assert.equal(c48(ar(2027, 2, 5, 15)), ar(2027, 2, 11, 15), 'viernes antes de carnaval → jueves');
+  assert.equal(c48(ar(2027, 3, 23, 12)), ar(2027, 3, 30, 12), 'Semana Santa: martes → martes siguiente');
+  assert.equal(app.esDiaHabil(ar(2027, 5, 25, 12)), false); assert.equal(app.esDiaHabil(ar(2027, 5, 26, 0, 5)), true, 'el día se corta a la medianoche de Argentina');
+  process.env.FERIADOS_EXTRA = '2027-05-24, 2027-11-22';
+  assert.equal(app.esDiaHabil(ar(2027, 5, 24, 12)), false, 'feriado puente cargado en Vercel'); assert.equal(c48(ar(2027, 5, 21, 9)), ar(2027, 5, 27, 9));
+  delete process.env.FERIADOS_EXTRA;
+  // y el pedido real usa ese plazo
+  const cz = dbf.T.casos.filter(c => c.vence).at(-1);
+  assert.ok(cz && app.esDiaHabil(new Date(cz.vence).getTime()), 'un pedido nunca cierra en sábado, domingo ni feriado');
+  ok('plazo: 48 horas hábiles, sin sábados, domingos ni feriados'); }
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);
