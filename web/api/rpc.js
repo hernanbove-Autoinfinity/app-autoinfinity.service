@@ -7,7 +7,8 @@ import { db, env, Aviso } from '../lib/base.js';
 
 // Sin sesión: solo la configuración pública y la página de alta de talleres
 const PUBLICAS = {
-  config: async () => ({ supabaseUrl: env('SUPABASE_URL'), supabaseAnonKey: env('SUPABASE_ANON_KEY') }),
+  // prueba: true en la versión de prueba (la rama "prueba" en Vercel), false en la de todos
+  config: async () => ({ supabaseUrl: env('SUPABASE_URL'), supabaseAnonKey: env('SUPABASE_ANON_KEY'), prueba: process.env.VERCEL_ENV === 'preview' }),
   datosTaller: app.datosTaller,
   altaTaller: app.altaTaller,
   bajaTaller: app.bajaTaller,
