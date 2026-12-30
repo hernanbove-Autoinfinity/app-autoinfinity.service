@@ -415,6 +415,7 @@ function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => {
 // Hay dos apps: la de todos (service.autoinfinity.com.ar) y la de prueba, que ve solo Hernán. Los cambios van primero a la de prueba;
 // cuando un paquete de mejoras está aprobado se pasa a la de todos y se sube este número.
 const VERSION = '1.0';
+const URL_PRUEBA = 'https://app-autoinfinityservice-web-git-prueba-autoinfinity.vercel.app', URL_TODOS = 'https://service.autoinfinity.com.ar';
 let PRUEBA = false;
 function marcarPrueba(c) { PRUEBA = !!(c && c.prueba); $('cinta').classList.toggle('hide', !PRUEBA); if (PRUEBA) document.title = 'PRUEBA · Autoinfinity Service'; }
 // ===== Velocidad: el inicio se pinta al instante con lo último que se vio y se actualiza solo, por atrás
@@ -855,6 +856,8 @@ function menuPerfil() {
       <button class="s" onclick="formContacto()">${ico('mail')}Contactanos</button>
       <a class="btn s" href="/legal.html" style="text-align:left">${ico('doc')}Términos y privacidad</a>
       ${D.admin ? `<button class="s" onclick="verAdmin()">${ico('sliders')}Panel Autoinfinity</button>` : ''}
+      ${D.admin && !PRUEBA ? `<a class="btn s" href="${URL_PRUEBA}" target="_blank" rel="noopener">${ico('eye')}Abrir la app de prueba</a>` : ''}
+      ${PRUEBA ? `<a class="btn s" href="${URL_TODOS}" target="_blank" rel="noopener">${ico('eye')}Abrir la app de todos</a>` : ''}
       <button class="s" onclick="salir()">${ico('logout')}Salir</button>
     </div>
     <p class="mu" style="text-align:center;margin:14px 0 0">Versión ${VERSION}${PRUEBA ? ' · de prueba' : ''}</p>`);
