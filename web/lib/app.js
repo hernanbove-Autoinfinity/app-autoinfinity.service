@@ -138,7 +138,7 @@ const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
   urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT, agencia: { type: 'boolean' } } };
 const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT, agencia: { type: 'boolean' } } };
-// Infi única (botón del inicio): ella decide si es un problema (síntoma) o un presupuesto (trabajo que ya sabe)
+// Nity única (botón del inicio): ella decide si es un problema (síntoma) o un presupuesto (trabajo que ya sabe)
 const ESQ_INFI = { type: 'object', properties: { ...ESQ_PROBLEMA.properties, detalle: TXT, mantenimiento: ESQ_PRESUPUESTO.properties.mantenimiento,
   clase: { type: 'string', enum: ['problema', 'presupuesto'] } } };
 const ESQ_RESPUESTA = { type: 'object', properties: {
@@ -150,7 +150,7 @@ const ESQ_TABLERO = { type: 'object', properties: {
   esTotal: { type: 'boolean', description: 'true si estás seguro de que es el total y no un parcial (Trip A/B)' },
   nota: { type: 'string', description: 'si no se ve bien o es un parcial, qué tiene que hacer el cliente, en una frase' } }, required: ['km', 'esTotal'] };
 
-const BASE_INFI = 'Sos Infi, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
+const BASE_INFI = 'Sos Nity, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
   'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. Decí siempre "neumáticos", nunca "cubiertas" ni "gomas". ' +
   'Autoinfinity además es una agencia de autos usados en Olivos: compra autos, vende autos y toma autos en consignación. Si el cliente quiere comprar, vender, cambiar ' +
   'o dejar en consignación un auto, NUNCA digas que no vendemos autos: respondé en "pregunta" recomendándole con gusto la agencia Autoinfinity, en dos o tres frases ' +
@@ -165,7 +165,7 @@ const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está defini
   'NO se cotiza (cotizable false, se le muestra una lista de talleres): ESCAPE (hay que revisarlo en persona), reparación de un equipo de GNC que ya tiene, ' +
   'ruidos, pérdidas de aceite o agua, humo, luces del tablero, no arranca, vibraciones, se recalienta, olores, nafta, ' +
   'fallas que van y vienen, o si el cliente no sabe qué tiene.';
-// Fotos: si al taller le sirven, Infi lo dice en el campo "fotos" y la app le pide al cliente que las suba ahí mismo (le llegan al taller con el pedido)
+// Fotos: si al taller le sirven, Nity lo dice en el campo "fotos" y la app le pide al cliente que las suba ahí mismo (le llegan al taller con el pedido)
 const GUIA_FOTOS = ' "fotos": si al taller le sirven fotos para cotizar o entender el problema (golpes, chapa, pintura, paragolpes, rayones, ópticas, cristales, tapizado, llantas, ' +
   'pérdidas que se ven, una luz del tablero, la medida del neumático), decí en UNA frase corta qué fotos sacar (ej: una de frente al paragolpe y otra de cerca del golpe). ' +
   'Si no hacen falta, dejalo vacío. NUNCA pidas fotos en una pregunta: pedilas solo en este campo. ';
@@ -190,7 +190,7 @@ const SIS_PRESUPUESTO = BASE_INFI + GUIA_RUBRO + GUIA_COTIZABLE + GUIA_FOTOS +
   '{"titulo":"el trabajo en pocas palabras","detalle":"todo lo que el taller necesita saber para cotizar","tipoTaller":"' + TALLERES + '","cotizable":true o false,' +
   '"trabajoTaller":"el pedido para el taller escrito como acción en infinitivo que sigue a la palabra necesita (ej: cambiar 4 neumáticos Michelin 215/60 R16), máximo 15 palabras, SIN nombrar el auto",' +
   '"mantenimiento":"service si es el service completo, distribucion si es el cambio de kit de distribución, cubiertas si es cambiar los neumáticos por desgaste o edad; vacío en cualquier otro caso","fotos":"..."}';
-// Infi única: primero decide qué es. Si cuenta algo que le pasa al auto, es un problema; si ya sabe qué trabajo quiere, es un presupuesto.
+// Nity única: primero decide qué es. Si cuenta algo que le pasa al auto, es un problema; si ya sabe qué trabajo quiere, es un presupuesto.
 const SIS_INFI = SIS_PROBLEMA.replace('Respondé SOLO JSON', 'En el resultado final poné "clase": "problema" si el cliente cuenta algo que le pasa al auto (síntoma, ruido, luz, golpe que no sabe cómo se arregla), ' +
   'o "presupuesto" si ya sabe qué trabajo quiere (ej: cambiar los 4 neumáticos, hacer el service, arreglar el paragolpe). En un presupuesto: urgencia baja, seguridad vacía, ' +
   'explicacion es lo que el taller necesita saber para cotizar, y "mantenimiento" es service, distribucion o cubiertas si corresponde (si no, vacío). ' +
@@ -542,7 +542,7 @@ const NEUM_PARCIAL = { delanteras: 'los 2 neumáticos de adelante', traseras: 'l
 const OTROS_NEUM = { 'los 2 neumáticos de adelante': 'los 2 neumáticos de atrás', 'los 2 neumáticos de atrás': 'los 2 neumáticos de adelante', '1 neumático': 'los otros 3 neumáticos' };
 const PARCIAL_RE = /^Cambio de (.+); los otros: (bien|pronto|no sé)$/;
 const txtIntervalo = x => fmtKm(x.ivKm) + ' km o ' + (x.ivMeses % 12 ? x.ivMeses + ' meses' : x.ivMeses / 12 === 1 ? '1 año' : x.ivMeses / 12 + ' años');
-// Lo que Infi le recomienda al cliente, en tono tranquilo
+// Lo que Nity le recomienda al cliente, en tono tranquilo
 function recomendaciones(a, ms, est) {
   const r = [], auto = lindo(a.marca + ' ' + a.modelo);
   const s = ms.service, d = ms.distribucion, c = ms.cubiertas;
@@ -830,7 +830,7 @@ export async function cargarKm(email, id, km, fuente, confirmado) {
 // ================== MANTENIMIENTO Y BITÁCORA ==================
 // ================== FICHAS POR MODELO Y MOTOR ==================
 // Base propia: cada cuánto pide cada auto la distribución y el service, según marca, modelo, años y motor.
-// La primera vez que aparece un modelo, Infi busca lo que pide el fabricante y queda "para revisar". Hernán la aprueba o la corrige en el panel.
+// La primera vez que aparece un modelo, Nity busca lo que pide el fabricante y queda "para revisar". Hernán la aprueba o la corrige en el panel.
 // Mientras no está aprobada se usa lo más prudente entre la ficha y lo general (nunca se avisa más tarde que con la regla general).
 const normTxt = t => String(t || '').trim().toUpperCase().replace(/\s+/g, ' ');
 const normMotor = t => normTxt(t).replace(/[^A-Z0-9.]/g, '');
@@ -861,7 +861,7 @@ const ESQ_FICHA = { type: 'object', properties: {
 const SIS_FICHA = 'Sos mecánico en Argentina y conocés los manuales de los fabricantes. Para el auto que te dan, decí qué motor tiene (si no te lo dan, el más común ' +
   'en Argentina para ese modelo y año), los años de esa generación con ese motor, si la distribución es por correa o por cadena, y cada cuántos km y meses ' +
   'pide el fabricante cambiar el kit de distribución y hacer el service, para uso normal en Argentina. Si no estás seguro de un número, poné 0. No inventes.';
-// Busca la ficha del auto; si no hay y se puede, la crea con Infi y le avisa a Hernán para que la revise
+// Busca la ficha del auto; si no hay y se puede, la crea con Nity y le avisa a Hernán para que la revise
 async function fichaPara(a, conIA) {
   const anio = Number(a.anio) || 0, motor = normMotor(a.motor);
   const r = await db().from('fichas').select('*').eq('marca', normTxt(a.marca)).eq('modelo', normTxt(a.modelo));
@@ -884,7 +884,7 @@ async function fichaPara(a, conIA) {
       if (ins.error) throw new Error(ins.error.message);
       f = ins.data;
       await avisarAdmins('Ficha nueva para revisar: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + (f.motor || ''),
-        'Infi armó la ficha de ' + lindo(a.marca + ' ' + a.modelo) + ' ' + (f.motor || '') + ' (' + (f.anio_desde || '?') + '-' + (f.anio_hasta || '?') + '):\n' +
+        'Nity armó la ficha de ' + lindo(a.marca + ' ' + a.modelo) + ' ' + (f.motor || '') + ' (' + (f.anio_desde || '?') + '-' + (f.anio_hasta || '?') + '):\n' +
         'Distribución: ' + f.distribucion + (f.dist_km ? ', cada ' + fmtKm(f.dist_km) + ' km' : '') + (f.dist_meses ? ' o ' + f.dist_meses + ' meses' : '') + '\n' +
         'Service: ' + (f.service_km ? 'cada ' + fmtKm(f.service_km) + ' km' : '?') + (f.service_meses ? ' o ' + f.service_meses + ' meses' : '') + '\n' + (f.nota ? 'Nota: ' + f.nota + '\n' : '') +
         '\nMientras no la apruebes, la app usa lo más prudente entre esto y la regla general. Revisala en el panel, Fichas de autos: ' + appUrl() + '/?panel');
@@ -937,7 +937,7 @@ export async function completarFichas(max = 10) {
 
 const SIS_DISTRIBUCION = 'Sos mecánico en Argentina. Decís si el motor de este auto usa correa de distribución o cadena de distribución. ' +
   'Si varía según la versión o el motor y no estás seguro, respondé no_se. No inventes.';
-// ¿Este auto tiene correa o cadena de distribución? Infi lo deduce por marca, modelo y año; si duda, se le pregunta al cliente
+// ¿Este auto tiene correa o cadena de distribución? Nity lo deduce por marca, modelo y año; si duda, se le pregunta al cliente
 export async function preguntasAuto(email, autoId) {
   const a = await autoDe(email, autoId);
   // Si ya hay ficha de ese modelo, se usa al toque. Si no, se arma por atrás (armarFicha) para no hacer esperar al cliente.
@@ -954,7 +954,7 @@ export async function preguntasAuto(email, autoId) {
   }
   return { distribucion: tipo || 'no_se', faltaFicha: !ficha };
 }
-// Arma la ficha del modelo con Infi (tarda unos segundos): la app lo pide por atrás, sin hacer esperar a nadie
+// Arma la ficha del modelo con Nity (tarda unos segundos): la app lo pide por atrás, sin hacer esperar a nadie
 export async function armarFicha(email, autoId) {
   const a = await autoDe(email, autoId);
   const f = await fichaPara(a, true).catch(e => { console.error('Ficha', e); return null; });
@@ -1035,7 +1035,7 @@ export async function borrarBitacora(email, id) {
   return historial(email, m.auto_id);
 }
 
-// Infi lee el número del tablero. La foto NO se guarda: se usa y se descarta.
+// Nity lee el número del tablero. La foto NO se guarda: se usa y se descarta.
 export async function leerTablero(email, id, foto) {
   if (!foto) aviso('Sacá una foto del tablero');
   const a = await autoDe(email, id);
@@ -1084,8 +1084,8 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   if (r.agencia && r.pregunta) {
     const u = await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null);
     const dijo = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).slice(-3).join(' / ');
-    await avisarAdmins('Interesado en comprar o vender un auto (desde Infi)',
-      (u && u.nombre ? u.nombre + ' · ' : '') + email + '\nSu auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\nLe dijo a Infi: ' + dijo).catch(e => console.error(e));
+    await avisarAdmins('Interesado en comprar o vender un auto (desde Nity)',
+      (u && u.nombre ? u.nombre + ' · ' : '') + email + '\nSu auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\nLe dijo a Nity: ' + dijo).catch(e => console.error(e));
     return { pregunta: r.pregunta, opciones: [], agencia: datosAgencia() };
   }
   if (r.pregunta && preguntas < 2) return { pregunta: r.pregunta, opciones: r.opciones || [] };
@@ -1095,7 +1095,7 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
   if (tipo === 'presupuesto') { r.urgencia = 'baja'; r.seguridad = ''; r.bomberos = false; }
   const descripcion = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).join(' / ');
   const explicacion = r.explicacion || r.detalle || '';
-  // Si Infi duda, no se molesta a los talleres: se le muestra al cliente la lista. Un presupuesto pedido a propósito se cotiza salvo que Infi diga que no.
+  // Si Nity duda, no se molesta a los talleres: se le muestra al cliente la lista. Un presupuesto pedido a propósito se cotiza salvo que Nity diga que no.
   const cotizable = tipo === 'presupuesto' ? r.cotizable !== false : r.cotizable === true;
   const c = await insertarCaso({
     auto_id: autoId, email, tipo, descripcion, titulo: r.titulo || 'Consulta', explicacion, que_hacer: r.queHacer || '',
@@ -1107,7 +1107,7 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     const ruta = await subirFoto('fotos', c.id + '.jpg', foto);
     if (ruta) await q(db().from('casos').update({ foto_path: ruta }).eq('id', c.id));
   }
-  await avisarMovimiento(email, 'Consulta a Infi: ' + (r.titulo || 'Consulta') + (r.urgencia === 'alta' ? ' (URGENCIA ALTA)' : ''),
+  await avisarMovimiento(email, 'Consulta a Nity: ' + (r.titulo || 'Consulta') + (r.urgencia === 'alta' ? ' (URGENCIA ALTA)' : ''),
     'Tipo: ' + tipo + '\nLo que contó: ' + descripcion + '\n\nInfi respondió: ' + explicacion + (r.queHacer ? '\nQué hacer: ' + r.queHacer : ''));
   return { final: true, caso: { id: c.id, tipo, titulo: r.titulo, explicacion, queHacer: r.queHacer || '',
     seguridad: r.seguridad || '', urgencia: r.urgencia || '', tipoTaller: r.tipoTaller || '', bomberos: !!r.bomberos, cotizable,
@@ -1952,7 +1952,7 @@ export async function marcarLista(email, tallerId, valor) {
   await marcarListaTodos(tallerId, valor === 'no' ? 'no' : valor === 'si' ? 'si' : null);
   return panelAdmin(email);
 }
-// Cambia el rubro de un taller a mano. 'casa de repuestos' es un rubro más (para cuando haya pedidos de repuestos); Infi todavía no lo usa para los pedidos de taller
+// Cambia el rubro de un taller a mano. 'casa de repuestos' es un rubro más (para cuando haya pedidos de repuestos); Nity todavía no lo usa para los pedidos de taller
 export async function cambiarRubroTaller(email, tallerId, rubro) {
   soloAdmin(email);
   rubro = String(rubro || '');

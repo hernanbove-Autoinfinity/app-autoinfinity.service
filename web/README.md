@@ -7,7 +7,7 @@ Esta carpeta es la app nueva. La versión de Apps Script (en la raíz del reposi
 | Parte | Dónde vive | Para qué |
 |---|---|---|
 | Pantallas (`public/`) | Vercel | La app que ve el cliente, la página de alta de talleres, ícono y manifest para instalarla en el celular |
-| Servidor (`api/` + `lib/`) | Vercel | Toda la lógica: Infi, talleres, cotizaciones, panel. Una sola puerta: `/api/rpc` |
+| Servidor (`api/` + `lib/`) | Vercel | Toda la lógica: Nity, talleres, cotizaciones, panel. Una sola puerta: `/api/rpc` |
 | Tareas automáticas (`api/cron.js`) | Vercel Cron | Todos los días a las 9: avisos de km y service, cierre de plazos, búsqueda de talleres por zona |
 | Base de datos y acceso | Supabase | Postgres con todo cerrado (RLS) y entrada con código de 6 números por mail |
 | Fotos | Supabase Storage | Problemas (privadas) y reseñas (públicas). La foto del tablero NO se guarda |
@@ -65,7 +65,7 @@ Usamos la misma clave de antes (`PLACES_API_KEY`). En Google Cloud → APIs y se
 | `SECRETO` | un texto largo al azar (firma los links de los talleres) |
 | `CRON_SECRET` | otro texto largo al azar (protege las tareas automáticas) |
 | `INVITAR_TALLERES` | **no la cargues hasta el lanzamiento.** Con `si`, el robot diario invita talleres por mail. Sin ella, arma la base en silencio y te manda el resumen de talleres nuevos |
-| `AVISOS_ADMIN` | opcional. Con `no` dejan de llegarte los mails de cada movimiento de los clientes (usuario nuevo, auto, consulta a Infi, calificación) |
+| `AVISOS_ADMIN` | opcional. Con `no` dejan de llegarte los mails de cada movimiento de los clientes (usuario nuevo, auto, consulta a Nity, calificación) |
 | `TOPE_PEDIDOS_DIA` | opcional (por defecto 5). Pedidos de presupuesto por persona por día; cada uno manda unos 10 mensajes a talleres |
 | `RESEND_API_KEY` | la de Resend |
 | `MAIL_FROM` | `Autoinfinity Service <service@autoinfinity.com.ar>` |
@@ -108,7 +108,7 @@ Cada taller costó una búsqueda en Google. Para no pagarlas de nuevo:
 | Vercel | Gratis (Hobby) | **Pro, 20 USD/mes**: el plan gratis es para uso personal, no comercial |
 | Resend | Gratis hasta 3.000 mails/mes | 20 USD/mes hasta 50.000 |
 | Google Maps | Cupo gratis mensual | Unos centavos por búsqueda nueva (las repetidas no se pagan) |
-| Anthropic (Infi) | Centavos por consulta | Tope de 40 consultas por persona por día (`TOPE_IA_DIA`) |
+| Anthropic (Nity) | Centavos por consulta | Tope de 40 consultas por persona por día (`TOPE_IA_DIA`) |
 | WhatsApp (Meta) | Gratis con el número de prueba | Unos centavos de dólar por conversación iniciada |
 
 ---
