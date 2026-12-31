@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Autoinfinity Service</title>
+<meta name="description" content="Te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Gratis.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Autoinfinity Service">
+<meta property="og:title" content="Autoinfinity Service · Tu auto, siempre al día">
+<meta property="og:description" content="Te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Gratis.">
+<meta property="og:url" content="https://service.autoinfinity.com.ar/">
+<meta property="og:image" content="https://service.autoinfinity.com.ar/icono-512.png">
 <meta name="theme-color" content="#EEF0F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0C0D10" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -160,6 +167,8 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .pie{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pie button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;font-size:15px;font-weight:600;line-height:1.25;text-align:left;border-radius:20px;box-shadow:var(--sombra)}
 .pie .i{margin:0;width:22px;height:22px;color:var(--mu)}
+.comp{background:none;color:var(--mu);font-weight:600;font-size:15px;margin-top:6px;padding:14px 16px}
+.comp .i{color:var(--mu)}
 /* Menús: lista de acciones */
 .menu button,.menu .btn{position:relative;margin-bottom:8px;text-align:left;padding:15px 16px;font-weight:550}
 .menu .p{text-align:center}
@@ -505,6 +514,7 @@ function home() {
   if (D.autos.length) h += semaforo();
   h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Nity</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
     <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${ico('user')}Perfil</button></div>
+    <button class="comp" onclick="compartirApp()">${ico('share')}Compartir la app</button>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">${ico('sliders')}Panel de administrador</button>` : ''}`;
   view(h);
 }
@@ -847,12 +857,27 @@ function formBorrarAuto(id) {
     <button class="rojo" onclick="run('borrarAuto',['${id}'],setD,'me',this)">Sí, borrar este auto</button>
     <button class="s" style="margin-top:10px" onclick="cerrar()">No, dejarlo</button>`);
 }
+// Compartir la app: en el celular abre el menú de compartir del teléfono; donde no existe, WhatsApp o copiar el link.
+// Siempre se comparte la dirección de la app de todos, aunque se toque desde la de prueba.
+const TXT_COMPARTIR = 'Te recomiendo Autoinfinity Service: te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Es gratis: ' + URL_TODOS;
+async function compartirApp() {
+  try { if (navigator.share) { await navigator.share({ text: TXT_COMPARTIR }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  abrir(`<h2>Compartir la app</h2><p class="mu">Mandale este link a quien quieras. Es gratis.</p>
+    <div class="card" style="word-break:break-all;font-weight:600">${URL_TODOS}</div>
+    <a class="btn p" href="https://wa.me/?text=${encodeURIComponent(TXT_COMPARTIR)}" target="_blank" rel="noopener">${ico('chat')}Mandar por WhatsApp</a>
+    <button class="s" onclick="copiarApp(this)">${ico('clip')}Copiar el link</button>`);
+}
+function copiarApp(b) {
+  const listo = ok => { b.textContent = ok ? 'Link copiado \u2713' : 'No se pudo copiar: copialo a mano de arriba'; };
+  try { navigator.clipboard.writeText(URL_TODOS).then(() => listo(true), () => listo(false)); } catch (e) { listo(false); }
+}
 function menuPerfil() {
   abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
     <div class="menu">
       <button class="s" onclick="formPerfil()">${ico('user')}Mis datos, mecánico y seguro</button>
       <button class="s" onclick="verArchivados()">${ico('archive')}Autos archivados${(D.archivados || []).length ? ' (' + D.archivados.length + ')' : ''}</button>
       <button class="s" onclick="comoInstalar()">${ico('download')}Cómo instalar la app</button>
+      <button class="s" onclick="compartirApp()">${ico('share')}Compartir la app</button>
       <button class="s" onclick="formContacto()">${ico('mail')}Contactanos</button>
       <a class="btn s" href="/legal.html" style="text-align:left">${ico('doc')}Términos y privacidad</a>
       ${D.admin ? `<button class="s" onclick="verAdmin()">${ico('sliders')}Panel Autoinfinity</button>` : ''}
