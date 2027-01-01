@@ -177,6 +177,9 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .yo-ay{font-size:13.5px;color:var(--mu);margin:5px 0 0}
 .lk{display:inline;width:auto;padding:0;background:none;border-radius:0;color:var(--tx);font-weight:600;text-decoration:underline;font-size:inherit}
 .pie .ava{width:28px;height:28px;margin:-3px 0;border-radius:50%;object-fit:cover;display:block}
+.nota-ag{display:flex;gap:8px;align-items:flex-start;margin:2px 0 10px;padding:10px 12px;border-radius:12px;background:var(--in);color:var(--mu);font-size:14px;line-height:1.35}
+.nota-ag .i{flex:none;margin:1px 0 0;width:18px;height:18px}
+.nota-ag b{color:var(--tx);font-weight:650}
 .agenda{margin:2px 0 10px;padding:11px 14px;font-size:15px}
 .pasos{margin:0;padding-left:20px;color:var(--tx);font-size:15px;line-height:1.45}
 .pasos li{margin:0 0 7px}
@@ -706,6 +709,11 @@ function mandarUbicacion(b) {
 // Solo se puede donde el teléfono lo permite (hoy: Chrome en Android). En iPhone, Apple no deja que una página abra la agenda con un botón:
 // ahí se usa "Autorrellenar contacto", que el iPhone ofrece arriba del teclado; por eso los campos llevan autocomplete.
 function hayAgenda() { return !!(navigator.contacts && navigator.contacts.select); }
+function esIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); }
+// En iPhone no hay botón: se explica cómo traerlo de la agenda con el teclado (probado por Hernán en su iPhone el 1/1/2027)
+function notaAgenda() {
+  return !hayAgenda() && esIOS() ? `<p class="nota-ag">${ico('users')}<span>Para traerlo de tu agenda: tocá el campo y, arriba del teclado, elegí <b>Autorrellenar contacto</b>.</span></p>` : '';
+}
 function btnAgenda(idNombre, idTel) {
   return hayAgenda() ? `<button type="button" class="s agenda" onclick="deAgenda('${idNombre}','${idTel}')">${ico('users')}Buscar en mi agenda</button>` : '';
 }
@@ -723,7 +731,7 @@ function formConfianza(acc) {
   const p = D.perfil;
   abrir(`<h2>Tu contacto de confianza</h2>
     <p class="mu">La persona a la que le avisarías si tenés un accidente. En ese momento le mandás tu ubicación por WhatsApp con un toque.</p>
-    ${btnAgenda('ccn', 'cct')}
+    ${btnAgenda('ccn', 'cct')}${notaAgenda()}
     <label>Nombre</label>
     <input id="ccn" autocomplete="name" placeholder="Cómo se llama" value="${esc(p.contactoNombre || '')}">
     <label>Celular con WhatsApp</label>
@@ -769,7 +777,7 @@ function formSeguroTel(acc) {
   const p = D.perfil;
   abrir(`<h2>El teléfono de tu seguro</h2>
     <p class="mu">El de tu productor o el de auxilio de la compañía. Queda a mano para llamar con un toque si tenés un accidente.</p>
-    ${btnAgenda('sgn', 'sgt')}
+    ${btnAgenda('sgn', 'sgt')}${notaAgenda()}
     <label>Teléfono</label>
     <input id="sgt" type="tel" inputmode="tel" autocomplete="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.seguroTel || '')}">
     <label>Compañía de seguro (opcional)</label>
@@ -1470,6 +1478,7 @@ function quitarCompartido(id, i, b) {
 function formPerfil() {
   const p = D.perfil;
   abrir(`<h2>Mis datos</h2>
+    ${notaAgenda()}
     <label>Tu nombre</label><input id="pn" autocomplete="name" value="${esc(p.nombre)}">
     <label>Tu mecánico de confianza</label>
     ${btnAgenda('pmn', 'pmt')}
