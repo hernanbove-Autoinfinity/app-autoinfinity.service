@@ -79,9 +79,9 @@ assert.equal(t1.km, 132450); assert.equal(Object.keys(dbf.archivos).length, 0); 
 await tiraAviso(app.cargarKm('intruso@x.com', auto.id, 140000), 'otro usuario no puede cargar km en mi auto');
 await tiraAviso(app.panelAdmin(U), 'cliente no entra al panel');
 
-// 5. Nity: pregunta y después resultado
+// 5. Fini: pregunta y después resultado
 let r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'Quiero cambiar las 4 cubiertas' }], 'BBBB');
-assert.ok(r.pregunta); ok('Nity pregunta: ' + r.pregunta);
+assert.ok(r.pregunta); ok('Fini pregunta: ' + r.pregunta);
 r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'Quiero cambiar las 4 cubiertas' }, { rol: 'infi', texto: r.pregunta }, { rol: 'cliente', texto: 'Michelin' }], 'BBBB');
 assert.ok(r.final); const casoId = r.caso.id;
 assert.equal(dbf.T.casos[0].tipo_taller, 'gomería'); assert.ok(dbf.archivos['fotos/' + casoId + '.jpg']); ok('caso creado (gomería) y foto del problema guardada en privado');
@@ -320,8 +320,8 @@ assert.equal(pd.contactos.length, 1);
 await tiraAviso(app.panelDatos(U), 'cliente no ve el panel completo');
 ok('panel completo: ' + pd.numeros.usuarios + ' usuarios, ' + pd.pedidos.length + ' pedidos, ' + pd.talleres.length + ' talleres, ' + pd.actividad.length + ' movimientos');
 const avisos = enviados.mails.filter(m => m.to.includes(A)).map(m => m.subject);
-for (const x of ['Auto nuevo', 'Consulta a Nity', 'Calificación ★']) assert.ok(avisos.some(a => a.startsWith(x)), 'aviso: ' + x);
-ok('avisos al admin: auto nuevo, consulta a Nity y calificación');
+for (const x of ['Auto nuevo', 'Consulta a Fini', 'Calificación ★']) assert.ok(avisos.some(a => a.startsWith(x)), 'aviso: ' + x);
+ok('avisos al admin: auto nuevo, consulta a Fini y calificación');
 
 // 16. Aviso de errores al admin (con freno para no repetir)
 const mErr = enviados.mails.length;
@@ -458,7 +458,7 @@ await tiraAviso(app.verComprobante('otro@x.com', eb.mid), 'comprobante privado: 
 b1 = await app.agregarBitacora(U, cr.id, { tipo: 'otro', nota: 'Lavado' });
 assert.equal(b1.find(x => x.nota === 'Lavado').comprobante, false); ok('comprobante opcional');
 
-// WhatsApp natural: Nity deja el resumen en primera persona
+// WhatsApp natural: Fini deja el resumen en primera persona
 const dr = await app.hablarInfi(U, cr.id, 'problema', [{ rol: 'cliente', texto: 'Tengo un ruido raro al frenar' }]);
 const cr2 = await app.verCaso(U, dr.caso.id);
 assert.ok(cr2.resumenCliente && /\bmi\b|\bme\b|\bel auto\b/i.test(cr2.resumenCliente), 'resumen en primera persona');
@@ -757,15 +757,15 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.equal(dbf.T.casos.length, antes.casos); assert.ok(dbf.T.autos.some(x => x.id === idS), 'los autos de otros siguen');
   ok('borrar auto: solo administrador, solo los suyos, con todo lo del auto'); }
 
-// ===== Nity única + fotos para el taller =====
+// ===== Fini única + fotos para el taller =====
 { const W = 'fotos@x.com';
   let d = await app.agregarAuto(W, { marca: 'CHEVROLET', modelo: 'ONIX', anio: '2019', patente: 'AC111BB', km: 40000, direccion: 'Av. Maipú 3000, Olivos' });
   const id = d.autos.at(-1).id;
   infiIA = { clase: 'presupuesto', titulo: 'Arreglar el paragolpe', explicacion: 'Golpe en el paragolpe delantero, cotizar reparación y pintura.', tipoTaller: 'chapa y pintura',
     cotizable: true, trabajoTaller: 'arreglar y pintar el paragolpe delantero', urgencia: 'alta', seguridad: 'x', fotos: 'Una de frente al paragolpe y otra de cerca del golpe' };
   const r = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'me chocaron el paragolpe' }]);
-  assert.equal(r.caso.tipo, 'presupuesto', 'Nity decide que es un presupuesto'); assert.equal(r.caso.urgencia, 'baja'); assert.equal(r.caso.seguridad, '');
-  assert.ok(/paragolpe/.test(r.caso.fotos), 'Nity dice qué fotos sacar');
+  assert.equal(r.caso.tipo, 'presupuesto', 'Fini decide que es un presupuesto'); assert.equal(r.caso.urgencia, 'baja'); assert.equal(r.caso.seguridad, '');
+  assert.ok(/paragolpe/.test(r.caso.fotos), 'Fini dice qué fotos sacar');
   const casoId = r.caso.id, jpg = Buffer.from('y'.repeat(500)).toString('base64');
   await assert.rejects(app.subirFotosCaso('otro@x.com', casoId, [jpg]), 'otro no sube fotos a un pedido ajeno');
   let f = await app.subirFotosCaso(W, casoId, [jpg]); f = await app.subirFotosCaso(W, casoId, [jpg]);
@@ -791,7 +791,7 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.ok(enviados.mails.slice(m0).some(m => /comprar o vender/.test(m.subject) && m.text.includes(W)), 'a Hernán le llega el interesado');
   delete process.env.AGENCIA_WHATSAPP;
   infiIA = null;
-  ok('Nity única: decide problema o presupuesto; pide fotos, se suben y le llegan al taller por un link firmado'); }
+  ok('Fini única: decide problema o presupuesto; pide fotos, se suben y le llegan al taller por un link firmado'); }
 
 // ===== Fichas por modelo y motor =====
 { const F = 'fichas@x.com';
@@ -803,7 +803,7 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.equal(pq.faltaFicha, true, 'las preguntas no esperan a la ficha: se arma por atrás');
   assert.equal(dbf.T.fichas.filter(x => x.modelo === 'SANDERO').length, 0);
   ia0 = iaLlamadas; await app.armarFicha(F, id1);
-  assert.equal(iaLlamadas, ia0 + 1, 'una consulta a Nity para armar la ficha');
+  assert.equal(iaLlamadas, ia0 + 1, 'una consulta a Fini para armar la ficha');
   assert.ok(enviados.mails.slice(m0).some(m => /Ficha nueva para revisar/.test(m.subject)), 'a Hernán le llega la ficha para revisar');
   const fi = dbf.T.fichas.find(x => x.modelo === 'SANDERO'); assert.equal(fi.estado, 'revisar'); assert.equal(fi.motor, '1.6 8v');
   d = await app.inicio(F); let a1 = d.autos.find(x => x.id === id1);
@@ -830,7 +830,7 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.notEqual(dbf.T.autos.find(x => x.id === id1).ficha_id, fi.id, 'otro motor: otra ficha');
   assert.equal(dbf.T.fichas.filter(x => x.modelo === 'SANDERO').length, 2);
   fichaIA = { motor: '1.6 16v', anioDesde: 2010, anioHasta: 2020, distribucion: 'correa', distKm: 0, distMeses: 0, serviceKm: 0, serviceMeses: 0, nota: '' };
-  ok('fichas: Nity arma la ficha una vez por modelo y motor, prudente hasta que Hernán la aprueba, y sirve para todos'); }
+  ok('fichas: Fini arma la ficha una vez por modelo y motor, prudente hasta que Hernán la aprueba, y sirve para todos'); }
 
 // ===== Neumáticos cambiados en parte =====
 { const N = 'neum@x.com';

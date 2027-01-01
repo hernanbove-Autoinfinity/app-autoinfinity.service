@@ -13,7 +13,7 @@ export async function controlarUsoIA(email, tipo) {
   const desde = new Date(Date.now() - 864e5).toISOString();
   const { count, error } = await db().from('uso_ia').select('id', { count: 'exact', head: true }).eq('email', email).gte('fecha', desde);
   if (error) throw new Error(error.message);
-  if (count >= TOPE_IA_DIA()) aviso('Llegaste al máximo de consultas a Nity por hoy. Probá mañana, o escribinos desde Contactanos.');
+  if (count >= TOPE_IA_DIA()) aviso('Llegaste al máximo de consultas a Fini por hoy. Probá mañana, o escribinos desde Contactanos.');
   await q(db().from('uso_ia').insert({ email, tipo }));
 }
 
@@ -31,13 +31,13 @@ export async function ia(modelo, sistema, mensajes, max, esquema, op) {
   });
   const txt = await r.text();
   let j;
-  try { j = JSON.parse(txt); } catch (e) { console.error('IA rara', txt.slice(0, 500)); aviso('Nity no está disponible, probá en un rato'); }
-  if (j.error) { console.error('IA error', j.error); aviso('Nity no está disponible, probá en un rato'); }
+  try { j = JSON.parse(txt); } catch (e) { console.error('IA rara', txt.slice(0, 500)); aviso('Fini no está disponible, probá en un rato'); }
+  if (j.error) { console.error('IA error', j.error); aviso('Fini no está disponible, probá en un rato'); }
   const tool = (j.content || []).find(c => c.type === 'tool_use');
   if (tool && tool.input && Object.keys(tool.input).length) return tool.input;
   const t = (j.content || []).map(c => c.text || '').join('');
   try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
-  catch (e) { console.error('IA sin datos', j.stop_reason, JSON.stringify(j.content).slice(0, 800)); aviso('Nity no pudo responder bien, probá de nuevo'); }
+  catch (e) { console.error('IA sin datos', j.stop_reason, JSON.stringify(j.content).slice(0, 800)); aviso('Fini no pudo responder bien, probá de nuevo'); }
 }
 
 // ---------------- Google Maps ----------------

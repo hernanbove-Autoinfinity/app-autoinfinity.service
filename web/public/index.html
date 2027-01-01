@@ -221,7 +221,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:42px;background-ima
 /* Botón Inicio, siempre abajo a la izquierda */
 #btn-inicio{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;width:auto;height:50px;padding:0 20px 0 15px;margin:0;border-radius:999px;background:var(--panel);color:#fff;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;box-shadow:0 12px 24px -8px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.08)}
 #btn-inicio .i{margin:0;width:21px;height:21px}
-/* Nity: charla */
+/* Fini: charla */
 .infi-cab{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
 .infi-cab b{display:block;font-size:22px;line-height:1.15;font-stretch:108%;letter-spacing:-.015em}
 .infi-cab small{display:block;font-size:14px;color:var(--mu)}
@@ -530,7 +530,7 @@ function home() {
   const faltan = datosFaltantes().length;
   if (faltan) h += `<button class="big faltan" onclick="verFaltan()"><span class="ic">${ico('pencil')}</span><span class="tx"><b>Faltan cargar datos<span class="cnt">${faltan}</span></b><small>Tocá y completalos uno por uno</small></span>${ico('chev', 'ch')}</button>`;
   if (D.autos.length) h += semaforo();
-  h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Nity</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
+  h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Fini</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
     <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${D.perfil.fotoUrl ? `<img class="ava" src="${D.perfil.fotoUrl}" alt="" onerror="this.remove()">` : ico('user')}Perfil</button></div>
     <button class="comp" onclick="compartirApp()">${ico('share')}Compartir la app</button>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">${ico('sliders')}Panel de administrador</button>` : ''}`;
@@ -1132,7 +1132,7 @@ function bienvenida() {
   try { localStorage.setItem('bienvenida', '1'); } catch (e) {}
   abrir(`<h2>¡Bienvenido a Autoinfinity Service!</h2>
     <p style="margin:0 0 8px">Tu auto, siempre al día:</p>
-    <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y los neumáticos.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Nity te orienta y te muestra talleres cerca.</li></ul>
+    <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y los neumáticos.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Fini te orienta y te muestra talleres cerca.</li></ul>
     ${pasosInstalar()}
     <button class="p" style="margin-top:14px" onclick="cerrar()">Empezar</button>`);
 }
@@ -1242,7 +1242,7 @@ function guardarPreguntas(id, dist, b) {
 }
 function saltearPreguntas(id, b) { run('guardarMantenimientos', [id, { items: {} }], setD, 'me', b); }
 
-// Kilómetros: foto del tablero (Nity lee el número) o a mano. La foto no se guarda.
+// Kilómetros: foto del tablero (Fini lee el número) o a mano. La foto no se guarda.
 function formKm(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>Actualizar kilómetros</h2>
@@ -1257,7 +1257,7 @@ function formKm(id) {
 }
 async function fotoTablero(id, inp) {
   const fl = inp.files[0]; if (!fl) return;
-  $('lectura').innerHTML = '<p class="mu">Nity está leyendo el tablero…</p>'; $('me').textContent = '';
+  $('lectura').innerHTML = '<p class="mu">Fini está leyendo el tablero…</p>'; $('me').textContent = '';
   try {
     const f = await achicar(fl, 1600);
     const r = await llamar('leerTablero', [id, f.base64]);
@@ -1386,13 +1386,13 @@ function nuevoInfi(tipo, autoId, texto) {
   pintarInfi();
 }
 function pintarInfi() {
-  const titulo = INFI.tipo === 'infi' ? 'Nity' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
+  const titulo = INFI.tipo === 'infi' ? 'Fini' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.tipo === 'infi'
-    ? 'Hola, soy Nity, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo o mandame una foto.'
+    ? 'Hola, soy Fini, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo o mandame una foto.'
     : INFI.tipo === 'problema'
-    ? 'Hola, soy Nity. Contame qué le pasa al auto: escribilo o mandame una foto (por ejemplo, de una luz del tablero).'
-    : 'Hola, soy Nity. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
-  let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Nity, la IA de Autoinfinity'}</small></div></div>`;
+    ? 'Hola, soy Fini. Contame qué le pasa al auto: escribilo o mandame una foto (por ejemplo, de una luz del tablero).'
+    : 'Hola, soy Fini. ¿Qué trabajo querés cotizar? Por ejemplo: cambiar los 4 neumáticos. Si son neumáticos y sabés la medida o podés mandarme una foto del costado, mejor; si no, la averigua el taller.';
+  let h = `<div class="top">${volver()}</div><div class="infi-cab"><span class="av">${ico('infi')}</span><div><b>${titulo}</b><small>${INFI.tipo === 'infi' ? 'La IA de Autoinfinity' : 'Con Fini, la IA de Autoinfinity'}</small></div></div>`;
   if (D.autos.length > 1 && !INFI.charla.length) {
     h += `<label>¿Qué auto?</label><select onchange="INFI.autoId=this.value">` +
       D.autos.map(a => `<option value="${a.id}" ${a.id === INFI.autoId ? 'selected' : ''}>${esc(a.marca)} ${esc(a.modelo)}</option>`).join('') +
@@ -1431,8 +1431,8 @@ function enviarInfi(b) {
   const txt = $('tx').value.trim();
   if (!txt && !(INFI.foto && !INFI.charla.length)) { $('me').textContent = 'Escribí algo o mandá una foto'; return; }
   INFI.charla.push({ rol: 'cliente', texto: txt });
-  b.disabled = true; b.innerHTML = '<span class="spin"></span>Nity está pensando…';
-  // Lo que escribió aparece al toque, con Nity "escribiendo" abajo
+  b.disabled = true; b.innerHTML = '<span class="spin"></span>Fini está pensando…';
+  // Lo que escribió aparece al toque, con Fini "escribiendo" abajo
   const tx = $('tx');
   if (tx) { tx.insertAdjacentHTML('beforebegin', (txt ? `<div class="bub cliente">${esc(txt)}</div>` : '') + '<div class="bub infi esc" id="esc"><i></i><i></i><i></i></div>'); tx.value = ''; tx.classList.add('hide'); document.querySelectorAll('#app .chips, #app .btnfile, #pv').forEach(x => x.classList.add('hide')); window.scrollTo(0, document.body.scrollHeight); }
   llamar('hablarInfi', [INFI.autoId, INFI.tipo, INFI.charla, INFI.foto])
@@ -1452,7 +1452,7 @@ function resultado(c) {
   h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>
     ${c.queHacer ? `<p><b>Qué hacer:</b> ${esc(c.queHacer)}</p>` : ''}
     <div class="mu">Lo resuelve: ${esc(c.tipoTaller)}</div></div>
-    <p class="mu" style="font-size:13px;margin-top:-4px">Nity te orienta, pero no reemplaza a un mecánico: ante la duda, que lo revise un profesional.</p>`;
+    <p class="mu" style="font-size:13px;margin-top:-4px">Fini te orienta, pero no reemplaza a un mecánico: ante la duda, que lo revise un profesional.</p>`;
   if (c.tipo === 'problema') {
     if (p.seguroTel) h += `<a class="btn s" href="${telLink(p.seguroTel)}">Llamar a mi seguro${p.seguroNombre ? ' (' + esc(p.seguroNombre) + ')' : ''} · grúa</a>`;
     if (p.mecanicoTel) h += `<div class="row" style="margin-bottom:10px">
@@ -1469,7 +1469,7 @@ function resultado(c) {
   view(h);
 }
 
-// Fotos para el taller: Nity dice cuáles sirven y el cliente las sube ahí mismo. Les llegan a los talleres con el pedido.
+// Fotos para el taller: Fini dice cuáles sirven y el cliente las sube ahí mismo. Les llegan a los talleres con el pedido.
 function bloqueFotos(casoId, n, que) {
   return `<div class="card" id="bf-${casoId}"><b>${ico('camera')}${que ? 'Al taller le sirven fotos' : 'Fotos para el taller'}</b>
     ${que ? `<p style="margin:6px 0">${esc(que)}</p>` : `<p class="mu" style="margin:6px 0">Si al taller le sirve ver algo (un golpe, una pérdida, una luz), sumá fotos y se las mandamos con el pedido.</p>`}
@@ -1517,7 +1517,7 @@ function pintarCaso(c) {
       ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
       : `<button class="p" onclick="confirmarPedido('${c.id}','${c.autoId}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
-  // Fotos: solo si ya mandó alguna (para sumar más). Un service o una distribución no las necesitan; si al taller le sirven, Nity las pide en el resultado.
+  // Fotos: solo si ya mandó alguna (para sumar más). Un service o una distribución no las necesitan; si al taller le sirven, Fini las pide en el resultado.
   if ((c.estado === 'nuevo' || c.estado === 'cotizando') && !c.lista && c.nFotos > 0 && !c.mantenimiento) h += bloqueFotos(c.id, c.nFotos, '');
   if (c.estado === 'cotizando') {
     h += `<div class="card"><b>Estamos consultando talleres cerca tuyo</b>
@@ -1871,13 +1871,13 @@ function mostrarPanel(quieto) {
   view(h);
   if (quieto) window.scrollTo(0, y);
 }
-// Fichas por modelo y motor: Nity las arma, Hernán las revisa y aprueba. Hasta aprobarlas, la app usa lo más prudente.
+// Fichas por modelo y motor: Fini las arma, Hernán las revisa y aprueba. Hasta aprobarlas, la app usa lo más prudente.
 let PF = null, PFTODAS = false;
 function pintarFichas(h) {
   if (!PF) { view(h + '<p class="mu">Cargando…</p>'); return llamar('panelFichas').then(r => { PF = r; mostrarPanel(); }).catch(e => view(h + `<p class="err">${esc(e.message)}</p>`)); }
   if (PF.falta) return view(h + '<div class="aviso">Falta correr el SQL de las fichas en Supabase.</div>');
   const rev = PF.lista.filter(f => f.estado !== 'aprobada'), L = PFTODAS ? PF.lista : rev;
-  h += `<p class="mu">Cada cuánto pide cada auto la distribución y el service. Nity arma la ficha la primera vez que aparece un modelo; vos la revisás y la aprobás. Mientras no la apruebes, la app usa lo más prudente entre la ficha y la regla general (60.000 km o 5 años la distribución, 10.000 km o 1 año el service).</p>
+  h += `<p class="mu">Cada cuánto pide cada auto la distribución y el service. Fini arma la ficha la primera vez que aparece un modelo; vos la revisás y la aprobás. Mientras no la apruebes, la app usa lo más prudente entre la ficha y la regla general (60.000 km o 5 años la distribución, 10.000 km o 1 año el service).</p>
     <div class="chips" style="margin:0 0 10px"><button class="chip mini2${PFTODAS ? '' : ' on'}" onclick="PFTODAS=false;mostrarPanel()">Para revisar · ${rev.length}</button><button class="chip mini2${PFTODAS ? ' on' : ''}" onclick="PFTODAS=true;mostrarPanel()">Todas · ${PF.lista.length}</button></div>`;
   if (!L.length) h += `<p class="mu">${PFTODAS ? 'Todavía no hay fichas.' : 'No hay fichas para revisar.'}</p>`;
   h += L.map(f => {
@@ -1905,8 +1905,8 @@ function panelResumen() {
   let h = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">` +
     cuadro(n.usuarios, 'Usuarios') + cuadro(n.autos, 'Autos') + cuadro(n.zonas, 'Zonas') +
     cuadro(n.pedidos, 'Pedidos', n.cotizando ? n.cotizando + ' cotizando' : '') + cuadro(n.cotizaciones, 'Respuestas de talleres') + cuadro(n.calificaciones, 'Calificaciones') +
-    cuadro(n.talleres, 'Talleres en la base') + cuadro(n.enLista, 'Anotados', n.negra ? n.negra + ' lista negra' : '') + cuadro(n.iaHoy, 'Usos de Nity hoy') +
-    `</div><p class="mu" style="font-size:13px">Talleres con mail: ${n.conMail} · con celular: ${n.celular} · Consultas a Nity sin pedir presupuesto: ${n.consultas}<br>
+    cuadro(n.talleres, 'Talleres en la base') + cuadro(n.enLista, 'Anotados', n.negra ? n.negra + ' lista negra' : '') + cuadro(n.iaHoy, 'Usos de Fini hoy') +
+    `</div><p class="mu" style="font-size:13px">Talleres con mail: ${n.conMail} · con celular: ${n.celular} · Consultas a Fini sin pedir presupuesto: ${n.consultas}<br>
     Invitaciones a talleres: <b>${n.invitar ? 'prendidas' : 'apagadas'}</b>${n.invitar ? '' : ' (la base crece sin contactar a nadie)'}</p>
     <h3 style="margin:18px 0 6px">Actividad</h3>`;
   if (!PX.actividad.length) h += '<p class="mu">Todavía no pasó nada.</p>';
@@ -1914,7 +1914,7 @@ function panelResumen() {
     <span>${a.i} ${esc(a.x)}</span><span class="mu" style="white-space:nowrap;font-size:13px">${a.cuando}</span></div>`).join('');
   return h;
 }
-const ESTADOS_PED = { nuevo: 'Solo consulta a Nity', cotizando: 'Cotizando', listo: 'Informe listo', elegido: 'Eligió taller', cerrado: 'Cerrado' };
+const ESTADOS_PED = { nuevo: 'Solo consulta a Fini', cotizando: 'Cotizando', listo: 'Informe listo', elegido: 'Eligió taller', cerrado: 'Cerrado' };
 function panelPedidos() {
   const fil = [['todos', 'Todos'], ['cotizando', 'Cotizando'], ['listo', 'Informe listo'], ['elegido', 'Eligió taller'], ['nuevo', 'Solo consultas'], ['cerrado', 'Cerrados']];
   let lista = PX.pedidos.filter(p => PFIL === 'todos' || p.estado === PFIL || !fil.some(f => f[0] === PFIL));
@@ -2005,10 +2005,10 @@ function tarjetaSeguroPanel(x) {
   const cab = `${x.prueba ? '<span class="badge" style="background:var(--wa)">PRUEBA</span> ' : ''}<b>${esc(x.auto)}</b> · ${esc(x.patente)}<div class="mu">${ico('user')}${esc(x.titular)} · ${esc(x.usuarioMail)}</div>`;
   const archivo = txt => `<label class="btnfile${txt === 'Subir PDF de cotización' ? ' p' : ''}">${ico('clip')}${txt}<input type="file" accept="application/pdf" class="hide" onchange="subirPdfSeguro('${x.id}',this)"></label>`;
   if (x.estado !== 'revision') return `<div class="card"><div class="mu">${ico('shield')}Seguro por cotizar #${esc(x.corto)} · ${esc(x.fecha)}</div>${cab}
-    <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Nity lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('Subir PDF de cotización')}</div>`;
+    <p class="mu" style="margin:6px 0">Cuando el productor te conteste con el PDF, subilo acá. Fini lo lee y arma el comparador; vos lo revisás antes de que lo vea el cliente.</p>${archivo('Subir PDF de cotización')}</div>`;
   const l = x.lectura || {}, ops = SEGL[x.id] = (l.opciones || []).map(o => ({ ...o })), c = l.control || { avisos: [] };
   const estado = l.error ? `<div class="alerta">${ico('alert')}${esc(l.error)}</div>` : l.leyendo ? `<div class="alerta">${ico('alert')}La lectura no terminó. Tocá "Leer de nuevo".</div>`
-    : !ops.length ? `<div class="alerta">${ico('alert')}Nity no encontró opciones en ese PDF.</div>`
+    : !ops.length ? `<div class="alerta">${ico('alert')}Fini no encontró opciones en ese PDF.</div>`
     : c.ok ? `<div class="aviso ok">${ico('check-circle')}<b>Control automático: las ${c.total} opciones coinciden con el PDF</b> (precio, plan y suma asegurada). La compañía se lee del logo: mirá que esté bien.</div>`
     : `<div class="alerta">${ico('alert')}<b>Revisá antes de publicar.</b> ${c.verificadas || 0} de ${c.total || ops.length} opciones coinciden con el PDF.<br>${(c.avisos || []).map(esc).join('<br>')}</div>`;
   const campo = (i, k, et, val, extra) => `<label>${et}</label><input value="${esc(val)}" ${extra || ''} oninput="segSet('${x.id}',${i},'${k}',this.value)">`;
@@ -2100,7 +2100,7 @@ function marcar(casoId, placeId, estado, repintar) {
 }
 function formResp(casoId, placeId) {
   abrir(`<h2>Respuesta del taller</h2>
-    <p class="mu">Copiá lo que te contestó el taller por WhatsApp y pegalo acá. Nity saca el precio, cuándo y qué incluye.</p>
+    <p class="mu">Copiá lo que te contestó el taller por WhatsApp y pegalo acá. Fini saca el precio, cuándo y qué incluye.</p>
     <textarea id="rt" rows="5"></textarea><div class="err" id="me"></div>
     <button class="p" onclick="run('cargarRespuesta',['${casoId}','${placeId}',$('rt').value],pintarAdmin,'me',this)">Guardar</button>`);
 }
