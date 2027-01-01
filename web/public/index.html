@@ -1261,17 +1261,28 @@ function formCompartir(id) {
     <button class="p" onclick="compartirAuto('${id}',this)">Compartir</button>
     ${ya.length ? `<h3>Ya lo ${ya.length > 1 ? 'ven' : 've'}</h3>` + ya.map((x, i) => `<div class="comp-fila"><span>${esc(x.email)}</span>${x.puedoQuitar ? `<button class="mini" onclick="quitarCompartido('${id}',${i},this)">Quitar</button>` : ''}</div>`).join('') : ''}`);
 }
+let ULT_COMP = null;
 function compartirAuto(id, b) {
   run('compartir', [id, $('oe').value], r => {
-    const c = r.compartido || {}; ponerD(r);
-    const nota = c.mail ? 'Le mandamos un mail con el link para entrar.'
+    const c = ULT_COMP = r.compartido || {}; ponerD(r);
+    const nota = c.mail ? 'Le mandamos un mail con el link. Si todavía no tiene la app, ahí le explicamos cómo entrar, y el auto le aparece solo.'
       : c.recien ? 'El mail se lo mandamos hace unos minutos. Si no lo ve, que revise el correo no deseado.'
-      : 'No pudimos mandarle el mail. Avisale vos que entre a la app.';
+      : 'No pudimos mandarle el mail. Avisale vos por WhatsApp.';
     abrir(`<h2>${ico('check-circle', 'okc')}Listo, lo compartiste</h2>
       <p><b>${esc(c.email || '')}</b> ya puede ver tu ${esc(c.auto || 'auto')}.</p>
       <p class="mu">${nota} Tiene que entrar con ese mismo email.</p>
-      <button class="p" onclick="cerrar()">Listo</button>`);
+      <button class="s" onclick="avisarCompartido()">${ico('chat')}Avisarle también por WhatsApp</button>
+      <button class="p" style="margin-top:10px" onclick="cerrar()">Listo</button>`);
   }, 'me', b);
+}
+// Por si no mira el mail: el mismo aviso, para mandarlo por WhatsApp (o por donde quiera)
+function avisarCompartido() {
+  const c = ULT_COMP; if (!c || !c.email) return;
+  compartirTexto('Te compartí mi ' + (c.auto || 'auto') + ' en Autoinfinity Service. Entrá acá con tu mail (' + c.email + ') y te aparece el auto: ' + (c.link || URL_TODOS) + '\nEs gratis y no hace falta contraseña.');
+}
+async function compartirTexto(t) {
+  try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
 }
 function quitarCompartido(id, i, b) {
   const a = D.autos.find(x => x.id === id), x = a && (a.compartidoCon || [])[i]; if (!x) return;

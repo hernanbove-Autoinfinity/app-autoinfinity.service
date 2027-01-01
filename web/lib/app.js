@@ -1073,16 +1073,27 @@ export async function compartir(email, id, otro) {
   const nombreAuto = lindo(a.marca + ' ' + a.modelo) + (a.anio ? ' ' + a.anio : '');
   let mail = false;
   if (mandar) {
-    const u = await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null);
+    // Si la otra persona todavía no usa la app, el mail la lleva paso a paso; si ya la usa, alcanza con avisarle.
+    // (Eso se resuelve acá y no se le cuenta a quien comparte: no corresponde revelar quién usa la app.)
+    const [u, el] = await Promise.all([
+      q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null),
+      q(db().from('usuarios').select('email').eq('email', otro).maybeSingle()).catch(() => null)
+    ]);
     const quien = u && u.nombre ? u.nombre + ' (' + email + ')' : email;
+    const cuerpo = el
+      ? 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service.\n\n' +
+        'Ya te aparece en la app, junto a tus autos. Entrá con este mismo mail (' + otro + '):\n' + appUrl() + '\n\n'
+      : 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service, la app gratis de Autoinfinity que avisa cuándo toca el service, la VTV y el seguro.\n\n' +
+        'Todavía no usás la app. Para ver el auto:\n' +
+        '1. Entrá acá: ' + appUrl() + '\n' +
+        '2. Poné este mismo mail (' + otro + '). Te llega un código de 6 números; no hace falta contraseña.\n' +
+        '3. Listo: el auto ya te aparece cargado.\n\n' +
+        'Después, la app te explica cómo dejarla instalada en el celular.\n\n';
     mail = await mandarMail({ to: otro, replyTo: email,
       subject: (u && u.nombre ? u.nombre : email) + ' te compartió su ' + lindo(a.marca + ' ' + a.modelo) + ' en Autoinfinity Service',
-      text: 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service, la app gratis que avisa cuándo toca el service, la VTV y el seguro.\n\n' +
-        'Para verlo, entrá acá con este mismo mail (' + otro + '):\n' + appUrl() + '\n\n' +
-        'No hace falta contraseña: te mandamos un código de 6 números a este mail.\n\n' +
-        'Si no conocés a esta persona, no hagas nada: podés ignorar este mail.' }).catch(e => { console.error(e); return false; });
+      text: cuerpo + 'Si no conocés a esta persona, no hagas nada: podés ignorar este mail.' }).catch(e => { console.error(e); return false; });
   }
-  return Object.assign(await inicio(email), { compartido: { email: otro, auto: nombreAuto, mail: !!mail, yaEstaba: !!ya, recien: !mandar } });
+  return Object.assign(await inicio(email), { compartido: { email: otro, auto: nombreAuto, mail: !!mail, yaEstaba: !!ya, recien: !mandar, link: appUrl() } });
 }
 // Dejar de compartir: solo puede quitar a alguien quien está en el auto desde antes que esa persona
 export async function dejarDeCompartir(email, id, otro) {

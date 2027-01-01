@@ -130,7 +130,8 @@ d = await app.compartir(U, auto.id, OTRO);
 assert.equal(d.compartido.email, OTRO); assert.equal(d.compartido.mail, true); assert.equal(d.compartido.yaEstaba, false);
 assert.equal(enviados.mails.length, mComp + 1);
 { const m = enviados.mails[enviados.mails.length - 1];
-  assert.deepEqual(m.to, [OTRO]); assert.match(m.subject, /te compartió su/); assert.ok(m.text.includes('https://service.autoinfinity.com.ar')); assert.ok(m.text.includes(OTRO)); assert.equal(m.reply_to, U); }
+  assert.deepEqual(m.to, [OTRO]); assert.match(m.subject, /te compartió su/); assert.ok(m.text.includes('https://service.autoinfinity.com.ar')); assert.ok(m.text.includes(OTRO)); assert.equal(m.reply_to, U);
+  assert.match(m.text, /Todavía no usás la app/); assert.match(m.text, /1\. Entrá acá: https:\/\/service\.autoinfinity\.com\.ar/); ok('compartir con alguien que no tiene la app: el mail lo guía paso a paso'); }
 assert.deepEqual(d.autos[0].compartidoCon, [{ email: OTRO, puedoQuitar: true }]);
 ok('compartir: a la otra persona le llega un mail con el link y queda a la vista con quién está compartido');
 d = await app.compartir(U, auto.id, OTRO);
@@ -144,6 +145,8 @@ await tiraAviso(app.dejarDeCompartir(U, auto.id, U), 'quitarse a uno mismo → a
 d = await app.dejarDeCompartir(U, auto.id, OTRO); assert.equal(d.autos[0].compartidoCon.length, 0);
 d = await app.inicio(OTRO); assert.equal(d.autos.length, 0); ok('dejar de compartir: la otra persona deja de verlo');
 d = await app.compartir(U, auto.id, OTRO); assert.equal(d.compartido.yaEstaba, false); assert.equal(enviados.mails.length, mComp + 3);
+{ const m = enviados.mails[enviados.mails.length - 1]; assert.deepEqual(m.to, [OTRO]); assert.match(m.text, /Ya te aparece en la app/); assert.doesNotMatch(m.text, /Todavía no usás/); ok('compartir con alguien que ya usa la app: mail corto'); }
+assert.equal(d.compartido.tieneApp, undefined); assert.equal(d.compartido.link, 'https://service.autoinfinity.com.ar');
 d = await app.inicio(OTRO); assert.equal(d.autos.length, 1); ok('se puede volver a compartir');
 const h = await app.historial(OTRO); assert.equal(h.length, 1); ok('historial compartido');
 
