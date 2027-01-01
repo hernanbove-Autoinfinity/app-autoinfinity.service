@@ -444,7 +444,9 @@ async function verificar(b) {
   cargar();
 }
 async function salir() { cerrar(); olvidar(); await SB.auth.signOut(); login(); }
-function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) pedirNombre(); else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso')); }); }
+function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => { setD(d); if (!d.perfil.nombre) sinNombre(d); else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso')); }); }
+// Sin nombre todavía: si no tiene ningún auto (ni le están pasando o compartiendo uno), se le pide el nombre y el auto juntos
+function sinNombre(d) { if (d.autos.length || (d.archivados || []).length || localStorage.getItem('traspaso')) pedirNombre(); else primerPaso(); }
 // ===== Versiones
 // Hay dos apps: la de todos (service.autoinfinity.com.ar) y la de prueba, que ve solo Hernán. Los cambios van primero a la de prueba;
 // cuando un paquete de mejoras está aprobado se pasa a la de todos y se sube este número.
@@ -494,12 +496,14 @@ function datosFaltantes() {
   if (ac && ac.arreglo) L.push({ ic: ico('wrench'), tarea: true, nivel: 'naranja', t: '¿Hay que arreglar el auto después del accidente?', sub: 'Fini te consigue presupuestos', f: `formArreglo()` });
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
+    // Orden: primero lo que hace que la app avise (mantenimiento y vencimientos); después los datos que se usan de vez en cuando
     if (a.pedirLectura) L.push({ ic: ico('gauge'), t: 'Actualizar los kilómetros' + n, f: `formKm('${a.id}')` });
     const faltaMant = ['service', 'cubiertas'].concat(a.distribucion === 'cadena' ? [] : ['distribucion']).some(t => m[t] && m[t].estado === 'sinDato');
     if (faltaMant) L.push({ ic: ico('wrench'), t: 'Último service, distribución y neumáticos' + n, f: `preguntasMant('${a.id}')` });
-    if (!a.patente) L.push({ ic: ico('plate'), t: 'Patente' + n, f: `formEditarAuto('${a.id}')` });
     if (!a.vtvVence) L.push({ ic: ico('doc'), t: 'Vencimiento de la VTV' + n, f: `formVenc('vtv','${a.id}')` });
     if (!a.seguroVence) L.push({ ic: ico('shield'), t: 'Vencimiento del seguro' + n, f: `formVenc('seguro','${a.id}')` });
+    if (!a.patente) L.push({ ic: ico('plate'), t: 'Número de patente' + n, f: `formUnDato('${a.id}','patente')` });
+    if (!a.direccion) L.push({ ic: ico('pin'), t: 'Dónde está el auto, para buscar talleres cerca' + n, f: `formUnDato('${a.id}','direccion')` });
     if (!a.radicacion) L.push({ ic: ico('card'), t: 'Dónde está radicado (para la patente)' + n, f: `formPatente('${a.id}')` });
   });
   if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: ico('idcard'), t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
@@ -522,6 +526,24 @@ function siguienteFalta() {
   if (datosFaltantes().length) return verFaltan();
   SEGUIR_FALTAN = false;
   abrir(`<h2>¡Listo!</h2><p>No te queda nada pendiente. Te avisamos a tiempo de cada cosa.</p><button class="p" onclick="cerrar()">Genial</button>`);
+}
+// Primera vez, sin auto: se pide solo el nombre y lo mínimo del auto. Todo lo demás queda en "Faltan cargar datos".
+function primerPaso() {
+  abrir(`<h2>¡Bienvenido a Autoinfinity!</h2>
+    <p class="mu" style="margin-top:-6px">Tu auto al día, siempre. Para empezar alcanza con esto:</p>
+    <label>Tu nombre</label>
+    <input id="e-n" placeholder="Cómo te llamás" autocomplete="given-name">
+    <label>Tu auto</label>
+    ${camposAuto()}
+    <p class="mu" style="font-size:13px;margin:-2px 0 10px">Lo demás (patente, vencimientos, seguro) lo completás después, cuando tengas ganas.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="empezarApp(this)">Empezar</button>
+    <p style="text-align:center;margin:14px 0 0"><button class="lk" onclick="empezarApp(this,true)">Cargar el auto después</button></p>`);
+}
+function empezarApp(b, sinAuto) {
+  const d = Object.assign({ nombre: $('e-n').value.trim(), sinAuto: !!sinAuto }, datosAutoForm());
+  if (!d.nombre) { $('me').textContent = 'Decinos cómo te llamás'; return; }
+  run('empezar', [d], autoGuardado, 'me', b);
 }
 function pedirNombre() {
   abrir(`<h2>¡Bienvenido!</h2><p class="mu">¿Cómo te llamás?</p>
@@ -915,6 +937,23 @@ function detalleMant(id, tipo) {
     <button class="s" onclick="preguntasMant('${id}')">${ico('clipboard')}Corregir cuándo hice cada cosa</button></div>`;
   abrir(h);
 }
+// Un solo dato del auto por vez (para ir de a uno en los pendientes)
+function formUnDato(id, cual) {
+  const a = D.autos.find(x => x.id === id); if (!a) return;
+  const pat = cual === 'patente';
+  abrir(`<h2>${pat ? 'Número de patente' : 'Dónde está el auto'}</h2>
+    <p class="mu">${esc(a.marca)} ${esc(a.modelo)}${pat ? '. Los talleres la piden para cotizar, y sirve para los trámites.' : '. Con esto buscamos talleres cerca tuyo.'}</p>
+    ${pat ? `<input id="ud" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">`
+      : `<input id="ud" placeholder="Calle, número y localidad" autocomplete="off">
+         <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, redondeá la altura a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>`}
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarUnDato('${id}','${cual}',this)">Guardar</button>`);
+}
+function guardarUnDato(id, cual, b) {
+  const v = $('ud').value.trim();
+  if (!v) { $('me').textContent = cual === 'patente' ? 'Poné la patente' : 'Poné calle, número y localidad'; return; }
+  run('editarAuto', [id, { [cual]: v }], setD, 'me', b);
+}
 function formEditarAuto(id) {
   const a = D.autos.find(x => x.id === id);
   abrir(`<h2>Datos del auto</h2>
@@ -1297,20 +1336,20 @@ function comoInstalar() { abrir(`<h2>Instalar la app</h2>${pasosInstalar()}<butt
 function hayBienvenida() { try { return !localStorage.getItem('bienvenida'); } catch (e) { return false; } }
 
 // ================= AUTOS =================
-function formAuto() {
-  abrir(`<h2>Agregar auto</h2>
-    <input id="ma" list="dl-marcas" autocomplete="off" placeholder="Marca (ej: Toyota)" oninput="sugerirModelos()">
+// Lo mínimo para que la app funcione: marca, modelo, año y kilómetros. Patente, motor y dirección se cargan después (pendientes).
+function camposAuto() {
+  return `<input id="ma" list="dl-marcas" autocomplete="off" placeholder="Marca (ej: Toyota)" oninput="sugerirModelos()">
     <datalist id="dl-marcas">${Object.keys(AUTOS_AR).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
     <input id="mo" list="dl-modelos" autocomplete="off" placeholder="Modelo (ej: Corolla)">
     <datalist id="dl-modelos"></datalist>
-    <input id="pa" placeholder="Patente (ej: AB123CD)" autocapitalize="characters" autocomplete="off" maxlength="9">
     <input id="an" type="number" inputmode="numeric" placeholder="Año (ej: 2019)">
-    <input id="kmi" ${KMIN} placeholder="Kilómetros actuales">
-    <input id="mt" autocomplete="off" placeholder="Motor (opcional, ej: 1.6 16v)">
-    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no lo sabés, dejalo vacío: lo deducimos por el modelo y el año.</p>
-    <label>Dirección del auto (para buscar talleres cerca)</label>
-    <input id="di" placeholder="Calle, número y localidad">
-    <p class="mu" style="font-size:13px;margin:-4px 0 10px">Si no querés dar la dirección exacta, poné la calle y la altura redondeada a la centena. Ej: San Martín 1910 → San Martín 1900, Olivos.</p>
+    <input id="kmi" ${KMIN} placeholder="Kilómetros que tiene hoy">`;
+}
+function datosAutoForm() { return { marca: marcaDe($('ma').value) || $('ma').value.trim(), modelo: $('mo').value.trim(), anio: $('an').value, km: nm($('kmi').value) }; }
+function formAuto() {
+  abrir(`<h2>Agregar auto</h2>
+    ${camposAuto()}
+    <p class="mu" style="font-size:13px;margin:-2px 0 10px">Con esto alcanza. La patente y lo demás lo completás después.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarAuto(this)">Guardar</button>`);
 }
@@ -1320,13 +1359,25 @@ function sugerirModelos() {
   const m = marcaDe($('ma').value);
   $('dl-modelos').innerHTML = m ? AUTOS_AR[m].map(x => `<option value="${esc(x)}">`).join('') : '';
 }
-function guardarAuto(b) {
-  const d = { marca: marcaDe($('ma').value) || $('ma').value.trim(), modelo: $('mo').value.trim(), patente: $('pa').value.trim(), anio: $('an').value,
-              km: nm($('kmi').value), direccion: $('di').value.trim(), motor: $('mt').value.trim() };
-  run('agregarAuto', [d], autoGuardado, 'me', b);
+function guardarAuto(b) { run('agregarAuto', [datosAutoForm()], autoGuardado, 'me', b); }
+// Recién cargado el auto: ya no se le pregunta nada más. Lo que falta queda en "Faltan cargar datos".
+function autoGuardado(d) {
+  const primera = hayBienvenida();
+  setD(d);
+  // por atrás: se busca (o se arma) la ficha de mantenimiento de ese modelo
+  if (d.autoNuevo) llamar('preguntasAuto', [d.autoNuevo]).then(r => { if (r.faltaFicha) llamar('armarFicha', [d.autoNuevo]).catch(() => {}); }).catch(() => {});
+  if (primera) listoParaEmpezar(d);
 }
-// Recién cargado el auto: se entra a la app y ahí se le hacen (sin obligar) las preguntas de mantenimiento
-function autoGuardado(d) { setD(d); if (d.autoNuevo) preguntasMant(d.autoNuevo); }
+// Después del primer paso: confirma, cuenta dónde se completa lo demás y (si no está instalada) cómo dejarla en el teléfono
+function listoParaEmpezar(d) {
+  try { localStorage.setItem('bienvenida', '1'); } catch (e) {}
+  const a = d.autoNuevo && d.autos.find(x => x.id === d.autoNuevo), nom = String(d.perfil.nombre || '').trim().split(' ')[0];
+  abrir(`<h2>${ico('check-circle', 'okc')}¡Listo${nom ? ', ' + esc(nom) : ''}!</h2>
+    <p>${a ? `Ya cargamos tu ${esc(a.marca)} ${esc(a.modelo)}. ` : ''}Desde ahora te avisamos a tiempo de cada cosa.</p>
+    ${a ? `<p class="mu">Lo que falta lo completás cuando quieras: tocá <b>Faltan cargar datos</b> en el inicio y andá de a uno.</p>` : ''}
+    ${instalada() ? '' : pasosInstalar()}
+    <button class="p" style="margin-top:14px" onclick="cerrar()">Empezar</button>`);
+}
 
 // ¿Cuándo fue el último service, la distribución y el cambio de cubiertas? Salteable, con "No sé".
 let PM = {};
@@ -1628,7 +1679,7 @@ function resultado(c) {
   if (c.fotos) h += bloqueFotos(c.id, c.nFotos || 0, c.fotos);
   h += c.cotizable === false
     ? `<div class="card"><b>Esto lo tiene que ver un mecánico</b><p class="mu" style="margin-bottom:0">Un problema así no se puede cotizar por mensaje: hay que llevar el auto al taller. Te mostramos los talleres de tu zona, con su reputación, para que elijas.</p></div>
-       <button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button>`
+       <button class="p" onclick="verTalleres('${c.id}',this,'','${INFI.autoId}')">Ver talleres cerca de mi casa</button>`
     : `<button class="p" onclick="confirmarPedido('${c.id}','${INFI.autoId}')">Pedir cotizaciones a talleres cerca</button>`;
   h += `<button class="s" style="margin-top:10px" onclick="irInicio()">Listo, volver al inicio</button>`;
   view(h);
@@ -1657,18 +1708,21 @@ async function subirFotosCaso(casoId, inp) {
 // ================= COTIZACIONES =================
 function confirmarPedido(id, autoId) {
   const au = D.autos.find(x => x.id === autoId);
-  const pedirPat = au && !au.patente;
+  const pedirPat = au && !au.patente, pedirDir = au && !au.direccion;
   abrir(`<h2>Pedir cotizaciones</h2>
     <p>Le consultamos a talleres cerca tuyo. Las respuestas van apareciendo en el informe a medida que llegan, y el pedido se cierra en 48 horas hábiles: los sábados, domingos y feriados no cuentan.</p>
     <p class="mu">Cuando ya elegiste un taller, tocá "Ya elegí" y el pedido se cierra.</p>
     ${pedirPat ? `<label>Patente del auto</label><input id="pat" placeholder="Ej: AB123CD" autocapitalize="characters" autocomplete="off" maxlength="9">
       <p class="mu">Los talleres suelen pedirla para cotizar.</p>` : ''}
+    ${pedirDir ? `<label>¿Dónde está el auto?</label><input id="dir" placeholder="Calle, número y localidad" autocomplete="off">
+      <p class="mu">Para buscar talleres cerca. Si no querés dar la dirección exacta, redondeá la altura a la centena.</p>` : ''}
     <button class="p" onclick="pedir('${id}',this,'${autoId}')">Pedir ahora</button>
     <div class="err" id="me"></div>`);
 }
 function pedir(id, b, autoId) {
-  const pat = $('pat') ? $('pat').value.trim() : '';
-  run('pedirCotizaciones', [id, pat], c => { const au = D.autos.find(x => x.id === autoId); if (au && pat) au.patente = pat; cerrar(); pintarCaso(c); }, 'me', b);
+  const pat = $('pat') ? $('pat').value.trim() : '', dir = $('dir') ? $('dir').value.trim() : '';
+  if ($('dir') && dir.length < 5) { $('me').textContent = 'Decinos dónde está el auto (calle, número y localidad)'; return; }
+  run('pedirCotizaciones', [id, pat, dir], c => { const au = D.autos.find(x => x.id === autoId); if (au && pat) au.patente = pat; if (au && dir) au.direccion = dir; cerrar(); pintarCaso(c); }, 'me', b);
 }
 let DESDE_PANEL = false;
 function abrirCaso(id, panel) { DESDE_PANEL = !!panel; cerrar(); cargando(); ABIERTA = null; FILTRO = 'todos'; ORDEN = 'precio'; run('verCaso', [id], pintarCaso); }
@@ -1679,7 +1733,7 @@ function pintarCaso(c) {
 
   if (c.estado === 'nuevo') {
     h += `<div class="card"><p style="margin-top:0">${esc(c.explicacion)}</p>` + (c.lista
-      ? `<button class="p" onclick="verTalleres('${c.id}',this)">Ver talleres cerca de mi casa</button></div>`
+      ? `<button class="p" onclick="verTalleres('${c.id}',this,'','${c.autoId}')">Ver talleres cerca de mi casa</button></div>`
       : `<button class="p" onclick="confirmarPedido('${c.id}','${c.autoId}')">Pedir cotizaciones a talleres cerca</button></div>`);
   }
   // Fotos: solo si ya mandó alguna (para sumar más). Un service o una distribución no las necesitan; si al taller le sirven, Fini las pide en el resultado.
@@ -1753,9 +1807,17 @@ setInterval(async () => {
     if (r.estado !== CASO.estado || r.cotizaciones.length !== CASO.cotizaciones.length || r.respondieron !== CASO.respondieron) { const y = window.scrollY; pintarCaso(r); window.scrollTo(0, y); }
   } catch (e) {}
 }, 20000);
-function verTalleres(id, b) {
+function verTalleres(id, b, dir, autoId) {
+  const au = D.autos.find(x => x.id === autoId);
+  // El auto se cargó sin dirección: se pide acá, una sola vez, y queda guardada
+  if (au && !au.direccion && !dir) {
+    return abrir(`<h2>¿Dónde está el auto?</h2><p class="mu">Para mostrarte talleres cerca. Si no querés dar la dirección exacta, redondeá la altura a la centena.</p>
+      <input id="dir" placeholder="Calle, número y localidad" autocomplete="off">
+      <div class="err" id="me"></div>
+      <button class="p" onclick="const v=$('dir').value.trim();if(v.length<5){$('me').textContent='Poné calle, número y localidad';return}verTalleres('${id}',this,v,'${autoId || ''}')">Buscar talleres</button>`);
+  }
   if (b) b.textContent = 'Buscando talleres…';
-  run('verTalleres', [id], c => { ABIERTA = null; ORDEN_L = 'rep'; pintarCaso(c); }, null, b);
+  run('verTalleres', [id, dir || ''], c => { if (au && dir) au.direccion = dir; cerrar(); ABIERTA = null; ORDEN_L = 'rep'; pintarCaso(c); }, dir ? 'me' : null, b);
 }
 let ORDEN_L = 'rep';
 const repTags = i => !i || i.faltan || !i.n ? [] : [i.precio ? 'Precio ' + ({ barato: 'bajo', normal: 'normal', caro: 'alto' }[i.precio]) : '', i.tiempo ? (i.tiempo === 'tarda' ? 'Suele tardar' : 'Cumple los plazos') : ''].filter(Boolean);
@@ -2299,7 +2361,7 @@ function formTaller(casoId) {
     // Lo que se abre solo al entrar (links de los mails, bienvenida)
     const alAbrir = d => {
       const kmAuto = qs.get('km');   // link del mail de "actualizá los kilómetros": abre directo la carga de km
-      if (!d.perfil.nombre) pedirNombre();
+      if (!d.perfil.nombre) sinNombre(d);
       else if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso'));
       else if (kmAuto && d.autos.some(a => a.id === kmAuto)) formKm(kmAuto);
       else if (qs.get('caso')) abrirCaso(qs.get('caso'));

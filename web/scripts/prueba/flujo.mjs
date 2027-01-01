@@ -162,6 +162,28 @@ await tiraAviso(app.subirFotoUsuario(U, ''), 'foto de usuario vacía → aviso')
   d = await app.quitarFotoUsuario(U); assert.equal(d.perfil.fotoUrl, '');
   assert.equal(Object.keys(dbf.archivos).filter(k => k.startsWith('fotos/usuarios/')).length, 0); ok('quitar la foto de usuario'); }
 
+// 9a. Primera vez: solo el nombre y lo mínimo del auto; patente y dirección quedan para después
+{ const N = 'nuevo-minimo@x.com';
+  await tiraAviso(app.empezar(N, { nombre: '', marca: 'Fiat', modelo: 'Cronos', anio: '2022', km: 30000 }), 'empezar sin nombre → aviso');
+  await tiraAviso(app.empezar(N, { nombre: 'Lucía', marca: 'Fiat', modelo: '', anio: '2022', km: 30000 }), 'empezar con el auto incompleto → aviso');
+  let dn = await app.empezar(N, { nombre: 'Lucía', marca: 'Fiat', modelo: 'Cronos', anio: '2022', km: 30000 });
+  assert.equal(dn.perfil.nombre, 'Lucía'); assert.equal(dn.autos.length, 1); assert.equal(dn.autoNuevo, dn.autos[0].id);
+  assert.equal(dn.autos[0].patente, ''); assert.ok(!dn.autos[0].direccion);
+  ok('empezar: con nombre, marca, modelo, año y km ya queda el auto cargado (sin patente ni dirección)');
+  const idN = dn.autos[0].id;
+  // cargar solo la patente no obliga a poner la dirección, y al revés
+  dn = await app.editarAuto(N, idN, { patente: 'af 222 cc', motor: '', direccion: '' }); assert.equal(dn.autos[0].patente, 'AF222CC'); assert.ok(!dn.autos[0].direccion);
+  ok('después se puede cargar solo la patente');
+  // pedir presupuestos sin dirección: la pide ahí y la guarda
+  const cs = await app.casoService(N, idN, 'service');
+  await tiraAviso(app.pedirCotizaciones(N, cs.id, ''), 'pedir presupuestos sin decir dónde está el auto → aviso');
+  await app.pedirCotizaciones(N, cs.id, '', 'Av. Maipú 700, Olivos');
+  const fa = dbf.T.autos.find(x => x.id === idN); assert.equal(fa.direccion, 'Av. Maipú 700, Olivos'); assert.ok(fa.lat);
+  ok('al pedir presupuestos se pide la dirección que faltaba y queda guardada');
+  const N2 = 'nuevo-sin-auto@x.com';
+  dn = await app.empezar(N2, { nombre: 'Tomás', sinAuto: true }); assert.equal(dn.perfil.nombre, 'Tomás'); assert.equal(dn.autos.length, 0); ok('empezar sin auto: guarda solo el nombre');
+  dn = await app.agregarAuto(N2, { marca: 'Ford', modelo: 'Ka', anio: '2018', km: 55000 }); assert.equal(dn.autos.length, 1); ok('agregar auto: alcanza con marca, modelo, año y km'); }
+
 // 9c. Tuve un accidente: contacto de confianza y pendientes
 d = await app.inicio(U); assert.equal(d.accOk, true); assert.equal(d.accidente, null); assert.equal(d.perfil.contactoOk, true); assert.equal(d.perfil.contactoTel, '');
 await tiraAviso(app.guardarContacto(U, { nombre: 'Ana', tel: '123' }), 'contacto de confianza con teléfono corto → aviso');

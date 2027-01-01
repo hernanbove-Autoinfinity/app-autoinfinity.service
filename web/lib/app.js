@@ -829,16 +829,20 @@ export async function borrarAuto(email, autoId) {
   return inicio(email);
 }
 
+// Para empezar alcanza con lo mínimo: marca, modelo, año y kilómetros. La patente y la dirección son opcionales acá:
+// quedan como pendientes ("Faltan cargar datos") y, si faltan, se piden recién al pedir presupuestos.
 export async function agregarAuto(email, d) {
+  d = d || {};
   const km = Math.round(Number(d.km));
-  if (!d.marca || !d.modelo || !km || !d.direccion) aviso('Completá marca, modelo, patente, año, kilómetros y dirección');
+  if (!String(d.marca || '').trim() || !String(d.modelo || '').trim() || !km) aviso('Completá marca, modelo, año y kilómetros');
   const patente = limpiarPatente(d.patente), anio = Number(d.anio);
-  if (!patenteValida(patente)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
+  if (patente && !patenteValida(patente)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
   if (!(anio >= 1950 && anio <= new Date().getFullYear() + 1)) aviso('Poné el año del auto (4 números, por ejemplo 2019)');
-  const [lat, lng] = await geocodificar(d.direccion);
+  const direccion = String(d.direccion || '').trim().slice(0, 200);
+  const [lat, lng] = direccion ? await geocodificar(direccion) : [null, null];
   const fila = {
-    marca: String(d.marca).slice(0, 40), modelo: String(d.modelo).slice(0, 60), anio: String(anio),
-    direccion: String(d.direccion).slice(0, 200), lat, lng, km_primera: km, km_ultima: km
+    marca: String(d.marca).trim().slice(0, 40), modelo: String(d.modelo).trim().slice(0, 60), anio: String(anio),
+    direccion, lat, lng, km_primera: km, km_ultima: km
   };
   const motor = String(d.motor || '').trim().slice(0, 60);
   let r = await db().from('autos').insert({ ...fila, patente, ...(motor ? { motor } : {}) }).select().single();
@@ -848,11 +852,23 @@ export async function agregarAuto(email, d) {
   const a = r.data;
   await q(db().from('auto_usuarios').insert({ auto_id: a.id, email }));
   await q(db().from('lecturas').insert({ auto_id: a.id, km, fuente: 'alta' }));
-  if (lat) await crearZona(lat, lng, d.direccion).catch(e => console.error('crearZona', e));
-  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, patente + ' · ' + fmtKm(km) + ' km · duerme en ' + a.direccion);
+  if (lat) await crearZona(lat, lng, direccion).catch(e => console.error('crearZona', e));
+  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, (patente || 'sin patente todavía') + ' · ' + fmtKm(km) + ' km · ' + (direccion ? 'duerme en ' + direccion : 'sin dirección todavía'));
   const d2 = await inicio(email);
   d2.autoNuevo = a.id;   // la pantalla le hace las preguntas de mantenimiento
   return d2;
+}
+
+// Primera vez: el nombre y el auto, de una. Todo lo demás queda para los pendientes.
+export async function empezar(email, d) {
+  d = d || {};
+  const nombre = String(d.nombre || '').trim().slice(0, 80);
+  if (!nombre) aviso('Decinos cómo te llamás');
+  await asegurarUsuario(email);
+  const antes = (await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle())) || {};
+  if (!antes.nombre) await avisarMovimiento(email, 'Nuevo usuario: ' + nombre, 'Se registró en la app.');
+  await q(db().from('usuarios').update({ nombre }).eq('email', email));
+  return d.sinAuto ? inicio(email) : agregarAuto(email, d);
 }
 
 // Corregir la patente o la dirección del auto (desde la pantalla del auto)
@@ -860,12 +876,13 @@ export async function editarAuto(email, autoId, d) {
   const a = await autoDe(email, autoId);
   d = d || {};
   const cambios = {};
-  if (d.patente !== undefined) {
+  // Un campo vacío no cambia nada: así se puede cargar solo la patente, o solo la dirección
+  if (d.patente !== undefined && limpiarPatente(d.patente)) {
     const patente = limpiarPatente(d.patente);
     if (!patenteValida(patente)) aviso('Revisá la patente: tiene que ser como AB123CD o ABC123');
     cambios.patente = patente;
   }
-  if (d.direccion !== undefined) {
+  if (d.direccion !== undefined && String(d.direccion || '').trim()) {
     const direccion = String(d.direccion || '').trim().slice(0, 200);
     if (direccion.length < 5) aviso('Poné calle, número y localidad');
     if (direccion !== a.direccion) {
@@ -1498,7 +1515,7 @@ async function casoMio(email, id) {
   return c;
 }
 
-export async function pedirCotizaciones(email, casoId, patente) {
+export async function pedirCotizaciones(email, casoId, patente, direccion) {
   const modo = 'normal';
   const c = await casoMio(email, casoId);
   if (c.estado !== 'nuevo') aviso('Este pedido ya se envió');
@@ -1516,6 +1533,7 @@ export async function pedirCotizaciones(email, casoId, patente) {
     const { error } = await db().from('autos').update({ patente: pat }).eq('id', a.id);
     if (!error) a.patente = pat;
   }
+  await ponerDireccion(a, direccion);
   let lista, nota = '';
   if (c.tipo === 'service') {
     const r = await talleresParaService(a);
@@ -1597,12 +1615,23 @@ export async function verCaso(email, casoId) {
   };
 }
 
+// El auto se pudo cargar sin dirección: para buscar talleres cerca hace falta, así que se pide en ese momento y queda guardada.
+async function ponerDireccion(a, direccion) {
+  if (a.direccion) return;
+  const dir = String(direccion || '').trim().slice(0, 200);
+  if (dir.length < 5) aviso('Decinos dónde está el auto (calle, número y localidad) para buscar talleres cerca');
+  const [lat, lng] = await geocodificar(dir);
+  await q(db().from('autos').update({ direccion: dir, lat, lng }).eq('id', a.id));
+  Object.assign(a, { direccion: dir, lat, lng });
+  if (lat) await crearZona(lat, lng, dir).catch(e => console.error('crearZona', e));
+}
 // Casos que no se cotizan (hay que llevar el auto): se muestra la lista de talleres cerca y no se contacta a nadie
-export async function verTalleres(email, casoId) {
+export async function verTalleres(email, casoId, direccion) {
   const c = await casoMio(email, casoId);
   if (c.modo !== 'lista') aviso('Este pedido se cotiza con los talleres');
   if (c.estado !== 'nuevo') return verCaso(email, casoId);
   const a = await q(db().from('autos').select('*').eq('id', c.auto_id).single());
+  await ponerDireccion(a, direccion);
   const lista = await buscarTalleres(a, c.tipo_taller || 'mecánica', 10, 5);
   if (lista.length) await q(db().from('envios').upsert(lista.map(t => ({ caso_id: casoId, taller_id: t.id, estado: 'lista' })), { onConflict: 'caso_id,taller_id', ignoreDuplicates: true }));
   await q(db().from('casos').update({ estado: 'listo' }).eq('id', casoId));
