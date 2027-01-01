@@ -333,3 +333,21 @@ create index if not exists fichas_modelo on fichas (marca, modelo);
 create index if not exists autos_ficha on autos (ficha_id);
 alter table fichas enable row level security;
 notify pgrst, 'reload schema';
+
+-- ========== "Tuve un accidente": contacto de confianza y pendientes (1/1/2027) ==========
+-- Se puede correr más de una vez sin romper nada.
+alter table usuarios add column if not exists contacto_nombre text not null default '';
+alter table usuarios add column if not exists contacto_tel    text not null default '';
+
+create table if not exists accidentes (
+  id             uuid primary key default gen_random_uuid(),
+  email          text not null,
+  auto_id        uuid references autos(id) on delete set null,
+  estado         text not null default 'abierto',   -- abierto | descartado (la persona dijo que no tuvo un accidente)
+  denuncia_hecha timestamptz,                       -- cuándo marcó "ya hice la denuncia en el seguro"
+  arreglo_visto  timestamptz,                       -- cuándo respondió si necesita arreglar el auto
+  creado         timestamptz not null default now()
+);
+create index if not exists accidentes_email on accidentes (email, creado desc);
+alter table accidentes enable row level security;
+notify pgrst, 'reload schema';

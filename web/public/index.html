@@ -177,6 +177,9 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .yo-ay{font-size:13.5px;color:var(--mu);margin:5px 0 0}
 .lk{display:inline;width:auto;padding:0;background:none;border-radius:0;color:var(--tx);font-weight:600;text-decoration:underline;font-size:inherit}
 .pie .ava{width:28px;height:28px;margin:-3px 0;border-radius:50%;object-fit:cover;display:block}
+.pasos{margin:0;padding-left:20px;color:var(--tx);font-size:15px;line-height:1.45}
+.pasos li{margin:0 0 7px}
+.pasos li::marker{color:var(--mu)}
 .comp-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ln);font-size:15px}
 .comp-fila span{min-width:0;overflow-wrap:anywhere}
 .comp-fila .mini{flex:none}
@@ -367,7 +370,11 @@ function irInicio() {
 }
 function cargando(t) { SIN_NAV = false; pintarVista('<p class="mu">' + (t || 'Cargando…') + '</p>', true); }
 function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
-function cerrar() { $('modal').classList.add('hide'); }
+let REPINTAR_INICIO = false;
+function cerrar() {
+  $('modal').classList.add('hide');
+  if (REPINTAR_INICIO && PANT && PANT.inicio) { REPINTAR_INICIO = false; const y = window.scrollY; SIN_NAV = true; home(); window.scrollTo(0, y); }
+}
 $('modal').onclick = e => { if (e.target.id === 'modal') cerrar(); };
 const volver = (t, fn) => fn ? `<button class="mini nav" data-nav onclick="${fn}">${ico('back')}${t || 'Atrás'}</button>` : `<button class="mini nav" data-nav onclick="atras()">${ico('back')}Atrás</button>`;
 // Logo: si todavía no está el archivo, muestra el nombre en texto
@@ -476,7 +483,11 @@ function refrescar() {
 // ===== Datos que faltan: un botón en el inicio que lleva a completarlos uno por uno. Si está todo, no aparece.
 let SEGUIR_FALTAN = false;
 function datosFaltantes() {
-  const L = [];
+  const L = [], ac = D.accidente;
+  // Tareas (no son datos): primero, porque tienen plazo
+  if (ac && ac.denuncia) L.push({ ic: ico('alert'), tarea: true, nivel: ac.quedan <= 24 ? 'rojo' : 'naranja', t: 'Hacer la denuncia del accidente en tu seguro',
+    sub: ac.quedan > 0 ? (ac.quedan === 1 ? 'Te queda 1 hora' : 'Te quedan ' + ac.quedan + ' horas') : 'Ya pasaron las 72 horas: hacela cuanto antes', f: `formDenuncia()` });
+  if (ac && ac.arreglo) L.push({ ic: ico('wrench'), tarea: true, nivel: 'naranja', t: '¿Hay que arreglar el auto después del accidente?', sub: 'Fini te consigue presupuestos', f: `formArreglo()` });
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
     if (a.pedirLectura) L.push({ ic: ico('gauge'), t: 'Actualizar los kilómetros' + n, f: `formKm('${a.id}')` });
@@ -489,22 +500,24 @@ function datosFaltantes() {
   });
   if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: ico('idcard'), t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
   if (D.autos.length && !D.perfil.seguroTel) L.push({ ic: ico('tel'), t: 'Teléfono de tu seguro (por si tenés un accidente)', f: `formSeguroTel()` });
+  if (D.autos.length && D.perfil.contactoOk && !D.perfil.contactoTel) L.push({ ic: ico('users'), t: 'Contacto de confianza (por si tenés un accidente)', f: `formConfianza()` });
   return L;
 }
 function verFaltan() {
   const L = datosFaltantes();
   if (!L.length) { SEGUIR_FALTAN = false; return irInicio(); }
   SEGUIR_FALTAN = true;
-  view(`<div class="top">${volver()}</div><h2>Faltan cargar datos</h2>
-    <p class="mu" style="margin-top:-8px">Con estos datos te avisamos a tiempo de cada cosa. Tocá uno, cargalo, y seguimos con el próximo.</p>
-    <div class="sem">${L.map(x => semRow(x.ic, 'gris', x.t, 'Falta cargar', x.f)).join('')}</div>
+  const hayTarea = L.some(x => x.tarea);
+  view(`<div class="top">${volver()}</div><h2>${hayTarea ? 'Tenés pendientes' : 'Faltan cargar datos'}</h2>
+    <p class="mu" style="margin-top:-8px">${hayTarea ? 'Tocá uno, resolvelo, y seguimos con el próximo.' : 'Con estos datos te avisamos a tiempo de cada cosa. Tocá uno, cargalo, y seguimos con el próximo.'}</p>
+    <div class="sem">${L.map(x => semRow(x.ic, x.nivel || 'gris', x.t, x.sub || 'Falta cargar', x.f)).join('')}</div>
     <button class="p" onclick="${L[0].f}">Empezar</button>`);
 }
 // Después de guardar uno, vuelve a la lista (o avisa que está todo)
 function siguienteFalta() {
   if (datosFaltantes().length) return verFaltan();
   SEGUIR_FALTAN = false;
-  abrir(`<h2>¡Listo!</h2><p>Ya cargaste todos los datos. Desde ahora te avisamos a tiempo de cada cosa.</p><button class="p" onclick="cerrar()">Genial</button>`);
+  abrir(`<h2>¡Listo!</h2><p>No te queda nada pendiente. Te avisamos a tiempo de cada cosa.</p><button class="p" onclick="cerrar()">Genial</button>`);
 }
 function pedirNombre() {
   abrir(`<h2>¡Bienvenido!</h2><p class="mu">¿Cómo te llamás?</p>
@@ -528,7 +541,8 @@ function home() {
   }
   D.autos.forEach(a => { h += heroAuto(a); });
   const faltan = datosFaltantes().length;
-  if (faltan) h += `<button class="big faltan" onclick="verFaltan()"><span class="ic">${ico('pencil')}</span><span class="tx"><b>Faltan cargar datos<span class="cnt">${faltan}</span></b><small>Tocá y completalos uno por uno</small></span>${ico('chev', 'ch')}</button>`;
+  const hayTarea = faltan && datosFaltantes().some(x => x.tarea);
+  if (faltan) h += `<button class="big faltan" onclick="verFaltan()"><span class="ic">${ico(hayTarea ? 'alert' : 'pencil')}</span><span class="tx"><b>${hayTarea ? 'Tenés pendientes' : 'Faltan cargar datos'}<span class="cnt">${faltan}</span></b><small>${hayTarea ? 'Tocá y resolvelos uno por uno' : 'Tocá y completalos uno por uno'}</small></span>${ico('chev', 'ch')}</button>`;
   if (D.autos.length) h += semaforo();
   h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Fini</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
     <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${D.perfil.fotoUrl ? `<img class="ava" src="${D.perfil.fotoUrl}" alt="" onerror="this.remove()">` : ico('user')}Perfil</button></div>
@@ -635,19 +649,102 @@ function semaforo() {
     semRow(ico('alert'), '', 'Tuve un accidente', 'Seguro, policía, bomberos y ambulancia', 'verAccidente()') +
     `</div>`;
 }
-// "Tuve un accidente": los teléfonos que hacen falta, para llamar con un toque.
+// "Tuve un accidente": los teléfonos que hacen falta, para llamar con un toque; mandar la ubicación; y qué hacer antes de irse.
 // Números oficiales (argentina.gob.ar/tema/emergencias): 911 central de emergencias (policía y ambulancia, todo el país), 100 bomberos, 107 ambulancia (no está en todas las zonas).
 function verAccidente() {
-  const p = D.perfil;
+  const p = D.perfil, ac = D.accidente;
   abrir(`<h2>Tuve un accidente</h2>
     <div class="alerta">${ico('alert')}Si hay heridos, llamá primero a la ambulancia.</div>
-    ${p.seguroTel ? `<a class="btn p" href="${telLink(p.seguroTel)}">${ico('tel')}Llamar a mi seguro${p.seguroNombre ? ' · ' + esc(p.seguroNombre) : ''}</a>`
+    ${p.seguroTel ? `<a class="btn p" href="${telLink(p.seguroTel)}" onclick="anotarAcc()">${ico('tel')}Llamar a mi seguro${p.seguroNombre ? ' · ' + esc(p.seguroNombre) : ''}</a>`
       : `<button class="p" style="margin-bottom:10px" onclick="formSeguroTel(true)">${ico('plus')}Cargar el teléfono de mi seguro</button>`}
-    <a class="btn s" href="tel:911">${ico('tel')}Llamar a la policía · 911</a>
-    <a class="btn s" href="tel:100">${ico('tel')}Llamar a los bomberos · 100</a>
-    <a class="btn s" href="tel:107">${ico('tel')}Llamar a la ambulancia · 107</a>
-    <p class="mu" style="font-size:13.5px;margin:2px 0 0">Si alguno no atiende en tu zona, llamá al 911: deriva a la policía y a la ambulancia en todo el país.</p>
-    ${p.seguroTel ? `<p style="margin:12px 0 0;text-align:center"><button class="lk" onclick="formSeguroTel(true)">Cambiar el teléfono de mi seguro</button></p>` : ''}`);
+    <a class="btn s" href="tel:911" onclick="anotarAcc()">${ico('tel')}Llamar a la policía · 911</a>
+    <a class="btn s" href="tel:100" onclick="anotarAcc()">${ico('tel')}Llamar a los bomberos · 100</a>
+    <a class="btn s" href="tel:107" onclick="anotarAcc()">${ico('tel')}Llamar a la ambulancia · 107</a>
+    <p class="mu" style="font-size:13.5px;margin:2px 0 14px">Si alguno no atiende en tu zona, llamá al 911: deriva a la policía y a la ambulancia en todo el país.</p>
+    <button class="s" onclick="mandarUbicacion(this)">${ico('pin')}${p.contactoTel ? 'Mandarle mi ubicación a ' + esc(p.contactoNombre || 'mi contacto') : 'Mandar mi ubicación por WhatsApp'}</button>
+    <div id="ubi-r"></div>
+    ${p.contactoOk && !p.contactoTel ? `<p class="mu" style="font-size:13.5px;margin:8px 0 0"><button class="lk" onclick="formConfianza(true)">Cargar un contacto de confianza</button> para avisarle con un toque.</p>` : ''}
+    <h3>Antes de irte</h3>
+    <ul class="pasos">
+      <li>Poné las balizas y, si podés, correte a un lugar seguro.</li>
+      <li>Sacá fotos de los autos, los daños, las patentes y el lugar.</li>
+      <li>Anotá los datos del otro conductor: nombre, DNI, teléfono, patente y seguro. Si hubo testigos, su nombre y teléfono.</li>
+      <li>Hacé la denuncia en tu seguro dentro de las 72 horas.${!D.accOk ? '' : ac && ac.denuncia ? ' Te lo dejamos como pendiente en el inicio.' : ` <span id="rec"><button class="lk" onclick="recordarDenuncia()">Recordármelo</button></span>`}</li>
+    </ul>`);
+}
+// Anota que hubo un accidente (una sola vez), para dejar la denuncia como pendiente. No frena la llamada: va por atrás.
+function anotarAcc(luego) {
+  if (!D.accOk) { if (luego) luego(false); return; }
+  llamar('anotarAccidente', []).then(r => {
+    const ok = !!(r && r.anotado); if (luego) luego(ok);
+    if (ok) refrescar().then(() => { if (!enInicio()) REPINTAR_INICIO = true; }).catch(() => {});
+  }).catch(() => { if (luego) luego(false); });
+}
+function recordarDenuncia() {
+  const c = $('rec'); if (c) c.textContent = 'Anotando…';
+  anotarAcc(ok => { if ($('rec')) $('rec').textContent = ok ? 'Listo: te lo dejamos como pendiente en el inicio.' : 'No pude anotarlo. Probá de nuevo en un rato.'; });
+}
+// La ubicación sale del teléfono directo a WhatsApp: la app no la guarda ni la manda a ningún otro lado.
+function mandarUbicacion(b) {
+  anotarAcc();
+  const p = D.perfil, sinUbi = 'Tuve un accidente con el auto. Ahora te mando mi ubicación.';
+  const listo = (txt, nota) => {
+    const url = p.contactoTel ? waLink(p.contactoTel, txt) : 'https://wa.me/?text=' + encodeURIComponent(txt);
+    if (b.dataset.t) { b.disabled = false; b.innerHTML = b.dataset.t; }
+    if ($('ubi-r')) $('ubi-r').innerHTML = `${nota ? `<p class="mu" style="font-size:13.5px;margin:8px 0">${nota}</p>` : ''}<a class="btn p" style="margin-top:10px" href="${url}" target="_blank" rel="noopener">${ico('chat')}Abrir WhatsApp para mandarla</a>`;
+    try { const w = window.open(url, '_blank'); if (w) w.opener = null; } catch (e) {} // si el teléfono no lo deja abrir solo, queda el botón
+  };
+  if (!navigator.geolocation) return listo(sinUbi, 'No pude ver tu ubicación. Mandala desde WhatsApp: tocá el clip y después Ubicación.');
+  b.disabled = true; b.dataset.t = b.innerHTML; b.innerHTML = '<span class="spin"></span>Buscando tu ubicación…';
+  navigator.geolocation.getCurrentPosition(
+    pos => listo('Tuve un accidente con el auto. Estoy acá: https://www.google.com/maps/search/?api=1&query=' + pos.coords.latitude.toFixed(6) + '%2C' + pos.coords.longitude.toFixed(6)),
+    () => listo(sinUbi, 'No pude ver tu ubicación (revisá que el teléfono tenga el permiso). Igual podés mandarla desde WhatsApp: tocá el clip y después Ubicación.'),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+}
+// El contacto de confianza: a quién avisarle si hay un accidente. Se pide en los pendientes y desde "Tuve un accidente".
+function formConfianza(acc) {
+  const p = D.perfil;
+  abrir(`<h2>Tu contacto de confianza</h2>
+    <p class="mu">La persona a la que le avisarías si tenés un accidente. En ese momento le mandás tu ubicación por WhatsApp con un toque.</p>
+    <label>Nombre</label>
+    <input id="ccn" placeholder="Cómo se llama" value="${esc(p.contactoNombre || '')}">
+    <label>Celular con WhatsApp</label>
+    <input id="cct" type="tel" inputmode="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.contactoTel || '')}">
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarConfianza(${acc ? 'true' : 'false'},this)">Guardar</button>`);
+}
+function guardarConfianza(acc, b) {
+  if (!$('ccn').value.trim() || !$('cct').value.trim()) { $('me').textContent = 'Poné el nombre y el celular'; return; }
+  run('guardarContacto', [{ nombre: $('ccn').value, tel: $('cct').value }], d => { if (acc) { ponerD(d); home(); verAccidente(); } else setD(d); }, 'me', b);
+}
+// Pendiente 1: la denuncia en el seguro (72 horas). Queda hasta que diga "Ya la hice" o "No tuve un accidente".
+function formDenuncia() {
+  const ac = D.accidente, p = D.perfil; if (!ac) return irInicio();
+  abrir(`<h2>La denuncia en tu seguro</h2>
+    <p>Anotamos que tuviste un accidente el ${esc(ac.fecha)}. La denuncia en el seguro hay que hacerla dentro de las 72 horas${ac.quedan > 0 ? `: <b>${ac.quedan === 1 ? 'te queda 1 hora' : 'te quedan ' + ac.quedan + ' horas'}</b>.` : '.'}</p>
+    ${ac.quedan > 0 ? '' : '<p class="mu">Ya pasaron las 72 horas. Hacela igual cuanto antes y consultalo con tu seguro.</p>'}
+    ${p.seguroTel ? `<a class="btn s" href="${telLink(p.seguroTel)}">${ico('tel')}Llamar a mi seguro${p.seguroNombre ? ' · ' + esc(p.seguroNombre) : ''}</a>` : ''}
+    <div class="err" id="me"></div>
+    <button class="p" onclick="resolverAcc('denuncia',this)">${ico('check')}Ya la hice</button>
+    <button class="s" style="margin-top:10px" onclick="resolverAcc('no',this)">No tuve un accidente</button>`);
+}
+function resolverAcc(que, b) { const ac = D.accidente; if (!ac) return irInicio(); run('resolverAccidente', [ac.id, que], setD, 'me', b); }
+// Pendiente 2: a los 5 días, si hace falta arreglar el auto, Fini arma el pedido de presupuestos
+function formArreglo() {
+  const ac = D.accidente; if (!ac) return irInicio();
+  abrir(`<h2>¿Hay que arreglar el auto?</h2>
+    <p>Supimos que tuviste un accidente el ${esc(ac.fecha)}. Si el auto necesita arreglo, Fini te consigue presupuestos de talleres cerca tuyo.</p>
+    <div class="err" id="me"></div>
+    <button class="p" onclick="arreglarTrasAccidente(this)">Sí, pedir presupuestos</button>
+    <button class="s" style="margin-top:10px" onclick="resolverAcc('sinArreglo',this)">No hace falta</button>`);
+}
+function arreglarTrasAccidente(b) {
+  const ac = D.accidente; if (!ac) return irInicio();
+  run('resolverAccidente', [ac.id, 'arreglo'], d => {
+    ponerD(d); SEGUIR_FALTAN = false;
+    nuevoInfi('infi', d.autos.some(a => a.id === ac.autoId) ? ac.autoId : undefined, 'Tuve un accidente con el auto. ',
+      'Hola, soy Fini. Supimos que tuviste un accidente. Contame qué se rompió o mandame fotos de los daños, y te consigo presupuestos para arreglarlo.');
+  }, 'me', b);
 }
 // El teléfono del seguro (el del productor o el de auxilio de la compañía). Se pide en "Faltan cargar datos" y desde "Tuve un accidente".
 function formSeguroTel(acc) {
@@ -1361,12 +1458,16 @@ function formPerfil() {
     <label>Tu seguro (para un accidente o la grúa)</label>
     <input id="psn" placeholder="Compañía" value="${esc(p.seguroNombre)}">
     <input id="pst" type="tel" placeholder="Teléfono de tu productor o de auxilio" value="${esc(p.seguroTel)}">
+    ${p.contactoOk ? `<label>Tu contacto de confianza (por si tenés un accidente)</label>
+    <input id="pcn" placeholder="Nombre" value="${esc(p.contactoNombre || '')}">
+    <input id="pct" type="tel" placeholder="Celular con WhatsApp, con código de área" value="${esc(p.contactoTel || '')}">` : ''}
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPerfil(this)">Guardar</button>`);
 }
 function guardarPerfil(b) {
-  run('guardarPerfil', [{ nombre: $('pn').value, mecanicoNombre: $('pmn').value, mecanicoTel: $('pmt').value,
-    seguroNombre: $('psn').value, seguroTel: $('pst').value }], setD, 'me', b);
+  const d = { nombre: $('pn').value, mecanicoNombre: $('pmn').value, mecanicoTel: $('pmt').value, seguroNombre: $('psn').value, seguroTel: $('pst').value };
+  if ($('pct')) { d.contactoNombre = $('pcn').value; d.contactoTel = $('pct').value; }
+  run('guardarPerfil', [d], setD, 'me', b);
 }
 function cotizarService(id, b) {
   run('casoService', [id], r => { cerrar(); abrirCaso(r.id); }, null, b);
@@ -1412,15 +1513,15 @@ function falta(ms) {
 setInterval(() => document.querySelectorAll('[data-vence]').forEach(el => el.textContent = falta(Number(el.dataset.vence))), 30000);
 
 // ================= INFI =================
-function nuevoInfi(tipo, autoId, texto) {
+function nuevoInfi(tipo, autoId, texto, intro) {
   if (!D.autos.length) return abrir(`<h2>Primero cargá tu auto</h2><button class="p" onclick="formAuto()">Agregar auto</button>`);
   cerrar();
-  INFI = { tipo, autoId: autoId || D.autos[0].id, charla: [], foto: null, fotoUrl: '', opciones: [], texto: texto || '' };
+  INFI = { tipo, autoId: autoId || D.autos[0].id, charla: [], foto: null, fotoUrl: '', opciones: [], texto: texto || '', intro: intro || '' };
   pintarInfi();
 }
 function pintarInfi() {
   const titulo = INFI.tipo === 'infi' ? 'Fini' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
-  const intro = INFI.tipo === 'infi'
+  const intro = INFI.intro ? INFI.intro : INFI.tipo === 'infi'
     ? 'Hola, soy Fini, la IA de Autoinfinity. Contame qué le pasa al auto o qué trabajo querés hacerle (por ejemplo: hace un ruido al frenar, o cambiar los 4 neumáticos). Escribilo o mandame una foto.'
     : INFI.tipo === 'problema'
     ? 'Hola, soy Fini. Contame qué le pasa al auto: escribilo o mandame una foto (por ejemplo, de una luz del tablero).'

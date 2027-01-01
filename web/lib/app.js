@@ -221,10 +221,11 @@ const opcional = p => Promise.resolve(p).then(r => r || { data: [] }, e => { con
 
 export async function inicio(email) {
   // Velocidad: todo lo que no depende de otra cosa se pide a la vez, no una consulta atrás de la otra
-  const [u, , todos] = await Promise.all([
+  const [u, , todos, acc] = await Promise.all([
     usuarioDe(email),
     revisarVencidos().catch(e => console.error('revisarVencidos', e)),
-    misAutos(email)
+    misAutos(email),
+    accidenteAbierto(email)
   ]);
   const autos = todos.filter(ACTIVO), archivados = todos.filter(a => !ACTIVO(a));
   const ids = autos.map(a => a.id);
@@ -272,7 +273,10 @@ export async function inicio(email) {
     perfil: { nombre: u.nombre || '', mecanicoNombre: u.mecanico_nombre || '', mecanicoTel: u.mecanico_tel || '',
       seguroNombre: u.seguro_nombre || '', seguroTel: u.seguro_tel || '',
       licenciaVence: u.licencia_vence ? String(u.licencia_vence).slice(0, 10) : '', licenciaDias: diasHasta(u.licencia_vence),
-      fotoUrl: (x => x && x.signedUrl ? x.signedUrl : '')((fr.data || []).find(r => r && r.path === rutaFotoUsuario(email) && !r.error)) },
+      fotoUrl: (x => x && x.signedUrl ? x.signedUrl : '')((fr.data || []).find(r => r && r.path === rutaFotoUsuario(email) && !r.error)),
+      // Contacto de confianza (por si tiene un accidente). contactoOk: la base ya tiene dónde guardarlo
+      contactoOk: 'contacto_tel' in u, contactoNombre: u.contacto_nombre || '', contactoTel: u.contacto_tel || '' },
+    accOk: acc.ok, accidente: vistaAccidente(acc.a),
     autos, archivados: archivados.map(a => ({ id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, patente: a.patente, kmUltimo: a.kmUltimo, estado: a.estado, archivadoEn: a.archivadoEn, ultimaLectura: a.ultimaLectura })),
     activos, admin: esAdmin(email)
   };
@@ -513,6 +517,56 @@ export async function guardarPerfil(email, d) {
     mecanico_tel: String(d.mecanicoTel || '').slice(0, 30), seguro_nombre: String(d.seguroNombre || '').slice(0, 80),
     seguro_tel: String(d.seguroTel || '').slice(0, 30)
   }).eq('email', email));
+  if (d.contactoTel !== undefined || d.contactoNombre !== undefined) {
+    try { await q(db().from('usuarios').update({ contacto_nombre: String(d.contactoNombre || '').trim().slice(0, 80), contacto_tel: String(d.contactoTel || '').trim().slice(0, 30) }).eq('email', email)); }
+    catch (e) { console.error('contacto de confianza', e); }
+  }
+  return inicio(email);
+}
+
+// ================== "TUVE UN ACCIDENTE" ==================
+// Cuando alguien usa esa pantalla (llama, manda su ubicación o pide que se lo recordemos) se anota la fecha. Sirve para dos pendientes:
+// la denuncia en el seguro (hay 72 horas) y, a los 5 días, ofrecerle presupuestos para arreglar el auto. La ubicación no pasa por acá ni se guarda.
+const ACC_DIAS_ARREGLO = 5, ACC_DIAS_DENUNCIA = 30, ACC_DIAS_MAX = 60, ACC_MISMO_DIAS = 7;
+async function accidenteAbierto(email) {
+  try {
+    const filas = await q(db().from('accidentes').select('*').eq('email', email).eq('estado', 'abierto').order('creado', { ascending: false }).limit(1));
+    return { ok: true, a: filas[0] || null };
+  } catch (e) { return { ok: false, a: null }; } // la tabla todavía no está: la app sigue andando sin los pendientes
+}
+function vistaAccidente(a) {
+  if (!a) return null;
+  const dias = (Date.now() - new Date(a.creado)) / 864e5;
+  if (dias > ACC_DIAS_MAX) return null;
+  const horas = Math.floor(dias * 24);
+  return { id: a.id, autoId: a.auto_id || '', fecha: fdc(a.creado), horas, quedan: Math.max(0, 72 - horas),
+    denuncia: !a.denuncia_hecha && dias <= ACC_DIAS_DENUNCIA, arreglo: !a.arreglo_visto && dias >= ACC_DIAS_ARREGLO };
+}
+export async function anotarAccidente(email, autoId) {
+  const { ok, a } = await accidenteAbierto(email);
+  if (!ok) return { anotado: false };
+  if (a && Date.now() - new Date(a.creado) < ACC_MISMO_DIAS * 864e5) return { anotado: true }; // el mismo accidente: no se anota dos veces
+  const ids = await idsDeMisAutos(email);
+  const auto = ids.includes(autoId) ? autoId : ids.length === 1 ? ids[0] : null;
+  await q(db().from('accidentes').insert({ email, auto_id: auto }));
+  return { anotado: true };
+}
+// que: 'denuncia' (ya la hice) · 'arreglo' o 'sinArreglo' (ya contestó si necesita arreglar) · 'no' (no tuve un accidente)
+export async function resolverAccidente(email, id, que) {
+  const ya = new Date().toISOString();
+  const cambio = que === 'denuncia' ? { denuncia_hecha: ya } : (que === 'arreglo' || que === 'sinArreglo') ? { arreglo_visto: ya } : que === 'no' ? { estado: 'descartado' } : null;
+  if (!cambio || !id) aviso('No pude guardar eso. Probá de nuevo');
+  await q(db().from('accidentes').update(cambio).eq('id', id).eq('email', email));
+  return inicio(email);
+}
+export async function guardarContacto(email, d) {
+  d = d || {};
+  const nombre = String(d.nombre || '').trim().slice(0, 80), tel = String(d.tel || '').trim().slice(0, 30);
+  if (tel && tel.replace(/\D/g, '').length < 8) aviso('Poné el teléfono con el código de área');
+  if (tel && !nombre) aviso('Poné el nombre de tu contacto');
+  await asegurarUsuario(email);
+  try { await q(db().from('usuarios').update({ contacto_nombre: nombre, contacto_tel: tel }).eq('email', email)); }
+  catch (e) { if (/column|schema cache/i.test(e.message || '')) aviso('Esto todavía no está habilitado. Probá más tarde'); throw e; }
   return inicio(email);
 }
 

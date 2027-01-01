@@ -162,6 +162,34 @@ await tiraAviso(app.subirFotoUsuario(U, ''), 'foto de usuario vacía → aviso')
   d = await app.quitarFotoUsuario(U); assert.equal(d.perfil.fotoUrl, '');
   assert.equal(Object.keys(dbf.archivos).filter(k => k.startsWith('fotos/usuarios/')).length, 0); ok('quitar la foto de usuario'); }
 
+// 9c. Tuve un accidente: contacto de confianza y pendientes
+d = await app.inicio(U); assert.equal(d.accOk, true); assert.equal(d.accidente, null); assert.equal(d.perfil.contactoOk, true); assert.equal(d.perfil.contactoTel, '');
+await tiraAviso(app.guardarContacto(U, { nombre: 'Ana', tel: '123' }), 'contacto de confianza con teléfono corto → aviso');
+await tiraAviso(app.guardarContacto(U, { nombre: '', tel: '11 5555 5555' }), 'contacto de confianza sin nombre → aviso');
+d = await app.guardarContacto(U, { nombre: 'Ana', tel: '11 5555 5555' }); assert.equal(d.perfil.contactoNombre, 'Ana'); assert.equal(d.perfil.contactoTel, '11 5555 5555'); ok('contacto de confianza guardado');
+{ const p = d.perfil; d = await app.guardarPerfil(U, { nombre: p.nombre, mecanicoNombre: p.mecanicoNombre, mecanicoTel: p.mecanicoTel, seguroNombre: p.seguroNombre, seguroTel: p.seguroTel });
+  assert.equal(d.perfil.contactoNombre, 'Ana'); ok('guardar el perfil sin tocar el contacto no lo borra');
+  d = await app.guardarPerfil(U, { nombre: p.nombre, mecanicoNombre: p.mecanicoNombre, mecanicoTel: p.mecanicoTel, seguroNombre: p.seguroNombre, seguroTel: p.seguroTel, contactoNombre: 'Beto', contactoTel: '11 4444 4444' });
+  assert.equal(d.perfil.contactoNombre, 'Beto'); assert.equal(d.perfil.contactoTel, '11 4444 4444'); ok('el contacto también se cambia desde Mis datos'); }
+{ let r2 = await app.anotarAccidente(U); assert.equal(r2.anotado, true);
+  r2 = await app.anotarAccidente(U); assert.equal(dbf.T.accidentes.length, 1); ok('anotar el accidente dos veces deja uno solo');
+  d = await app.inicio(U); const idAcc = d.accidente.id;
+  assert.equal(d.accidente.denuncia, true); assert.equal(d.accidente.arreglo, false); assert.equal(d.accidente.quedan, 72);
+  if (d.autos.length === 1) assert.equal(d.accidente.autoId, d.autos[0].id);
+  ok('accidente recién anotado: pendiente la denuncia (quedan 72 horas), todavía no se ofrece el arreglo');
+  d = await app.inicio(OTRO); assert.equal(d.accidente, null); ok('el accidente lo ve solo quien lo anotó');
+  dbf.T.accidentes[0].creado = new Date(Date.now() - 5.1 * 864e5).toISOString();
+  d = await app.inicio(U); assert.equal(d.accidente.arreglo, true); assert.equal(d.accidente.denuncia, true); assert.equal(d.accidente.quedan, 0); ok('a los 5 días: se ofrece arreglar el auto');
+  await app.resolverAccidente(OTRO, idAcc, 'no'); d = await app.inicio(U); assert.ok(d.accidente && d.accidente.denuncia); ok('otra persona no puede tocar mi accidente');
+  await tiraAviso(app.resolverAccidente(U, idAcc, 'cualquiera'), 'resolver con algo raro → aviso');
+  d = await app.resolverAccidente(U, idAcc, 'denuncia'); assert.equal(d.accidente.denuncia, false); assert.equal(d.accidente.arreglo, true); ok('"Ya hice la denuncia": deja de estar pendiente');
+  d = await app.resolverAccidente(U, idAcc, 'sinArreglo'); assert.equal(d.accidente.arreglo, false); ok('"No hace falta arreglarlo": deja de estar pendiente');
+  await app.anotarAccidente(U); assert.equal(dbf.T.accidentes.length, 1); ok('dentro de la misma semana es el mismo accidente');
+  dbf.T.accidentes[0].creado = new Date(Date.now() - 8 * 864e5).toISOString();
+  await app.anotarAccidente(U); assert.equal(dbf.T.accidentes.length, 2); d = await app.inicio(U); assert.notEqual(d.accidente.id, idAcc); assert.equal(d.accidente.denuncia, true); ok('otro accidente, más de una semana después: se anota aparte');
+  d = await app.resolverAccidente(U, d.accidente.id, 'no'); assert.ok(!d.accidente || (!d.accidente.denuncia && !d.accidente.arreglo)); ok('"No tuve un accidente": se descarta y no queda nada pendiente');
+  dbf.T.accidentes.length = 0; }
+
 // 10. Modificar y cerrar otro pedido
 r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'cubiertas' }, { rol: 'infi', texto: '?' }, { rol: 'cliente', texto: 'Michelin' }]);
 const caso2 = r.caso.id;
