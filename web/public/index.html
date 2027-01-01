@@ -177,6 +177,7 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .yo-ay{font-size:13.5px;color:var(--mu);margin:5px 0 0}
 .lk{display:inline;width:auto;padding:0;background:none;border-radius:0;color:var(--tx);font-weight:600;text-decoration:underline;font-size:inherit}
 .pie .ava{width:28px;height:28px;margin:-3px 0;border-radius:50%;object-fit:cover;display:block}
+.agenda{margin:2px 0 10px;padding:11px 14px;font-size:15px}
 .pasos{margin:0;padding-left:20px;color:var(--tx);font-size:15px;line-height:1.45}
 .pasos li{margin:0 0 7px}
 .pasos li::marker{color:var(--mu)}
@@ -701,15 +702,32 @@ function mandarUbicacion(b) {
     () => listo(sinUbi, 'No pude ver tu ubicación (revisá que el teléfono tenga el permiso). Igual podés mandarla desde WhatsApp: tocá el clip y después Ubicación.'),
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
 }
+// Elegir a alguien de la agenda del teléfono y que se carguen solos el nombre y el teléfono.
+// Solo se puede donde el teléfono lo permite (hoy: Chrome en Android). En iPhone, Apple no deja que una página abra la agenda con un botón:
+// ahí se usa "Autorrellenar contacto", que el iPhone ofrece arriba del teclado; por eso los campos llevan autocomplete.
+function hayAgenda() { return !!(navigator.contacts && navigator.contacts.select); }
+function btnAgenda(idNombre, idTel) {
+  return hayAgenda() ? `<button type="button" class="s agenda" onclick="deAgenda('${idNombre}','${idTel}')">${ico('users')}Buscar en mi agenda</button>` : '';
+}
+async function deAgenda(idNombre, idTel) {
+  let c = null;
+  try { c = (await navigator.contacts.select(['name', 'tel'], { multiple: false }) || [])[0]; } catch (e) { return; } // canceló, o el teléfono no lo dejó
+  if (!c) return;
+  const nom = ((c.name || [])[0] || '').trim(), tel = ((c.tel || [])[0] || '').trim();
+  if (nom && $(idNombre)) $(idNombre).value = nom;
+  if (tel && $(idTel)) $(idTel).value = tel;
+  if ($('me')) $('me').textContent = tel ? '' : 'Ese contacto no tiene un teléfono cargado. Escribilo a mano.';
+}
 // El contacto de confianza: a quién avisarle si hay un accidente. Se pide en los pendientes y desde "Tuve un accidente".
 function formConfianza(acc) {
   const p = D.perfil;
   abrir(`<h2>Tu contacto de confianza</h2>
     <p class="mu">La persona a la que le avisarías si tenés un accidente. En ese momento le mandás tu ubicación por WhatsApp con un toque.</p>
+    ${btnAgenda('ccn', 'cct')}
     <label>Nombre</label>
-    <input id="ccn" placeholder="Cómo se llama" value="${esc(p.contactoNombre || '')}">
+    <input id="ccn" autocomplete="name" placeholder="Cómo se llama" value="${esc(p.contactoNombre || '')}">
     <label>Celular con WhatsApp</label>
-    <input id="cct" type="tel" inputmode="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.contactoTel || '')}">
+    <input id="cct" type="tel" inputmode="tel" autocomplete="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.contactoTel || '')}">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarConfianza(${acc ? 'true' : 'false'},this)">Guardar</button>`);
 }
@@ -751,10 +769,11 @@ function formSeguroTel(acc) {
   const p = D.perfil;
   abrir(`<h2>El teléfono de tu seguro</h2>
     <p class="mu">El de tu productor o el de auxilio de la compañía. Queda a mano para llamar con un toque si tenés un accidente.</p>
+    ${btnAgenda('sgn', 'sgt')}
     <label>Teléfono</label>
-    <input id="sgt" type="tel" inputmode="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.seguroTel || '')}">
+    <input id="sgt" type="tel" inputmode="tel" autocomplete="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.seguroTel || '')}">
     <label>Compañía de seguro (opcional)</label>
-    <input id="sgn" placeholder="Nombre de la compañía" value="${esc(p.seguroNombre || '')}">
+    <input id="sgn" autocomplete="organization" placeholder="Nombre de la compañía" value="${esc(p.seguroNombre || '')}">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarSeguroTel(${acc ? 'true' : 'false'},this)">Guardar</button>`);
 }
@@ -1451,16 +1470,19 @@ function quitarCompartido(id, i, b) {
 function formPerfil() {
   const p = D.perfil;
   abrir(`<h2>Mis datos</h2>
-    <label>Tu nombre</label><input id="pn" value="${esc(p.nombre)}">
+    <label>Tu nombre</label><input id="pn" autocomplete="name" value="${esc(p.nombre)}">
     <label>Tu mecánico de confianza</label>
-    <input id="pmn" placeholder="Nombre" value="${esc(p.mecanicoNombre)}">
-    <input id="pmt" type="tel" placeholder="Teléfono con código de área (ej: 11 5555 5555)" value="${esc(p.mecanicoTel)}">
+    ${btnAgenda('pmn', 'pmt')}
+    <input id="pmn" placeholder="Nombre" autocomplete="section-mecanico name" value="${esc(p.mecanicoNombre)}">
+    <input id="pmt" type="tel" placeholder="Teléfono con código de área (ej: 11 5555 5555)" autocomplete="section-mecanico tel" value="${esc(p.mecanicoTel)}">
     <label>Tu seguro (para un accidente o la grúa)</label>
-    <input id="psn" placeholder="Compañía" value="${esc(p.seguroNombre)}">
-    <input id="pst" type="tel" placeholder="Teléfono de tu productor o de auxilio" value="${esc(p.seguroTel)}">
+    ${btnAgenda('psn', 'pst')}
+    <input id="psn" placeholder="Compañía" autocomplete="section-seguro organization" value="${esc(p.seguroNombre)}">
+    <input id="pst" type="tel" placeholder="Teléfono de tu productor o de auxilio" autocomplete="section-seguro tel" value="${esc(p.seguroTel)}">
     ${p.contactoOk ? `<label>Tu contacto de confianza (por si tenés un accidente)</label>
-    <input id="pcn" placeholder="Nombre" value="${esc(p.contactoNombre || '')}">
-    <input id="pct" type="tel" placeholder="Celular con WhatsApp, con código de área" value="${esc(p.contactoTel || '')}">` : ''}
+    ${btnAgenda('pcn', 'pct')}
+    <input id="pcn" placeholder="Nombre" autocomplete="section-contacto name" value="${esc(p.contactoNombre || '')}">
+    <input id="pct" type="tel" placeholder="Celular con WhatsApp, con código de área" autocomplete="section-contacto tel" value="${esc(p.contactoTel || '')}">` : ''}
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPerfil(this)">Guardar</button>`);
 }
