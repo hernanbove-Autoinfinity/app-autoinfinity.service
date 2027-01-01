@@ -1,7 +1,7 @@
 {
-  "name": "Autoinfinity Service",
-  "short_name": "Service",
-  "description": "Tu auto, siempre al día.",
+  "name": "Autoinfinity",
+  "short_name": "Autoinfinity",
+  "description": "Tu auto al día, siempre.",
   "lang": "es-AR",
   "start_url": "/",
   "scope": "/",

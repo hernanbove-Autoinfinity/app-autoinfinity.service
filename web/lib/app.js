@@ -150,7 +150,9 @@ const ESQ_TABLERO = { type: 'object', properties: {
   esTotal: { type: 'boolean', description: 'true si estás seguro de que es el total y no un parcial (Trip A/B)' },
   nota: { type: 'string', description: 'si no se ve bien o es un parcial, qué tiene que hacer el cliente, en una frase' } }, required: ['km', 'esTotal'] };
 
-const BASE_INFI = 'Sos Fini, la asistente de Autoinfinity Service (Argentina). Ayudás a gente que no sabe de autos. ' +
+// Nombre y eslogan fijos (1/1/2027): la app se llama Autoinfinity y el eslogan es "Tu auto al día, siempre." Así firman todos los mails.
+const FIRMA = '\n\nAutoinfinity\nTu auto al día, siempre.';
+const BASE_INFI = 'Sos Fini, la asistente de la app de Autoinfinity (Argentina), una app gratis para que la gente tenga su auto al día. Ayudás a gente que no sabe de autos. ' +
   'Hablás en castellano rioplatense, simple, cálido y sin palabras técnicas, como un amigo que sabe de autos. Decí siempre "neumáticos", nunca "cubiertas" ni "gomas". ' +
   'Autoinfinity además es una agencia de autos usados en Olivos: compra autos, vende autos y toma autos en consignación. Si el cliente quiere comprar, vender, cambiar ' +
   'o dejar en consignación un auto, NUNCA digas que no vendemos autos: respondé en "pregunta" recomendándole con gusto la agencia Autoinfinity, en dos o tres frases ' +
@@ -359,7 +361,7 @@ export async function pedirCotizacionSeguro(email, d) {
   if (!ok) { await db().from('seguro_pedidos').delete().eq('id', fila.id); aviso('No pude mandar el pedido ahora. Probá de nuevo en un rato'); }
   if (env('SEGURO_BROKER_EMAIL') && !prueba) await mandarMail({ to: admins(), subject: '(copia) Cotizar seguro #' + corto(fila.id) + ': ' + auto, text: 'Cliente: ' + email + '\n\n' + cuerpo });
   await mandarMail({ to: [email], subject: 'Pedimos cotizaciones de seguro para tu ' + auto,
-    text: 'Hola! Le pedimos cotizaciones a nuestro productor de seguros para tu ' + auto + '. Apenas las tengamos te avisamos por mail y las ves en la app. No tiene costo ni compromiso.\n\nAutoinfinity Service' });
+    text: 'Hola! Le pedimos cotizaciones a nuestro productor de seguros para tu ' + auto + '. Apenas las tengamos te avisamos por mail y las ves en la app. No tiene costo ni compromiso.' + FIRMA });
   return inicio(email);
 }
 
@@ -388,7 +390,7 @@ async function leerCotizacion(buf) {
 async function avisarCotizacionLista(p) {
   const a = await q(db().from('autos').select('marca,modelo').eq('id', p.auto_id).single());
   await mandarMail({ to: [p.email], subject: 'Ya están tus cotizaciones de seguro',
-    text: 'Hola! Ya tenés las cotizaciones de seguro para tu ' + lindo(a.marca + ' ' + a.modelo) + '. Entrá a la app, en "Seguro", y compará las opciones de cada compañía. Si alguna te interesa, tocá "Me interesa" y el productor te contacta.\n\n' + appUrl() + '\n\nAutoinfinity Service' });
+    text: 'Hola! Ya tenés las cotizaciones de seguro para tu ' + lindo(a.marca + ' ' + a.modelo) + '. Entrá a la app, en "Seguro", y compará las opciones de cada compañía. Si alguna te interesa, tocá "Me interesa" y el productor te contacta.\n\n' + appUrl() + FIRMA });
 }
 
 // Guarda lo leído. Si está prendido SEGURO_PUBLICAR_SOLO y el control dio todo bien, se publica sin esperar a Hernán
@@ -504,14 +506,14 @@ export async function pedirMasInfoSeguro(email, d) {
   if (env('SEGURO_BROKER_EMAIL') && !prueba) await mandarMail({ to: admins(), subject: '(copia) Cliente quiere asegurar #' + corto(p.id), text: cuerpo, replyTo: email });
   await q(db().from('seguro_pedidos').update({ estado: 'contacto', telefono: tel, contacto_en: new Date().toISOString(), ...(op ? { lectura: { ...p.lectura, elegida } } : {}) }).eq('id', p.id));
   await mandarMail({ to: [email], subject: 'El productor de seguros te va a contactar',
-    text: 'Hola! Le pasamos tu contacto al productor de seguros. Te va a escribir o llamar al ' + tel + ' de parte de Autoinfinity para seguir con la cotización que elegiste.\n\nAutoinfinity Service' });
+    text: 'Hola! Le pasamos tu contacto al productor de seguros. Te va a escribir o llamar al ' + tel + ' de parte de Autoinfinity para seguir con la cotización que elegiste.' + FIRMA });
   return inicio(email);
 }
 
 export async function guardarPerfil(email, d) {
   await asegurarUsuario(email);
   const antes = (await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle())) || {};
-  if (!antes.nombre && String(d.nombre || '').trim()) await avisarMovimiento(email, 'Nuevo usuario: ' + String(d.nombre).trim().slice(0, 80), 'Se registró en Autoinfinity Service.');
+  if (!antes.nombre && String(d.nombre || '').trim()) await avisarMovimiento(email, 'Nuevo usuario: ' + String(d.nombre).trim().slice(0, 80), 'Se registró en la app.');
   await q(db().from('usuarios').update({
     nombre: String(d.nombre || '').slice(0, 80), mecanico_nombre: String(d.mecanicoNombre || '').slice(0, 80),
     mecanico_tel: String(d.mecanicoTel || '').slice(0, 30), seguro_nombre: String(d.seguroNombre || '').slice(0, 80),
@@ -717,10 +719,10 @@ export async function crearTraspaso(email, autoId, d) {
   const link = appUrl() + '/?traspaso=' + fila.token;
   const auto = lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio;
   if (para) {
-    await mandarMail({ to: [para], subject: 'Te transfieren la historia de un ' + auto + ' en Autoinfinity Service', replyTo: email,
-      text: 'Hola! ' + email + ' te vendió su ' + auto + (a.patente ? ' (' + a.patente + ')' : '') + ' y quiere pasarte la historia del auto en Autoinfinity Service: kilometraje' +
+    await mandarMail({ to: [para], subject: 'Te transfieren la historia de un ' + auto + ' en Autoinfinity', replyTo: email,
+      text: 'Hola! ' + email + ' te vendió su ' + auto + (a.patente ? ' (' + a.patente + ')' : '') + ' y quiere pasarte la historia del auto en la app de Autoinfinity: kilometraje' +
         (incluye.bitacora ? ', service y mantenimientos hechos' : '') + (incluye.vtv ? ', vencimiento de la VTV' : '') + '.\n\n' +
-        'Es gratis. Entrá con este mismo mail y aceptalo acá: ' + link + '\n\nCon la app llevás los km, te avisamos cuándo toca el service y los vencimientos, y pedís presupuestos a talleres cerca.\n\nAutoinfinity Service' });
+        'Es gratis. Entrá con este mismo mail y aceptalo acá: ' + link + '\n\nCon la app llevás los km, te avisamos cuándo toca el service y los vencimientos, y pedís presupuestos a talleres cerca.' + FIRMA });
   }
   return { ...(await inicio(email)), traspasoLink: link };
 }
@@ -774,7 +776,7 @@ export async function aceptarTraspaso(email, token, d) {
   await q(db().from('autos').update({ estado: 'transferido', archivado_en: new Date().toISOString() }).eq('id', viejo.id));
   await q(db().from('traspasos').update({ estado: 'aceptado', aceptado_en: new Date().toISOString(), nuevo_auto_id: nuevo.id, para_email: email }).eq('id', t.id));
   await mandarMail({ to: [t.de_email], subject: 'Listo: transferiste tu ' + v.auto,
-    text: 'Hola! ' + email + ' aceptó el traspaso de tu ' + v.auto + '. En tu app quedó archivado como registro, tal cual lo dejaste. Gracias por usar Autoinfinity Service.\n\n' + appUrl() });
+    text: 'Hola! ' + email + ' aceptó el traspaso de tu ' + v.auto + '. En tu app quedó archivado como registro, tal cual lo dejaste. Gracias por usar Autoinfinity.\n\n' + appUrl() });
   await avisarMovimiento(email, 'Traspaso aceptado: ' + v.auto, 'De ' + t.de_email + ' a ' + email).catch(() => {});
   const d2 = await inicio(email);
   d2.autoNuevo = conHistoria ? '' : nuevo.id;   // sin historia, se le hacen las preguntas de mantenimiento
@@ -1147,17 +1149,17 @@ export async function compartir(email, id, otro) {
     ]);
     const quien = u && u.nombre ? u.nombre + ' (' + email + ')' : email;
     const cuerpo = el
-      ? 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service.\n\n' +
+      ? 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en la app de Autoinfinity.\n\n' +
         'Ya te aparece en la app, junto a tus autos. Entrá con este mismo mail (' + otro + '):\n' + appUrl() + '\n\n'
-      : 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service, la app gratis de Autoinfinity que avisa cuándo toca el service, la VTV y el seguro.\n\n' +
+      : 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity, la app gratis que se acuerda por vos de todo lo de tu auto: service, VTV, seguro, licencia y presupuestos de talleres.\n\n' +
         'Todavía no usás la app. Para ver el auto:\n' +
         '1. Entrá acá: ' + appUrl() + '\n' +
         '2. Poné este mismo mail (' + otro + '). Te llega un código de 6 números; no hace falta contraseña.\n' +
         '3. Listo: el auto ya te aparece cargado.\n\n' +
         'Después, la app te explica cómo dejarla instalada en el celular.\n\n';
     mail = await mandarMail({ to: otro, replyTo: email,
-      subject: (u && u.nombre ? u.nombre : email) + ' te compartió su ' + lindo(a.marca + ' ' + a.modelo) + ' en Autoinfinity Service',
-      text: cuerpo + 'Si no conocés a esta persona, no hagas nada: podés ignorar este mail.' }).catch(e => { console.error(e); return false; });
+      subject: (u && u.nombre ? u.nombre : email) + ' te compartió su ' + lindo(a.marca + ' ' + a.modelo) + ' en Autoinfinity',
+      text: cuerpo + 'Si no conocés a esta persona, no hagas nada: podés ignorar este mail.' + FIRMA }).catch(e => { console.error(e); return false; });
   }
   return Object.assign(await inicio(email), { compartido: { email: otro, auto: nombreAuto, mail: !!mail, yaEstaba: !!ya, recien: !mandar, link: appUrl() } });
 }
@@ -1236,7 +1238,7 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
 // Datos de la agencia para los botones (WhatsApp y web). Variables en Vercel: AGENCIA_WHATSAPP (ej 5491112345678) y AGENCIA_WEB.
 export function datosAgencia() {
   const wa = String(process.env.AGENCIA_WHATSAPP || '').replace(/\D/g, '');
-  return { whatsapp: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, vengo de la app Autoinfinity Service. Quiero consultar por la compra o venta de un auto.') : '',
+  return { whatsapp: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, vengo de la app de Autoinfinity. Quiero consultar por la compra o venta de un auto.') : '',
     web: process.env.AGENCIA_WEB || 'https://www.autoinfinity.com.ar' };
 }
 
@@ -1752,7 +1754,7 @@ export async function avisarError(donde, e) {
 }
 async function avisarCliente(c, asunto, texto) {
   const filas = await q(db().from('auto_usuarios').select('email').eq('auto_id', c.auto_id));
-  if (filas.length) await mandarMail({ to: filas.map(x => x.email), subject: asunto, text: texto + '\n\nAutoinfinity Service' });
+  if (filas.length) await mandarMail({ to: filas.map(x => x.email), subject: asunto, text: texto + FIRMA });
 }
 
 // Todos los días: pedir kilómetros y avisar del service
@@ -1801,7 +1803,7 @@ export async function avisos() {
         }
       }
       const para = (a.auto_usuarios || []).map(x => x.email);
-      if (asunto && para.length && await mandarMail({ to: para, subject: asunto, text: texto + '\n\nAutoinfinity Service' })) mandados++;
+      if (asunto && para.length && await mandarMail({ to: para, subject: asunto, text: texto + FIRMA })) mandados++;
     }
     if (autos.length < 500) break;
     desde += 500;
@@ -1828,7 +1830,7 @@ async function avisosVencimientos() {
     if (para.length && await mandarMail({ to: para, subject: 'La VTV de tu ' + auto + ' ' + fraseDias(dias),
       text: 'Hola! La VTV de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.vtv_vence) + ').\n\n' +
         (TURNO_VTV[a.radicacion] || 'Sacá turno con tiempo en el sitio oficial.\nCiudad de Buenos Aires: https://www.suvtv.com.ar/turnos/\nProvincia de Buenos Aires: https://vtv.gba.gob.ar') +
-        '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+        '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + FIRMA })) mandados++;
   }
   // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
   const segs = (await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,estado,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000))).filter(ACTIVO);
@@ -1840,7 +1842,7 @@ async function avisosVencimientos() {
     const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
     if (para.length && await mandarMail({ to: para, subject: 'El seguro de tu ' + auto + ' ' + fraseDias(dias),
       text: 'Hola! El seguro de tu ' + auto + ' ' + fraseDias(dias) + ' (' + cuando(a.seguro_vence) + '). Pedile a tu productor la póliza actualizada para no quedar sin cobertura. ' +
-        '¿Querés comparar precios? Entrá a la app y tocá "Pedir cotizaciones de seguro": ' + appUrl() + '\n\nCuando renueves, cargá la nueva fecha de vigencia en la app.\n\nAutoinfinity Service' })) mandados++;
+        '¿Querés comparar precios? Entrá a la app y tocá "Pedir cotizaciones de seguro": ' + appUrl() + '\n\nCuando renueves, cargá la nueva fecha de vigencia en la app.' + FIRMA })) mandados++;
   }
   const users = await q(db().from('usuarios').select('email,licencia_vence,aviso_licencia').not('licencia_vence', 'is', null).limit(5000));
   for (const u of users) {
@@ -1851,7 +1853,7 @@ async function avisosVencimientos() {
     if (await mandarMail({ to: [u.email], subject: 'Tu licencia de conducir ' + fraseDias(dias),
       text: 'Hola! Tu licencia de conducir ' + fraseDias(dias) + ' (' + cuando(u.licencia_vence) + '). Renovala con tiempo: manejar con la licencia vencida es multa.\n\n' +
         'Si vivís en Capital, el trámite se inicia acá: https://tramitesdigitales.buenosaires.gob.ar/formulario/formularioTemplate/renovacionlicenciadeconducir\nSi vivís en Provincia, se renueva en tu municipio: entrá a la app, tocá Renovar la licencia y te ayudamos a buscar dónde.\n\n' +
-        'Cuando la renueves, cargá el nuevo vencimiento en la app: ' + appUrl() + '\n\nAutoinfinity Service' })) mandados++;
+        'Cuando la renueves, cargá el nuevo vencimiento en la app: ' + appUrl() + FIRMA })) mandados++;
   }
   return mandados;
 }
@@ -2292,7 +2294,7 @@ export async function altaTaller(id, t, d) {
   if (wa.replace(/\D/g, '')) extra.whatsapp = wa;
   if (mail.includes('@')) extra.email = mail;
   await marcarListaTodos(id, 'si', extra);
-  await avisarAdmins('Nuevo taller anotado: ' + tt.nombre, 'Se sumó a la lista de Autoinfinity Service. WhatsApp: ' + (wa || '-') + ' · Mail: ' + (mail || '-'));
+  await avisarAdmins('Nuevo taller anotado: ' + tt.nombre, 'Se sumó a la lista de talleres de la app. WhatsApp: ' + (wa || '-') + ' · Mail: ' + (mail || '-'));
   return true;
 }
 
@@ -2303,7 +2305,7 @@ export async function enviarContacto(email, tipo, texto) {
   tipo = ['Sugerencia', 'Reclamo', 'Consulta'].includes(tipo) ? tipo : 'Consulta';
   const u = (await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle())) || {};
   await q(db().from('contactos').insert({ email, nombre: u.nombre || '', tipo, texto }));
-  await mandarMail({ to: admins(), replyTo: email, subject: tipo + ' de ' + (u.nombre || email) + ' (Autoinfinity Service)',
+  await mandarMail({ to: admins(), replyTo: email, subject: tipo + ' de ' + (u.nombre || email) + ' (app de Autoinfinity)',
     text: texto + '\n\n— ' + (u.nombre || '') + ' · ' + email + '\nRespondé este mail y le llega directo al cliente.' });
   return true;
 }

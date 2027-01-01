@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Autoinfinity Service · Talleres</title>
+<title>Autoinfinity · Talleres</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/icono-192.png">
 <style>
@@ -20,7 +20,7 @@ button:disabled{opacity:.6}
 </style>
 </head>
 <body>
-<div class="w"><p><img src="/logo-service-claro.png" alt="Autoinfinity Service" style="height:40px"></p><div id="c"><p>Cargando…</p></div></div>
+<div class="w"><p><img src="/logo-claro.png" alt="Autoinfinity" style="height:33px"></p><div id="c"><p>Cargando…</p></div></div>
 <script>
 const p = new URLSearchParams(location.search), id = p.get('id'), t = p.get('t');
 const c = document.getElementById('c');
@@ -43,7 +43,7 @@ async function enviar(b) {
   try {
     if (p.get('baja')) { await llamar('bajaTaller', [id, t]); return listo('Listo', 'No te vamos a escribir más. ¡Gracias!'); }
     const d = await llamar('datosTaller', [id, t]);
-    c.innerHTML = '<h2>Sumate a Autoinfinity Service</h2>' +
+    c.innerHTML = '<h2>Sumate a los talleres de Autoinfinity</h2>' +
       '<p>' + esc(d.nombre) + ': dejanos dónde te mandamos los pedidos de presupuesto de clientes de tu zona. Sin intermediarios ni comisiones.</p>' +
       '<label>Tu nombre</label><input id="n" autocomplete="name">' +
       '<label>WhatsApp (con código de área)</label><input id="w" type="tel" value="' + esc(d.whatsapp) + '">' +

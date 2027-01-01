@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Autoinfinity Service</title>
+<title>Autoinfinity</title>
 <meta name="description" content="Te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Gratis.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Autoinfinity Service">
-<meta property="og:title" content="Autoinfinity Service · Tu auto, siempre al día">
+<meta property="og:site_name" content="Autoinfinity">
+<meta property="og:title" content="Autoinfinity · Tu auto al día, siempre">
 <meta property="og:description" content="Te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Gratis.">
 <meta property="og:url" content="https://service.autoinfinity.com.ar/">
 <meta property="og:image" content="https://service.autoinfinity.com.ar/icono-512.png">
@@ -15,13 +15,13 @@
 <meta name="theme-color" content="#0C0D10" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Service">
+<meta name="apple-mobile-web-app-title" content="Autoinfinity">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icono-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-/* ===== Autoinfinity Service · sistema visual "Tablero" =====
+/* ===== Autoinfinity · sistema visual "Tablero" =====
    Tipografía: Archivo (Omnibus-Type, Buenos Aires): una sola familia, con ancho variable para títulos, números y patentes.
    Color: grafito y niebla. El rojo es la marca y "atención": nunca un botón común.
    Radios con jerarquía: tablero 24, tarjetas 20, botones 14, etiquetas en píldora. */
@@ -68,8 +68,8 @@ a{color:var(--ac);text-underline-offset:2px}
 /* Encabezado */
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;min-height:42px}
 .top.centro{justify-content:center;margin:8px 0 20px}
-.marca img{height:44px;width:auto;display:block}
-.top.centro .marca img{height:58px}
+.marca img{height:37px;width:auto;display:block}
+.top.centro .marca img{height:48px}
 /* Botones */
 button,.btn{font:inherit;color:inherit;border:0;border-radius:14px;padding:15px 16px;width:100%;cursor:pointer;display:block;text-align:center;text-decoration:none;touch-action:manipulation;transition:transform .08s ease,opacity .15s ease}
 button:active,.btn:active,.tap:active,.sem .it:active,.linea:active{transform:scale(.985)}
@@ -382,7 +382,7 @@ function cerrar() {
 $('modal').onclick = e => { if (e.target.id === 'modal') cerrar(); };
 const volver = (t, fn) => fn ? `<button class="mini nav" data-nav onclick="${fn}">${ico('back')}${t || 'Atrás'}</button>` : `<button class="mini nav" data-nav onclick="atras()">${ico('back')}Atrás</button>`;
 // Logo: si todavía no está el archivo, muestra el nombre en texto
-const marca = () => `<div class="marca"><picture><source srcset="/logo-service-oscuro.png" media="(prefers-color-scheme: dark)"><img src="/logo-service-claro.png" alt="Autoinfinity Service"></picture></div>`;
+const marca = () => `<div class="marca"><picture><source srcset="/logo-oscuro.png" media="(prefers-color-scheme: dark)"><img src="/logo-claro.png" alt="Autoinfinity"></picture></div>`;
 
 // Achica la foto antes de mandarla (más rápido y más barato)
 function achicar(archivo, max) {
@@ -404,7 +404,7 @@ function achicar(archivo, max) {
 function login() {
   D = { autos: [], perfil: null, activos: [], admin: false }; HIST = []; PANT = null; SIN_NAV = true; $('btn-inicio').classList.add('hide');
   view(`<div class="top centro">${marca()}</div>
-    <h1 style="margin:26px 0 8px">Tu auto, siempre al día.</h1>
+    <h1 style="margin:26px 0 8px">Tu auto al día, siempre.</h1>
     <p class="mu" style="font-size:16px;margin:0 0 22px">Te avisamos del service, la VTV y el seguro, y te conseguimos presupuestos de talleres cerca tuyo.</p>
     <div class="card">
       <label>Tu email</label>
@@ -451,7 +451,7 @@ function cargar() { HIST = []; PANT = null; cargando(); run('inicio', [], d => {
 const VERSION = '1.0';
 const URL_PRUEBA = 'https://app-autoinfinityservice-web-git-prueba-autoinfinity.vercel.app', URL_TODOS = 'https://service.autoinfinity.com.ar';
 let PRUEBA = false;
-function marcarPrueba(c) { PRUEBA = !!(c && c.prueba); $('cinta').classList.toggle('hide', !PRUEBA); if (PRUEBA) document.title = 'PRUEBA · Autoinfinity Service'; }
+function marcarPrueba(c) { PRUEBA = !!(c && c.prueba); $('cinta').classList.toggle('hide', !PRUEBA); if (PRUEBA) document.title = 'PRUEBA · Autoinfinity'; }
 // ===== Velocidad: el inicio se pinta al instante con lo último que se vio y se actualiza solo, por atrás
 const K_D = 'ai-inicio', K_CFG = 'ai-cfg', K_FOTOS = 'ai-fotos';
 const leerJ = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
@@ -867,7 +867,7 @@ function enviarTraspaso(id, b) {
   }, 'me', b);
 }
 async function compartirLink(link, b) {
-  const texto = 'Te paso la historia del auto en Autoinfinity Service (km, service y vencimientos). Es gratis: entrá con tu mail y aceptalo acá: ' + link;
+  const texto = 'Te paso la historia del auto en la app de Autoinfinity (km, service y vencimientos). Es gratis: entrá con tu mail y aceptalo acá: ' + link;
   try { if (navigator.share) { await navigator.share({ text: texto }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(texto); if (b) b.textContent = 'Copiado \u2713'; } catch (e) { prompt('Copiá el link:', link); }
 }
@@ -875,7 +875,7 @@ async function compartirLink(link, b) {
 function aceptarTraspasoUI(token) {
   run('verTraspaso', [token], t => {
     abrir(`<h2>Te pasan un auto</h2>
-      <p><b>${esc(t.de)}</b> te transfiere la historia de su <b>${esc(t.auto)}</b>${t.patente ? ' (' + esc(t.patente) + ')' : ''} en Autoinfinity Service.</p>
+      <p><b>${esc(t.de)}</b> te transfiere la historia de su <b>${esc(t.auto)}</b>${t.patente ? ' (' + esc(t.patente) + ')' : ''} en la app de Autoinfinity.</p>
       <p class="mu">Recibís: kilometraje (último cargado: ${fmt(t.km)} km)${t.incluye.bitacora ? ', bitácora y mantenimientos' : ''}${t.incluye.vtv ? ', vencimiento de la VTV' : ''}${t.incluye.foto ? ', la foto' : ''}. No recibís ningún dato personal del vendedor.</p>
       <label>¿Cuántos km tiene hoy?</label><input id="ta-km" ${KMIN} placeholder="Ej: ${fmt(t.km + 500)}">
       <label>Dirección del auto (para buscar talleres cerca)</label><input id="ta-dir" placeholder="Calle, número y localidad">
@@ -1043,7 +1043,7 @@ async function fotoUsuario(inp) {
 function quitarFotoUsuario(b) { run('quitarFotoUsuario', [], d => { fotoNueva('_yo'); setD(d); menuPerfil(); }, 'me', b); }
 // Compartir la app: en el celular abre el menú de compartir del teléfono; donde no existe, WhatsApp o copiar el link.
 // Siempre se comparte la dirección de la app de todos, aunque se toque desde la de prueba.
-const TXT_COMPARTIR = 'Te recomiendo Autoinfinity Service: te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Es gratis: ' + URL_TODOS;
+const TXT_COMPARTIR = 'Te recomiendo la app de Autoinfinity: tu auto al día, siempre. Te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Es gratis: ' + URL_TODOS;
 async function compartirApp() {
   try { if (navigator.share) { await navigator.share({ text: TXT_COMPARTIR }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   abrir(`<h2>Compartir la app</h2><p class="mu">Mandale este link a quien quieras. Es gratis.</p>
@@ -1287,8 +1287,8 @@ function pasosInstalar() {
 function instalarApp(b) { if (!INSTALAR) return; INSTALAR.prompt(); INSTALAR.userChoice.finally(() => { INSTALAR = null; cerrar(); }); }
 function bienvenida() {
   try { localStorage.setItem('bienvenida', '1'); } catch (e) {}
-  abrir(`<h2>¡Bienvenido a Autoinfinity Service!</h2>
-    <p style="margin:0 0 8px">Tu auto, siempre al día:</p>
+  abrir(`<h2>¡Bienvenido a Autoinfinity!</h2>
+    <p style="margin:0 0 8px">Tu auto al día, siempre:</p>
     <ul style="padding-left:20px;margin:0 0 6px"><li>Te avisamos cuándo toca el <b>service</b>, la distribución y los neumáticos.</li><li>No te pasás más la <b>VTV</b> ni la <b>licencia</b>.</li><li>Si el auto te falla, Fini te orienta y te muestra talleres cerca.</li></ul>
     ${pasosInstalar()}
     <button class="p" style="margin-top:14px" onclick="cerrar()">Empezar</button>`);
@@ -1465,7 +1465,7 @@ function compartirAuto(id, b) {
 // Por si no mira el mail: el mismo aviso, para mandarlo por WhatsApp (o por donde quiera)
 function avisarCompartido() {
   const c = ULT_COMP; if (!c || !c.email) return;
-  compartirTexto('Te compartí mi ' + (c.auto || 'auto') + ' en Autoinfinity Service. Entrá acá con tu mail (' + c.email + ') y te aparece el auto: ' + (c.link || URL_TODOS) + '\nEs gratis y no hace falta contraseña.');
+  compartirTexto('Te compartí mi ' + (c.auto || 'auto') + ' en la app de Autoinfinity. Entrá acá con tu mail (' + c.email + ') y te aparece el auto: ' + (c.link || URL_TODOS) + '\nEs gratis y no hace falta contraseña.');
 }
 async function compartirTexto(t) {
   try { if (navigator.share) { await navigator.share({ text: t }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
