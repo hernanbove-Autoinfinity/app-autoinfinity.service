@@ -150,6 +150,18 @@ assert.equal(d.compartido.tieneApp, undefined); assert.equal(d.compartido.link, 
 d = await app.inicio(OTRO); assert.equal(d.autos.length, 1); ok('se puede volver a compartir');
 const h = await app.historial(OTRO); assert.equal(h.length, 1); ok('historial compartido');
 
+// 9b. Foto de la persona (opcional)
+d = await app.inicio(U); assert.equal(d.perfil.fotoUrl, ''); ok('sin foto de usuario: viene vacía');
+await tiraAviso(app.subirFotoUsuario(U, ''), 'foto de usuario vacía → aviso');
+{ const jpgU = Buffer.from('y'.repeat(400)).toString('base64');
+  d = await app.subirFotoUsuario(U, jpgU);
+  assert.match(d.perfil.fotoUrl, /^https:\/\/firmado\/fotos\/usuarios\/[\w-]+\.jpg$/); assert.ok(!d.perfil.fotoUrl.includes('@'));
+  const rutas = Object.keys(dbf.archivos).filter(k => k.startsWith('fotos/usuarios/')); assert.equal(rutas.length, 1);
+  ok('foto de usuario guardada, privada y sin el mail en el nombre del archivo');
+  d = await app.inicio(OTRO); assert.equal(d.perfil.fotoUrl, ''); ok('la foto de un usuario no la ve otro');
+  d = await app.quitarFotoUsuario(U); assert.equal(d.perfil.fotoUrl, '');
+  assert.equal(Object.keys(dbf.archivos).filter(k => k.startsWith('fotos/usuarios/')).length, 0); ok('quitar la foto de usuario'); }
+
 // 10. Modificar y cerrar otro pedido
 r = await app.hablarInfi(U, auto.id, 'presupuesto', [{ rol: 'cliente', texto: 'cubiertas' }, { rol: 'infi', texto: '?' }, { rol: 'cliente', texto: 'Michelin' }]);
 const caso2 = r.caso.id;

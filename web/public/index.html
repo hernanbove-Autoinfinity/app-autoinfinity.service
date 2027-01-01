@@ -167,6 +167,18 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .pie{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pie button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;font-size:15px;font-weight:600;line-height:1.25;text-align:left;border-radius:20px;box-shadow:var(--sombra)}
 .pie .i{margin:0;width:22px;height:22px;color:var(--mu)}
+.yo{display:flex;align-items:center;gap:14px;margin:6px 0 16px}
+.yo-foto{position:relative;flex:none;width:68px;height:68px;border-radius:50%;background:var(--in);border:1px solid var(--ln);display:grid;place-items:center;cursor:pointer;color:var(--mu)}
+.yo-foto img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.yo-foto>.i{width:30px;height:30px;margin:0}
+.yo-foto .cam{position:absolute;right:-3px;bottom:-3px;width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--ln);display:grid;place-items:center;color:var(--tx)}
+.yo-foto .cam .i{width:14px;height:14px;margin:0}
+.yo-tx{min-width:0}
+.yo-tx b{display:block;font-size:17px;font-weight:650;overflow-wrap:anywhere}
+.yo-tx .mu{margin:0;overflow-wrap:anywhere}
+.yo-ay{font-size:13.5px;color:var(--mu);margin:5px 0 0}
+.lk{display:inline;width:auto;padding:0;background:none;border-radius:0;color:var(--tx);font-weight:600;text-decoration:underline;font-size:inherit}
+.pie .ava{width:28px;height:28px;margin:-3px 0;border-radius:50%;object-fit:cover;display:block}
 .comp-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ln);font-size:15px}
 .comp-fila span{min-width:0;overflow-wrap:anywhere}
 .comp-fila .mini{flex:none}
@@ -439,11 +451,13 @@ const olvidar = () => { try { [K_D, K_FOTOS].forEach(k => localStorage.removeIte
 // El link de cada foto cambia en cada consulta aunque la foto sea la misma: se reusa el anterior (dura 1 hora) para no bajarla de nuevo
 function fotosEstables(d) {
   const m = leerJ(K_FOTOS) || {}, ahora = Date.now(), n = {};
-  (d.autos || []).forEach(a => {
-    if (!a.fotoUrl) return;
-    const v = m[a.id];
-    if (v && v.u && ahora - v.t < 45 * 60e3) { a.fotoUrl = v.u; n[a.id] = v; } else n[a.id] = { u: a.fotoUrl, t: ahora };
-  });
+  const fijar = (id, o) => {
+    if (!o || !o.fotoUrl) return;
+    const v = m[id];
+    if (v && v.u && ahora - v.t < 45 * 60e3) { o.fotoUrl = v.u; n[id] = v; } else n[id] = { u: o.fotoUrl, t: ahora };
+  };
+  (d.autos || []).forEach(a => fijar(a.id, a));
+  fijar('_yo', d.perfil); // la foto de la persona
   guardarJ(K_FOTOS, n);
 }
 function fotoNueva(id) { const m = leerJ(K_FOTOS) || {}; delete m[id]; guardarJ(K_FOTOS, m); }
@@ -517,7 +531,7 @@ function home() {
   if (faltan) h += `<button class="big faltan" onclick="verFaltan()"><span class="ic">${ico('pencil')}</span><span class="tx"><b>Faltan cargar datos<span class="cnt">${faltan}</span></b><small>Tocá y completalos uno por uno</small></span>${ico('chev', 'ch')}</button>`;
   if (D.autos.length) h += semaforo();
   h += `<button class="big infi" onclick="nuevoInfi('infi')"><span class="av">${ico('infi')}</span><span class="tx"><b>Hablá con Nity</b><small>La IA de Autoinfinity. Te ayuda con un problema del auto, te asesora y te consigue presupuestos de talleres cerca tuyo.</small></span>${ico('chev', 'ch')}</button>
-    <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${ico('user')}Perfil</button></div>
+    <div class="pie"><button class="s" onclick="verHistorial()">${ico('book')}Bitácora de mantenimiento</button><button class="s" onclick="menuPerfil()">${D.perfil.fotoUrl ? `<img class="ava" src="${D.perfil.fotoUrl}" alt="" onerror="this.remove()">` : ico('user')}Perfil</button></div>
     <button class="comp" onclick="compartirApp()">${ico('share')}Compartir la app</button>
     ${D.admin ? `<button class="s" style="margin-top:10px" onclick="verAdmin()">${ico('sliders')}Panel de administrador</button>` : ''}`;
   view(h);
@@ -861,6 +875,15 @@ function formBorrarAuto(id) {
     <button class="rojo" onclick="run('borrarAuto',['${id}'],setD,'me',this)">Sí, borrar este auto</button>
     <button class="s" style="margin-top:10px" onclick="cerrar()">No, dejarlo</button>`);
 }
+// Foto de la persona (opcional): se elige tocando el círculo del Perfil
+async function fotoUsuario(inp) {
+  const fl = inp.files[0]; if (!fl) return;
+  const ay = $('yo-ay'), antes = ay ? ay.innerHTML : ''; if (ay) ay.textContent = 'Subiendo la foto…'; $('me').textContent = '';
+  const deshacer = () => { if ($('yo-ay')) $('yo-ay').innerHTML = antes; inp.value = ''; };
+  try { const f = await achicar(fl, 600); run('subirFotoUsuario', [f.base64], d => { fotoNueva('_yo'); setD(d); menuPerfil(); }, 'me', null, deshacer); }
+  catch (e) { deshacer(); $('me').textContent = e.message; }
+}
+function quitarFotoUsuario(b) { run('quitarFotoUsuario', [], d => { fotoNueva('_yo'); setD(d); menuPerfil(); }, 'me', b); }
 // Compartir la app: en el celular abre el menú de compartir del teléfono; donde no existe, WhatsApp o copiar el link.
 // Siempre se comparte la dirección de la app de todos, aunque se toque desde la de prueba.
 const TXT_COMPARTIR = 'Te recomiendo Autoinfinity Service: te avisa cuándo toca el service, la VTV y el seguro, y te consigue presupuestos de talleres cerca tuyo. Es gratis: ' + URL_TODOS;
@@ -876,7 +899,14 @@ function copiarApp(b) {
   try { navigator.clipboard.writeText(URL_TODOS).then(() => listo(true), () => listo(false)); } catch (e) { listo(false); }
 }
 function menuPerfil() {
-  abrir(`<h2>Perfil</h2><p class="mu">${esc(D.email || '')}</p>
+  const f = D.perfil.fotoUrl;
+  abrir(`<h2>Perfil</h2>
+    <div class="yo">
+      <label class="yo-foto">${f ? `<img src="${f}" alt="" onerror="this.remove()">` : ico('user')}<span class="cam">${ico('camera')}</span><input type="file" accept="image/*" class="hide" onchange="fotoUsuario(this)"></label>
+      <div class="yo-tx">${D.perfil.nombre ? `<b>${esc(D.perfil.nombre)}</b>` : ''}<p class="mu">${esc(D.email || '')}</p>
+        <p class="yo-ay" id="yo-ay">${f ? 'Tocá la foto para cambiarla · <button class="lk" onclick="quitarFotoUsuario(this)">Quitar</button>' : 'Tocá el círculo para poner tu foto (opcional)'}</p></div>
+    </div>
+    <div class="err" id="me"></div>
     <div class="menu">
       <button class="s" onclick="formPerfil()">${ico('user')}Mis datos, mecánico y seguro</button>
       <button class="s" onclick="verArchivados()">${ico('archive')}Autos archivados${(D.archivados || []).length ? ' (' + D.archivados.length + ')' : ''}</button>

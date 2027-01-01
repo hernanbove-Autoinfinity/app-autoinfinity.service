@@ -234,7 +234,7 @@ export async function inicio(email) {
     // Traspasos pendientes (el comprador todavía no aceptó)
     ids.length ? opcional(db().from('traspasos').select('id,auto_id,token,para_email,creado').in('auto_id', ids).eq('estado', 'pendiente')) : nada,
     // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
-    ids.length ? opcional(db().storage.from('fotos').createSignedUrls(ids.map(rutaFotoAuto), 3600)) : nada,
+    opcional(db().storage.from('fotos').createSignedUrls([rutaFotoUsuario(email), ...ids.map(rutaFotoAuto)], 3600)),
     // Cotizaciones de seguro
     ids.length ? opcional(db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false })) : nada,
     ids.length ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,mantenimiento,cotizaciones(count)')
@@ -271,7 +271,8 @@ export async function inicio(email) {
     email,
     perfil: { nombre: u.nombre || '', mecanicoNombre: u.mecanico_nombre || '', mecanicoTel: u.mecanico_tel || '',
       seguroNombre: u.seguro_nombre || '', seguroTel: u.seguro_tel || '',
-      licenciaVence: u.licencia_vence ? String(u.licencia_vence).slice(0, 10) : '', licenciaDias: diasHasta(u.licencia_vence) },
+      licenciaVence: u.licencia_vence ? String(u.licencia_vence).slice(0, 10) : '', licenciaDias: diasHasta(u.licencia_vence),
+      fotoUrl: (x => x && x.signedUrl ? x.signedUrl : '')((fr.data || []).find(r => r && r.path === rutaFotoUsuario(email) && !r.error)) },
     autos, archivados: archivados.map(a => ({ id: a.id, marca: a.marca, modelo: a.modelo, anio: a.anio, patente: a.patente, kmUltimo: a.kmUltimo, estado: a.estado, archivadoEn: a.archivadoEn, ultimaLectura: a.ultimaLectura })),
     activos, admin: esAdmin(email)
   };
@@ -737,6 +738,17 @@ export async function subirFotoAuto(email, autoId, base64) {
 export async function quitarFotoAuto(email, autoId) {
   const a = await autoDe(email, autoId);
   await db().storage.from('fotos').remove([rutaFotoAuto(a.id)]);
+  return inicio(email);
+}
+// Foto de la persona (opcional). Privada: la ve solo ella. El nombre del archivo no lleva el mail.
+function rutaFotoUsuario(email) { return 'usuarios/' + firma('foto-usuario:' + email) + '.jpg'; }
+export async function subirFotoUsuario(email, base64) {
+  if (!base64 || String(base64).length < 200) aviso('No llegó la foto. Probá de nuevo');
+  if (!(await subirFoto('fotos', rutaFotoUsuario(email), base64))) aviso('No pude guardar la foto. Probá de nuevo');
+  return inicio(email);
+}
+export async function quitarFotoUsuario(email) {
+  await db().storage.from('fotos').remove([rutaFotoUsuario(email)]);
   return inicio(email);
 }
 
