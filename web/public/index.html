@@ -167,6 +167,10 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .pie{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pie button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 16px;font-size:15px;font-weight:600;line-height:1.25;text-align:left;border-radius:20px;box-shadow:var(--sombra)}
 .pie .i{margin:0;width:22px;height:22px;color:var(--mu)}
+.comp-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ln);font-size:15px}
+.comp-fila span{min-width:0;overflow-wrap:anywhere}
+.comp-fila .mini{flex:none}
+.i.okc{color:var(--ok)}
 .comp{background:none;color:var(--mu);font-weight:600;font-size:15px;margin-top:6px;padding:14px 16px}
 .comp .i{color:var(--mu)}
 /* Menús: lista de acciones */
@@ -638,7 +642,7 @@ function verAuto(id) {
     <div class="menu">
       <label class="btn s">${ico('camera')}${a.fotoUrl ? 'Cambiar la foto del auto' : 'Poner una foto del auto'}<input type="file" accept="image/*" class="hide" onchange="fotoAuto('${a.id}',this)"></label>
       ${a.fotoUrl ? `<button class="s" onclick="run('quitarFotoAuto',['${a.id}'],setD,null,this)">Quitar la foto</button>` : ''}
-      <button class="s" onclick="formCompartir('${a.id}')">${ico('users')}Compartir con otra persona</button>
+      <button class="s" onclick="formCompartir('${a.id}')">${ico('users')}Compartir este auto con otra persona</button>
       <button class="s" onclick="formEditarAuto('${a.id}')">${ico('pencil')}Patente, motor y dirección</button>
       <button class="s" onclick="formAuto()">${ico('plus')}Agregar otro auto</button>
       ${a.traspaso ? '' : `<button class="s" onclick="formVendido('${a.id}')">${ico('car')}Lo vendí o ya no lo tengo</button>`}
@@ -1245,12 +1249,33 @@ function guardarKm(id, b, fuente, confirmado) {
     setD(r);
   }, 'me', b);
 }
+// Compartir un auto con otra persona: se le manda un mail y acá se confirma. También muestra quién lo ve y deja quitar a alguien.
 function formCompartir(id) {
-  abrir(`<h2>Compartir auto</h2>
-    <p class="mu">La otra persona va a ver este auto y podrá usar la app con él. Tiene que entrar con este mismo email.</p>
-    <input id="oe" type="email" placeholder="Email de la otra persona">
+  const a = D.autos.find(x => x.id === id); if (!a) return;
+  const ya = a.compartidoCon || [];
+  abrir(`<h2>Compartir este auto</h2>
+    <p class="mu">La otra persona va a ver tu ${esc(a.marca)} ${esc(a.modelo)} en su app y le van a llegar los mismos avisos. Le mandamos un mail para que entre.</p>
+    <label>Email de la otra persona</label>
+    <input id="oe" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="nombre@mail.com">
     <div class="err" id="me"></div>
-    <button class="p" onclick="run('compartir',['${id}',$('oe').value],setD,'me',this)">Compartir</button>`);
+    <button class="p" onclick="compartirAuto('${id}',this)">Compartir</button>
+    ${ya.length ? `<h3>Ya lo ${ya.length > 1 ? 'ven' : 've'}</h3>` + ya.map((x, i) => `<div class="comp-fila"><span>${esc(x.email)}</span>${x.puedoQuitar ? `<button class="mini" onclick="quitarCompartido('${id}',${i},this)">Quitar</button>` : ''}</div>`).join('') : ''}`);
+}
+function compartirAuto(id, b) {
+  run('compartir', [id, $('oe').value], r => {
+    const c = r.compartido || {}; ponerD(r);
+    const nota = c.mail ? 'Le mandamos un mail con el link para entrar.'
+      : c.recien ? 'El mail se lo mandamos hace unos minutos. Si no lo ve, que revise el correo no deseado.'
+      : 'No pudimos mandarle el mail. Avisale vos que entre a la app.';
+    abrir(`<h2>${ico('check-circle', 'okc')}Listo, lo compartiste</h2>
+      <p><b>${esc(c.email || '')}</b> ya puede ver tu ${esc(c.auto || 'auto')}.</p>
+      <p class="mu">${nota} Tiene que entrar con ese mismo email.</p>
+      <button class="p" onclick="cerrar()">Listo</button>`);
+  }, 'me', b);
+}
+function quitarCompartido(id, i, b) {
+  const a = D.autos.find(x => x.id === id), x = a && (a.compartidoCon || [])[i]; if (!x) return;
+  run('dejarDeCompartir', [id, x.email], r => { ponerD(r); formCompartir(id); }, 'me', b);
 }
 function formPerfil() {
   const p = D.perfil;

@@ -230,7 +230,7 @@ export async function inicio(email) {
   const ids = autos.map(a => a.id);
   const nada = { data: [] };
   const casosDe = cols => q(db().from('casos').select(cols).in('auto_id', ids).in('estado', ['cotizando', 'listo', 'elegido']).order('fecha', { ascending: false }).limit(50));
-  const [tp, fr, sp, casos] = await Promise.all([
+  const [tp, fr, sp, casos, cu] = await Promise.all([
     // Traspasos pendientes (el comprador todavía no aceptó)
     ids.length ? opcional(db().from('traspasos').select('id,auto_id,token,para_email,creado').in('auto_id', ids).eq('estado', 'pendiente')) : nada,
     // Foto de cada auto (opcional): vive en el lugar privado de fotos, en autos/<id>.jpg. Un solo pedido para todos los autos
@@ -238,8 +238,15 @@ export async function inicio(email) {
     // Cotizaciones de seguro
     ids.length ? opcional(db().from('seguro_pedidos').select('id,auto_id,estado,cotizado_en,creado').in('auto_id', ids).order('creado', { ascending: false })) : nada,
     ids.length ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,mantenimiento,cotizaciones(count)')
-      .catch(e => /column|schema cache/i.test(e.message || '') ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)') : Promise.reject(e)) : []
+      .catch(e => /column|schema cache/i.test(e.message || '') ? casosDe('id,auto_id,tipo,titulo,estado,modo,vence,calificacion,fecha,cotizaciones(count)') : Promise.reject(e)) : [],
+    // Con quién está compartido cada auto
+    ids.length ? opcional(db().from('auto_usuarios').select('auto_id,email,creado').in('auto_id', ids)) : nada
   ]);
+  for (const a of autos) {
+    const filas = (cu.data || []).filter(r => r.auto_id === a.id), yo = filas.find(r => r.email === email);
+    // Puede quitar a alguien quien está en el auto desde antes que esa persona (el que lo invitó, no al revés)
+    a.compartidoCon = filas.filter(r => r.email !== email).map(r => ({ email: r.email, puedoQuitar: !!yo && new Date(yo.creado) < new Date(r.creado) }));
+  }
   for (const a of autos) {
     const x = (tp.data || []).find(r => r.auto_id === a.id); a.traspaso = x ? { id: x.id, token: x.token, paraEmail: x.para_email || '', fecha: fd(x.creado) } : null;
     const y = (fr.data || []).find(r => r && r.path === rutaFotoAuto(a.id) && !r.error); a.fotoUrl = y && y.signedUrl ? y.signedUrl : '';
@@ -1048,11 +1055,46 @@ export async function leerTablero(email, id, foto) {
   return { km: km > 0 ? km : 0, esTotal: !!r.esTotal, nota: r.nota || '', ultimo: a.km_ultima };
 }
 
+// Compartir un auto con otra persona: queda con acceso (entra con su mail) y se le avisa por mail.
+// Si ya estaba compartido, se le vuelve a mandar el mail, pero no más de una vez cada 10 minutos (para que nadie lo use para molestar).
+const MAX_COMPARTIDO = 5, ESPERA_REENVIO_MS = 10 * 60e3;
 export async function compartir(email, id, otro) {
   otro = String(otro || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(otro)) aviso('Poné un email válido');
-  await autoDe(email, id);
-  await q(db().from('auto_usuarios').upsert({ auto_id: id, email: otro }, { onConflict: 'auto_id,email', ignoreDuplicates: true }));
+  if (otro === email) aviso('Ese es tu mail. Poné el de la otra persona');
+  const a = await autoDe(email, id);
+  const filas = await q(db().from('auto_usuarios').select('email,creado').eq('auto_id', id));
+  const ya = filas.find(r => r.email === otro);
+  if (!ya && filas.filter(r => r.email !== email).length >= MAX_COMPARTIDO) aviso('Este auto ya está compartido con ' + MAX_COMPARTIDO + ' personas. Quitá a alguna para sumar otra');
+  let mandar = true;
+  if (!ya) await q(db().from('auto_usuarios').insert({ auto_id: id, email: otro }));
+  else if (Date.now() - new Date(ya.creado) < ESPERA_REENVIO_MS) mandar = false;
+  else await q(db().from('auto_usuarios').update({ creado: new Date().toISOString() }).eq('auto_id', id).eq('email', otro));
+  const nombreAuto = lindo(a.marca + ' ' + a.modelo) + (a.anio ? ' ' + a.anio : '');
+  let mail = false;
+  if (mandar) {
+    const u = await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null);
+    const quien = u && u.nombre ? u.nombre + ' (' + email + ')' : email;
+    mail = await mandarMail({ to: otro, replyTo: email,
+      subject: (u && u.nombre ? u.nombre : email) + ' te compartió su ' + lindo(a.marca + ' ' + a.modelo) + ' en Autoinfinity Service',
+      text: 'Hola! ' + quien + ' te compartió su ' + nombreAuto + ' en Autoinfinity Service, la app gratis que avisa cuándo toca el service, la VTV y el seguro.\n\n' +
+        'Para verlo, entrá acá con este mismo mail (' + otro + '):\n' + appUrl() + '\n\n' +
+        'No hace falta contraseña: te mandamos un código de 6 números a este mail.\n\n' +
+        'Si no conocés a esta persona, no hagas nada: podés ignorar este mail.' }).catch(e => { console.error(e); return false; });
+  }
+  return Object.assign(await inicio(email), { compartido: { email: otro, auto: nombreAuto, mail: !!mail, yaEstaba: !!ya, recien: !mandar } });
+}
+// Dejar de compartir: solo puede quitar a alguien quien está en el auto desde antes que esa persona
+export async function dejarDeCompartir(email, id, otro) {
+  otro = String(otro || '').trim().toLowerCase();
+  await autoDe(email, id, { congelado: true });
+  if (otro === email) aviso('No podés quitarte a vos. Si ya no tenés el auto, usá "Lo vendí o ya no lo tengo"');
+  const filas = await q(db().from('auto_usuarios').select('email,creado').eq('auto_id', id));
+  const yo = filas.find(r => r.email === email), el = filas.find(r => r.email === otro);
+  if (el) {
+    if (!(new Date(yo.creado) < new Date(el.creado))) aviso('Solo quien compartió el auto puede quitar a esa persona');
+    await q(db().from('auto_usuarios').delete().eq('auto_id', id).eq('email', otro));
+  }
   return inicio(email);
 }
 

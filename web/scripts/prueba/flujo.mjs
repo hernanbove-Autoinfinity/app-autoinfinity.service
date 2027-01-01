@@ -124,8 +124,27 @@ c = await app.calificar(U, casoId, 5, 'Rápidos y honestos', 'CCCC');
 assert.equal(c.calificacion, 5); assert.ok(dbf.archivos['resenas/' + casoId + '.jpg']); ok('calificación con foto pública');
 
 // 9. Compartir el auto
+await tiraAviso(app.compartir(U, auto.id, U), 'compartir con uno mismo → aviso');
+const mComp = enviados.mails.length;
 d = await app.compartir(U, auto.id, OTRO);
-d = await app.inicio(OTRO); assert.equal(d.autos.length, 1); ok('auto compartido: la otra persona lo ve');
+assert.equal(d.compartido.email, OTRO); assert.equal(d.compartido.mail, true); assert.equal(d.compartido.yaEstaba, false);
+assert.equal(enviados.mails.length, mComp + 1);
+{ const m = enviados.mails[enviados.mails.length - 1];
+  assert.deepEqual(m.to, [OTRO]); assert.match(m.subject, /te compartió su/); assert.ok(m.text.includes('https://service.autoinfinity.com.ar')); assert.ok(m.text.includes(OTRO)); assert.equal(m.reply_to, U); }
+assert.deepEqual(d.autos[0].compartidoCon, [{ email: OTRO, puedoQuitar: true }]);
+ok('compartir: a la otra persona le llega un mail con el link y queda a la vista con quién está compartido');
+d = await app.compartir(U, auto.id, OTRO);
+assert.equal(enviados.mails.length, mComp + 1); assert.equal(d.compartido.recien, true); assert.equal(d.compartido.yaEstaba, true); ok('compartir dos veces seguidas no manda otro mail');
+dbf.T.auto_usuarios.find(r => r.email === OTRO).creado = new Date(Date.now() - 11 * 60e3).toISOString();
+d = await app.compartir(U, auto.id, OTRO);
+assert.equal(enviados.mails.length, mComp + 2); assert.equal(d.compartido.mail, true); ok('compartir de nuevo pasados 10 minutos: reenvía el mail');
+d = await app.inicio(OTRO); assert.equal(d.autos.length, 1); assert.deepEqual(d.autos[0].compartidoCon, [{ email: U, puedoQuitar: false }]); ok('auto compartido: la otra persona lo ve');
+await tiraAviso(app.dejarDeCompartir(OTRO, auto.id, U), 'el invitado no puede quitar a quien le compartió → aviso');
+await tiraAviso(app.dejarDeCompartir(U, auto.id, U), 'quitarse a uno mismo → aviso');
+d = await app.dejarDeCompartir(U, auto.id, OTRO); assert.equal(d.autos[0].compartidoCon.length, 0);
+d = await app.inicio(OTRO); assert.equal(d.autos.length, 0); ok('dejar de compartir: la otra persona deja de verlo');
+d = await app.compartir(U, auto.id, OTRO); assert.equal(d.compartido.yaEstaba, false); assert.equal(enviados.mails.length, mComp + 3);
+d = await app.inicio(OTRO); assert.equal(d.autos.length, 1); ok('se puede volver a compartir');
 const h = await app.historial(OTRO); assert.equal(h.length, 1); ok('historial compartido');
 
 // 10. Modificar y cerrar otro pedido
