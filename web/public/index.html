@@ -99,8 +99,6 @@ button:disabled{opacity:.55}
 .odo i{width:5px}
 .odo span{font-size:15px;font-weight:500;color:var(--panel-mu);margin:0 0 5px 6px}
 .hero .pie2{font-size:13.5px;color:var(--panel-mu);gap:12px}
-.hero .ver{display:inline-flex;align-items:center;color:var(--panel-tx);font-weight:600;white-space:nowrap}
-.hero .ver .i{margin:0 -4px 0 2px;width:1.15em;height:1.15em;vertical-align:0}
 .hero .avi{color:#FFB4AB;font-weight:600}
 .hero .avi .i{margin-right:.3em}
 .hero .p{background:#F4F5F7;color:#16181D;margin-top:16px}
@@ -481,6 +479,7 @@ function datosFaltantes() {
   const L = [];
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
+    if (a.pedirLectura) L.push({ ic: ico('gauge'), t: 'Actualizar los kilómetros' + n, f: `formKm('${a.id}')` });
     const faltaMant = ['service', 'cubiertas'].concat(a.distribucion === 'cadena' ? [] : ['distribucion']).some(t => m[t] && m[t].estado === 'sinDato');
     if (faltaMant) L.push({ ic: ico('wrench'), t: 'Último service, distribución y neumáticos' + n, f: `preguntasMant('${a.id}')` });
     if (!a.patente) L.push({ ic: ico('plate'), t: 'Patente' + n, f: `formEditarAuto('${a.id}')` });
@@ -489,6 +488,7 @@ function datosFaltantes() {
     if (!a.radicacion) L.push({ ic: ico('card'), t: 'Dónde está radicado (para la patente)' + n, f: `formPatente('${a.id}')` });
   });
   if (D.autos.length && !D.perfil.licenciaVence) L.push({ ic: ico('idcard'), t: 'Vencimiento de tu licencia de conducir', f: `formVenc('licencia')` });
+  if (D.autos.length && !D.perfil.seguroTel) L.push({ ic: ico('tel'), t: 'Teléfono de tu seguro (por si tenés un accidente)', f: `formSeguroTel()` });
   return L;
 }
 function verFaltan() {
@@ -553,18 +553,18 @@ function odometro(km) {
 }
 const nombreAuto = a => `${esc(a.marca)} ${esc(a.modelo)} <span class="an">${esc(a.anio)}</span>`;
 function heroAuto(a) {
-  return `<div class="hero tap" onclick="verAuto('${a.id}')">
+  return `<div class="hero">
     ${a.fotoUrl ? `<img class="fotoauto" src="${a.fotoUrl}" alt="" onerror="this.remove()">` : ''}
     <div class="cu">
       <div class="fila"><span class="nom">${nombreAuto(a)}</span>${patente(a.patente)}</div>
       ${odometro(a.kmEstimado)}
-      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span><span class="ver">Ver el auto${ico('chev')}</span></div>
+      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span></div>
     </div></div>`;
 }
 // Un renglón del semáforo. nivel: rojo (hay que hacer algo ya), naranja (algo en marcha o próximo), verde (todo bien), gris (sin dato)
 const DOT = { rojo: 'r', naranja: 'a', verde: 'v', gris: 'g' };
 function semRow(ic, nivel, titulo, sub, onclick) {
-  return `<div class="it" onclick="${onclick}"><div class="ic">${ic}</div><div class="tt"><b>${titulo}</b><span class="${nivel === 'rojo' ? 'urg' : nivel === 'verde' ? 'ok' : ''}">${sub}</span></div><div class="dot ${DOT[nivel]}"></div><div class="chev">${ico('chev')}</div></div>`;
+  return `<div class="it" onclick="${onclick}"><div class="ic">${ic}</div><div class="tt"><b>${titulo}</b><span class="${nivel === 'rojo' ? 'urg' : nivel === 'verde' ? 'ok' : ''}">${sub}</span></div>${nivel ? `<div class="dot ${DOT[nivel]}"></div>` : ''}<div class="chev">${ico('chev')}</div></div>`;
 }
 const PESO = { rojo: 3, naranja: 2, gris: 1, verde: 0 };
 const peor = (x, y) => PESO[x] >= PESO[y] ? x : y;
@@ -632,7 +632,40 @@ function semaforo() {
     semRow(ico('calendar'), vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
     semRow(ico('shield'), sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
     semRow(ico('clipboard'), pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
+    semRow(ico('alert'), '', 'Tuve un accidente', 'Seguro, policía, bomberos y ambulancia', 'verAccidente()') +
     `</div>`;
+}
+// "Tuve un accidente": los teléfonos que hacen falta, para llamar con un toque.
+// Números oficiales (argentina.gob.ar/tema/emergencias): 911 central de emergencias (policía y ambulancia, todo el país), 100 bomberos, 107 ambulancia (no está en todas las zonas).
+function verAccidente() {
+  const p = D.perfil;
+  abrir(`<h2>Tuve un accidente</h2>
+    <div class="alerta">${ico('alert')}Si hay heridos, llamá primero a la ambulancia.</div>
+    ${p.seguroTel ? `<a class="btn p" href="${telLink(p.seguroTel)}">${ico('tel')}Llamar a mi seguro${p.seguroNombre ? ' · ' + esc(p.seguroNombre) : ''}</a>`
+      : `<button class="p" style="margin-bottom:10px" onclick="formSeguroTel(true)">${ico('plus')}Cargar el teléfono de mi seguro</button>`}
+    <a class="btn s" href="tel:911">${ico('tel')}Llamar a la policía · 911</a>
+    <a class="btn s" href="tel:100">${ico('tel')}Llamar a los bomberos · 100</a>
+    <a class="btn s" href="tel:107">${ico('tel')}Llamar a la ambulancia · 107</a>
+    <p class="mu" style="font-size:13.5px;margin:2px 0 0">Si alguno no atiende en tu zona, llamá al 911: deriva a la policía y a la ambulancia en todo el país.</p>
+    ${p.seguroTel ? `<p style="margin:12px 0 0;text-align:center"><button class="lk" onclick="formSeguroTel(true)">Cambiar el teléfono de mi seguro</button></p>` : ''}`);
+}
+// El teléfono del seguro (el del productor o el de auxilio de la compañía). Se pide en "Faltan cargar datos" y desde "Tuve un accidente".
+function formSeguroTel(acc) {
+  const p = D.perfil;
+  abrir(`<h2>El teléfono de tu seguro</h2>
+    <p class="mu">El de tu productor o el de auxilio de la compañía. Queda a mano para llamar con un toque si tenés un accidente.</p>
+    <label>Teléfono</label>
+    <input id="sgt" type="tel" inputmode="tel" placeholder="Con código de área (ej: 11 5555 5555)" value="${esc(p.seguroTel || '')}">
+    <label>Compañía de seguro (opcional)</label>
+    <input id="sgn" placeholder="Nombre de la compañía" value="${esc(p.seguroNombre || '')}">
+    <div class="err" id="me"></div>
+    <button class="p" onclick="guardarSeguroTel(${acc ? 'true' : 'false'},this)">Guardar</button>`);
+}
+function guardarSeguroTel(acc, b) {
+  const p = D.perfil, tel = $('sgt').value.trim();
+  if (digitos(tel).length < 6) { $('me').textContent = 'Poné el teléfono con el código de área'; return; }
+  run('guardarPerfil', [{ nombre: p.nombre, mecanicoNombre: p.mecanicoNombre, mecanicoTel: p.mecanicoTel, seguroNombre: $('sgn').value, seguroTel: tel }],
+    d => { if (acc) { ponerD(d); home(); verAccidente(); } else setD(d); }, 'me', b);
 }
 function elegirAuto(fn) {
   abrir(`<h2>¿Qué auto?</h2><div class="menu">` + D.autos.map(a => `<button class="s" onclick="cerrar();${fn}('${a.id}')">${esc(a.marca)} ${esc(a.modelo)} ${esc(a.anio)}</button>`).join('') + `</div>`);
@@ -1325,9 +1358,9 @@ function formPerfil() {
     <label>Tu mecánico de confianza</label>
     <input id="pmn" placeholder="Nombre" value="${esc(p.mecanicoNombre)}">
     <input id="pmt" type="tel" placeholder="Teléfono con código de área (ej: 11 5555 5555)" value="${esc(p.mecanicoTel)}">
-    <label>Tu seguro (para grúa o auxilio)</label>
+    <label>Tu seguro (para un accidente o la grúa)</label>
     <input id="psn" placeholder="Compañía" value="${esc(p.seguroNombre)}">
-    <input id="pst" type="tel" placeholder="Teléfono de auxilio" value="${esc(p.seguroTel)}">
+    <input id="pst" type="tel" placeholder="Teléfono de tu productor o de auxilio" value="${esc(p.seguroTel)}">
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarPerfil(this)">Guardar</button>`);
 }
