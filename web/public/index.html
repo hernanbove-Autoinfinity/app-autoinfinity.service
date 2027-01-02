@@ -210,6 +210,9 @@ select{-webkit-appearance:none;appearance:none;padding-right:42px;background-ima
 .btnfile{display:block;text-align:center;padding:14px;border-radius:14px;margin-bottom:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);font-size:16px;font-weight:600;cursor:pointer}
 .btnfile.p{background:var(--pri);color:var(--pri-tx);border:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.sug{display:flex;flex-wrap:wrap;gap:7px;margin:-4px 0 10px}
+.sug:empty{display:none}
+.sug-no{font-size:13px;color:var(--mu);line-height:1.35}
 .chip{width:auto;padding:10px 16px;border:1px solid var(--ln);background:var(--card);color:var(--tx);font-size:15px;font-weight:500;border-radius:999px}
 .chip.on{background:var(--pri);border-color:var(--pri);color:var(--pri-tx);font-weight:600}
 .chip.mini2{font-size:13.5px;padding:7px 12px}
@@ -1346,14 +1349,18 @@ function hayBienvenida() { try { return !localStorage.getItem('bienvenida'); } c
 // ================= AUTOS =================
 // Lo mínimo para que la app funcione: marca, modelo, año y kilómetros. Patente, motor y dirección se cargan después (pendientes).
 function camposAuto() {
-  return `<input id="ma" list="dl-marcas" autocomplete="off" placeholder="Marca (ej: Toyota)" oninput="sugerirModelos()">
-    <datalist id="dl-marcas">${Object.keys(AUTOS_AR).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
-    <input id="mo" list="dl-modelos" autocomplete="off" placeholder="Modelo (ej: Corolla)">
-    <datalist id="dl-modelos"></datalist>
+  return `<input id="ma" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Marca (ej: Toyota)" oninput="acMarca()" onfocus="acMarca()" onblur="acFijar('ma')">
+    <div class="sug" id="sug-ma"></div>
+    <input id="mo" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" placeholder="Modelo (ej: Corolla)" oninput="acModelo()" onfocus="acModelo()" onblur="acFijar('mo')">
+    <div class="sug" id="sug-mo"></div>
     <input id="an" type="number" inputmode="numeric" placeholder="Año (ej: 2019)">
     <input id="kmi" ${KMIN} placeholder="Kilómetros que tiene hoy">`;
 }
-function datosAutoForm() { return { marca: marcaDe($('ma').value) || $('ma').value.trim(), modelo: $('mo').value.trim(), anio: $('an').value, km: nm($('kmi').value) }; }
+function datosAutoForm() {
+  const ma = marcaDe($('ma').value), mo = modeloDe(ma, $('mo').value);
+  // fuera: la marca o el modelo no están en nuestra lista (se avisa al administrador para sumarlo)
+  return { marca: ma || $('ma').value.trim(), modelo: mo || $('mo').value.trim(), anio: $('an').value, km: nm($('kmi').value), fuera: !ma || !mo };
+}
 function formAuto() {
   abrir(`<h2>Agregar auto</h2>
     ${camposAuto()}
@@ -1362,10 +1369,43 @@ function formAuto() {
     <button class="p" onclick="guardarAuto(this)">Guardar</button>`);
 }
 // Las sugerencias de modelo son las de la marca que se escribió
-const marcaDe = t => Object.keys(AUTOS_AR).find(m => m.toLowerCase() === String(t || '').trim().toLowerCase());
-function sugerirModelos() {
-  const m = marcaDe($('ma').value);
-  $('dl-modelos').innerHTML = m ? AUTOS_AR[m].map(x => `<option value="${esc(x)}">`).join('') : '';
+// ===== Autocompletar marca y modelo: las opciones aparecen a la vista, debajo del campo, y se eligen con un toque.
+// (Antes se usaba la lista del navegador, que en iPhone casi no se ve.) Se compara sin mayúsculas, acentos, espacios ni guiones.
+const llano = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const marcaDe = t => { const k = llano(t); return k ? Object.keys(AUTOS_AR).find(m => llano(m) === k) : undefined; };
+const modeloDe = (marca, t) => { const k = llano(t); return marca && k ? AUTOS_AR[marca].find(m => llano(m) === k) : undefined; };
+// Solo las que empiezan con lo escrito (F: Fiat, Ford, Foton). Si ninguna empieza así, las que lo contienen (weekend: Palio Weekend)
+function acFiltrar(lista, t) {
+  const k = llano(t); if (!k) return lista.slice();
+  const emp = lista.filter(x => llano(x).startsWith(k));
+  return emp.length ? emp : lista.filter(x => llano(x).includes(k));
+}
+function acPintar(id, ops, vacio) {
+  const c = $('sug-' + id); if (!c) return;
+  c.innerHTML = ops.length ? ops.slice(0, 24).map(x => `<button type="button" class="chip mini2" onpointerdown="event.preventDefault()" onclick="acElegir('${id}',this.textContent)">${esc(x)}</button>`).join('')
+    : (vacio ? `<span class="sug-no">${vacio}</span>` : '');
+}
+function acMarca() {
+  const v = $('ma').value;
+  if (!marcaDe(v)) acPintar('mo', []);   // cambió la marca: las opciones de modelo de la anterior ya no valen
+  if (!v.trim() || marcaDe(v) && Object.keys(AUTOS_AR).filter(m => llano(m).startsWith(llano(v))).length === 1) return acPintar('ma', []);
+  acPintar('ma', acFiltrar(Object.keys(AUTOS_AR), v), 'No la tenemos en la lista. Fijate que esté bien escrita; si está bien, seguí.');
+}
+function acModelo() {
+  const ma = marcaDe($('ma').value), v = $('mo').value;
+  if (!ma) return acPintar('mo', []);                       // marca fuera de la lista: el modelo se escribe libre
+  if (modeloDe(ma, v) && AUTOS_AR[ma].filter(m => llano(m).startsWith(llano(v))).length === 1) return acPintar('mo', []);
+  acPintar('mo', acFiltrar(AUTOS_AR[ma], v), 'No lo tenemos en la lista. Fijate que esté bien escrito; si está bien, seguí.');
+}
+function acElegir(id, valor) {
+  $(id).value = valor; acPintar(id, []);
+  if (id === 'ma') { $('mo').value = ''; $('mo').focus(); acModelo(); } else if ($('an')) $('an').focus();
+}
+// Al salir del campo: si lo escrito coincide con uno de la lista, queda con el nombre bien puesto (fiat -> Fiat)
+function acFijar(id) {
+  const ma = marcaDe($('ma').value);
+  if (id === 'ma' && ma) { $('ma').value = ma; acPintar('ma', []); }
+  if (id === 'mo') { const mo = modeloDe(ma, $('mo').value); if (mo) { $('mo').value = mo; acPintar('mo', []); } }
 }
 function guardarAuto(b) { run('agregarAuto', [datosAutoForm()], autoGuardado, 'me', b); }
 // Recién cargado el auto: ya no se le pregunta nada más. Lo que falta queda en "Faltan cargar datos".

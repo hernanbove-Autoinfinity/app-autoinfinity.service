@@ -853,7 +853,8 @@ export async function agregarAuto(email, d) {
   await q(db().from('auto_usuarios').insert({ auto_id: a.id, email }));
   await q(db().from('lecturas').insert({ auto_id: a.id, km, fuente: 'alta' }));
   if (lat) await crearZona(lat, lng, direccion).catch(e => console.error('crearZona', e));
-  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, (patente || 'sin patente todavía') + ' · ' + fmtKm(km) + ' km · ' + (direccion ? 'duerme en ' + direccion : 'sin dirección todavía'));
+  await avisarMovimiento(email, 'Auto nuevo: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio, (patente || 'sin patente todavía') + ' · ' + fmtKm(km) + ' km · ' + (direccion ? 'duerme en ' + direccion : 'sin dirección todavía') +
+    (d.fuera ? '\n\nOJO: la marca o el modelo no están en la lista de la app (autos-ar.js). Si está bien escrito, conviene sumarlo; si está mal, corregirlo.' : ''));
   const d2 = await inicio(email);
   d2.autoNuevo = a.id;   // la pantalla le hace las preguntas de mantenimiento
   return d2;
