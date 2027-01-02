@@ -259,9 +259,13 @@ details summary{cursor:pointer;font-weight:600}
 .comp .det p{margin:6px 0}
 /* Hoja que sube desde abajo */
 #modal{position:fixed;inset:0;background:rgba(12,13,16,.5);display:flex;align-items:flex-end;z-index:30;animation:velo .18s ease}
-#mc{width:100%;max-width:480px;margin:0 auto;border:0;border-radius:26px 26px 0 0;padding:10px 20px calc(28px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto;box-shadow:0 -10px 40px rgba(0,0,0,.2);animation:sube .26s cubic-bezier(.2,.85,.25,1)}
+#mc{width:100%;max-width:480px;margin:0 auto;border:0;border-radius:26px 26px 0 0;padding:10px 20px calc(28px + env(safe-area-inset-bottom));max-height:90vh;max-height:90dvh;overflow:auto;box-shadow:0 -10px 40px rgba(0,0,0,.2);animation:sube .26s cubic-bezier(.2,.85,.25,1)}
 #mc::before{content:'';display:block;width:38px;height:5px;border-radius:3px;background:var(--ln);margin:0 auto 14px}
 #modal h2{font-size:22px;margin-top:2px}
+.mc-x{position:sticky;top:2px;height:0;z-index:3;display:flex;justify-content:flex-end;pointer-events:none}
+.mc-x button{pointer-events:auto;flex:none;width:36px;height:36px;padding:0;margin:-4px -8px 0 0;border-radius:50%;background:var(--in);border:1px solid var(--ln);color:var(--tx);display:grid;place-items:center;box-shadow:none}
+.mc-x button .i{width:18px;height:18px;margin:0}
+#mc>h2:first-of-type{padding-right:38px}
 @keyframes sube{from{transform:translateY(36px)}to{transform:none}}
 @keyframes velo{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -373,7 +377,11 @@ function irInicio() {
   if (localStorage.getItem('traspaso')) aceptarTraspasoUI(localStorage.getItem('traspaso'));
 }
 function cargando(t) { SIN_NAV = false; pintarVista('<p class="mu">' + (t || 'Cargando…') + '</p>', true); }
-function abrir(h) { $('mc').innerHTML = h; $('modal').classList.remove('hide'); }
+// Toda hoja lleva su botón de cerrar, siempre a la vista arriba a la derecha (una hoja larga tapa la pantalla y no deja dónde tocar afuera)
+function abrir(h) {
+  $('mc').innerHTML = `<div class="mc-x"><button type="button" onclick="cerrar()" aria-label="Cerrar">${ico('x')}</button></div>` + h;
+  $('modal').classList.remove('hide'); $('mc').scrollTop = 0;
+}
 let REPINTAR_INICIO = false;
 function cerrar() {
   $('modal').classList.add('hide');
