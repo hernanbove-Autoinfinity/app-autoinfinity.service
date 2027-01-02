@@ -512,6 +512,7 @@ function datosFaltantes() {
   if (ac && ac.denuncia) L.push({ ic: ico('alert'), tarea: true, nivel: ac.quedan <= 24 ? 'rojo' : 'naranja', t: 'Hacer la denuncia del accidente en tu seguro',
     sub: ac.quedan > 0 ? (ac.quedan === 1 ? 'Te queda 1 hora' : 'Te quedan ' + ac.quedan + ' horas') : 'Ya pasaron las 72 horas: hacela cuanto antes', f: `formDenuncia()` });
   if (ac && ac.arreglo) L.push({ ic: ico('wrench'), tarea: true, nivel: 'naranja', t: '¿Hay que arreglar el auto después del accidente?', sub: 'Fini te consigue presupuestos', f: `formArreglo()` });
+  (D.activos || []).filter(c => c.grupo === 'calificar').forEach(c => L.push({ ic: ico('star'), tarea: true, nivel: 'naranja', t: 'Calificar el taller', sub: esc(c.titulo) + ' · cuando te terminen el trabajo', f: `SEGUIR_FALTAN=false;abrirCaso('${c.id}')` }));
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
     const cp = cuotaPat(a);
@@ -1875,12 +1876,19 @@ function pintarCaso(c) {
       <a class="btn s" href="${telLink(el.telefono)}">Llamar</a></div></div>`;
     if (!c.calificacion) {
       ESTRELLAS = 0; OPINION = {}; HIZO = true;
+      // Recién eligió: lo más probable es que todavía no haya ido. Calificar queda para después, como pendiente
+      h += `<div class="card" id="cal-antes"><b>¿Ya te hicieron el trabajo?</b>
+        <p class="mu">Cuando esté terminado, contanos cómo te fue. Mientras tanto te queda en tus pendientes.</p>
+        <div class="err" id="me0"></div>
+        <button class="p" onclick="$('cal-antes').classList.add('hide');$('cal-form').classList.remove('hide')">${ico('star')}Sí: calificar el taller</button>
+        <button class="s" style="margin-top:10px" onclick="irInicio()">Todavía no: lo califico después</button>
+        <p style="text-align:center;margin:10px 0 0"><button class="lk" onclick="noFui('${c.id}',this)">Al final no fui a este taller</button></p></div><div id="cal-form" class="hide">`;
       if (c.mantenimiento) h += `<div class="card"><b>¿Ya hiciste ${NOM_MANT[c.mantenimiento]}?</b>
         <div class="chips" style="margin-top:6px"><button class="chip mini2 on" id="hz-si" onclick="hizo(true)">Sí, ya lo hice</button><button class="chip mini2" id="hz-no" onclick="hizo(false)">Todavía no</button></div>
         <div id="hz-km"><label style="margin-top:10px">¿A cuántos km lo hiciste?</label>
         <input id="hz-k" ${KMIN} value="${fmt(c.kmUltimo)}">
         <p class="mu" style="margin-bottom:0">Si lo hiciste recién, dejá este número. Así anotamos cuándo te toca el próximo.</p></div></div>`;
-      h += `<div class="card"><b>¿Ya fuiste al taller? ¿Cómo te fue?</b><p class="mu">Calificar es lo más importante que podés hacer: con tu opinión recomendamos mejores talleres, a vos y a otros clientes.</p>
+      h += `<div class="card"><b>¿Cómo te fue?</b><p class="mu">Calificar es lo más importante que podés hacer: con tu opinión recomendamos mejores talleres, a vos y a otros clientes.</p>
         <div class="mu">¿Quedaste conforme con el trabajo?</div>
         <div class="stars" id="st">${[1,2,3,4,5].map(n => `<button onclick="estrellas(${n})">☆</button>`).join('')}</div>
         <div class="mu" style="margin-top:8px">¿Cómo te pareció el precio?</div><div class="chips" id="op-precio" style="margin-top:6px">${chipsOpinion('precio')}</div>
@@ -1889,7 +1897,7 @@ function pintarCaso(c) {
         <img id="pvc" class="foto hide">
         <label class="btnfile">${ico('camera')}Agregar una foto (opcional)<input type="file" accept="image/*" class="hide" onchange="fotoCalif(this)"></label>
         <div class="err" id="me"></div>
-        <button class="p" onclick="enviarCalif(this)">Enviar calificación</button></div>`;
+        <button class="p" onclick="enviarCalif(this)">Enviar calificación</button></div></div>`;
     } else {
       h += `<div class="card"><div class="mu">Tu calificación</div><div>${'★'.repeat(c.calificacion)}${'☆'.repeat(5 - c.calificacion)}</div>
         ${c.comentario ? `<p>${esc(c.comentario)}</p>` : ''}</div>`;
@@ -2075,6 +2083,11 @@ function cortar(id, b) {
   if (!confirm(CASO && CASO.lista ? '¿Cerrar este pedido?' : '¿Cerrar el pedido? Les avisamos a los talleres que ya no hace falta.')) return;
   run('cortarCaso', [id], pintarCaso, null, b);
 }
+// Había elegido un taller y al final no fue: se cierra el pedido, sin calificar a nadie
+function noFui(id, b) {
+  if (!confirm('¿Cerramos este pedido? No vas a calificar a este taller.')) return;
+  run('cortarCaso', [id], () => irInicio(), 'me0', b);
+}
 let OPINION = {}, HIZO = true;
 const NOM_MANT = { service: 'el service', distribucion: 'el cambio de distribución', cubiertas: 'el cambio de neumáticos' };
 function hizo(v) { HIZO = v; $('hz-si').classList.toggle('on', v); $('hz-no').classList.toggle('on', !v); $('hz-km').classList.toggle('hide', !v); }
@@ -2144,14 +2157,31 @@ function anotarDesdeInicio(autoId) {
 }
 // El ejemplo del detalle cambia según lo que se anota
 const BT_EJ = { '': 'Detalle', service: 'Detalle (ej: solo aceite, aceite y filtros, o service completo)', distribucion: 'Detalle (ej: solo la correa, o también poly-V y bomba de agua)',
-  cubiertas: 'Detalle (ej: los 4, solo los 2 de adelante, o solo 1)', otro: 'Detalle (ej: cambié las pastillas de freno)' };
+  cubiertas: 'Detalle (ej: la marca y la medida de los neumáticos)', otro: 'Detalle (ej: cambié las pastillas de freno)' };
+// Neumáticos: se pregunta cuáles cambió. Si fueron los 4, listo; si fueron algunos, también cómo están los otros (el aviso va por los más gastados)
+let BTN = { cuales: '', otros: '' };
+function btnElegir(g, v) {
+  BTN[g] = v;
+  document.querySelectorAll(`#bt-neu [data-g="${g}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('bt-otros-b').classList.toggle('hide', !BTN.cuales || BTN.cuales === '4');
+}
+function btTipo() {
+  const t = $('bt-t').value;
+  $('bt-n').placeholder = BT_EJ[t] || BT_EJ[''];
+  $('bt-neu').classList.toggle('hide', t !== 'cubiertas');
+}
 function formBitacora(tipo) {
-  BT_FOTO = null;
+  BT_FOTO = null; BTN = { cuales: '', otros: '' };
+  const chipN = (g, v, t) => `<button type="button" class="chip" data-g="${g}" data-v="${v}" onclick="btnElegir('${g}','${v}')">${t}</button>`;
   const au = D.autos.find(x => x.id === BIT_AUTO);
   abrir(`<h2>Anotar en la bitácora</h2>
     ${au ? `<p class="mu">${esc(au.marca)} ${esc(au.modelo)} ${esc(au.anio)}</p>` : ''}
     <label>¿Qué le hiciste?</label>
-    <select id="bt-t" onchange="$('bt-n').placeholder=BT_EJ[this.value]||BT_EJ['']"><option value="" disabled selected>Elegí una opción</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de neumáticos</option><option value="otro">Otra cosa (frenos, batería, arreglo…)</option></select>
+    <select id="bt-t" onchange="btTipo()"><option value="" disabled selected>Elegí una opción</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de neumáticos</option><option value="otro">Otra cosa (frenos, batería, arreglo…)</option></select>
+    <div id="bt-neu" class="hide"><label>¿Cuáles cambiaste?</label>
+      <div class="chips" style="margin:0 0 10px">${chipN('cuales', '4', 'Los 4')}${chipN('cuales', 'delanteras', 'Los 2 de adelante')}${chipN('cuales', 'traseras', 'Los 2 de atrás')}${chipN('cuales', '1', 'Uno solo')}</div>
+      <div id="bt-otros-b" class="hide"><label>¿Y los otros, cómo están?</label>
+        <div class="chips" style="margin:0 0 10px">${chipN('otros', 'bien', 'Están bien')}${chipN('otros', 'pronto', 'Hay que cambiarlos pronto')}${chipN('otros', 'nose', 'No sé')}</div></div></div>
     <textarea id="bt-n" rows="2" placeholder="${BT_EJ['']}"></textarea>
     <input id="bt-w" placeholder="¿Dónde lo hiciste? Taller (opcional)" maxlength="80">
     <label>¿Cuándo?</label>
@@ -2161,7 +2191,7 @@ function formBitacora(tipo) {
     <p class="mu">Service, distribución y neumáticos reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarBit(this)">Guardar</button>`);
-  if (tipo && $('bt-t').querySelector('option[value="' + tipo + '"]')) { $('bt-t').value = tipo; $('bt-n').placeholder = BT_EJ[tipo]; }
+  if (tipo && $('bt-t').querySelector('option[value="' + tipo + '"]')) { $('bt-t').value = tipo; btTipo(); }
 }
 async function fotoComp(inp) {
   const fl = inp.files[0]; if (!fl) return;
@@ -2169,8 +2199,13 @@ async function fotoComp(inp) {
   catch (e) { $('me').textContent = e.message; }
 }
 function guardarBit(b) {
-  if (!$('bt-t').value) { $('me').textContent = 'Elegí qué le hiciste'; return; }
-  run('agregarBitacora', [BIT_AUTO, { tipo: $('bt-t').value, nota: $('bt-n').value.trim(), fecha: $('bt-f').value, km: nm($('bt-k').value), taller: $('bt-w').value.trim(), foto: BT_FOTO }],
+  const t = $('bt-t').value, neu = t === 'cubiertas';
+  if (!t) { $('me').textContent = 'Elegí qué le hiciste'; return; }
+  if (neu && !BTN.cuales) { $('me').textContent = 'Elegí cuáles neumáticos cambiaste'; return; }
+  const algunos = neu && BTN.cuales !== '4';
+  if (algunos && !BTN.otros) { $('me').textContent = 'Contanos cómo están los otros neumáticos'; return; }
+  run('agregarBitacora', [BIT_AUTO, { tipo: t, nota: $('bt-n').value.trim(), fecha: $('bt-f').value, km: nm($('bt-k').value), taller: $('bt-w').value.trim(), foto: BT_FOTO,
+    parcial: algunos ? BTN.cuales : '', otros: algunos ? BTN.otros : '' }],
     lista => { cerrar(); pintarHistorial(lista, BIT_AUTO); }, 'me', b);
 }
 

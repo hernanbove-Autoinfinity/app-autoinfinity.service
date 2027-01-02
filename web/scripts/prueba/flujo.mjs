@@ -262,7 +262,24 @@ ok('problema a diagnosticar: lista de ' + c.talleres.length + ' talleres con sus
 c = await app.elegirTaller(U, casoL, c.talleres[0].placeId);
 assert.equal(c.estado, 'elegido'); assert.equal(c.elegido.nombre, dbf.T.talleres.find(t => t.id === c.elegido.placeId).nombre);
 assert.equal(enviados.wa.length, waAntesL);
+{ // Eligió y todavía no fue: queda para calificar después (pendiente en el inicio). Si al final no va, el pedido se cierra sin calificar a nadie
+  const act = (await app.inicio(U)).activos.find(x => x.id === casoL);
+  assert.equal(act.grupo, 'calificar', 'elegido sin calificar: queda entre los activos, para calificar después');
+  const tallerL = c.elegido.placeId, m0 = enviados.mails.length;
+  let cn = await app.cortarCaso(U, casoL);
+  assert.equal(cn.estado, 'cerrado'); assert.ok(!cn.elegido, 'ese taller ya no figura como elegido');
+  assert.equal(dbf.T.casos.find(x => x.id === casoL).taller_elegido, null);
+  assert.ok(!(await app.inicio(U)).activos.some(x => x.id === casoL), 'sale de los pendientes');
+  assert.ok(enviados.mails.slice(m0).some(m => /no fue al taller que había elegido/.test(m.subject)), 'aviso al administrador');
+  assert.equal(enviados.wa.length, waAntesL, 'no se le escribe a ningún taller');
+  await tiraAviso(app.calificar(U, casoL, 5, 'x'), 'pedido cerrado: ya no se puede calificar');
+  await tiraAviso(app.cortarCaso(U, casoL), 'no se cierra dos veces');
+  // para seguir con las pruebas: vuelve a quedar elegido
+  Object.assign(dbf.T.casos.find(x => x.id === casoL), { estado: 'listo' });
+  c = await app.elegirTaller(U, casoL, tallerL);
+  ok('eligió taller y al final no fue: se cierra el pedido y sale de los pendientes'); }
 c = await app.calificar(U, casoL, 4, 'Me atendieron bien', null, 'normal', 'enplazo');
+await tiraAviso(app.cortarCaso(U, casoL), 'ya calificado: no se puede cerrar como "no fui"');
 assert.equal(c.calificacion, 4); assert.equal(dbf.T.casos.find(x => x.id === casoL).precio_opinion, 'normal');
 ok('fue al taller de la lista y lo calificó con precio y tiempos');
 
@@ -921,7 +938,26 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   d = await app.guardarMantenimientos(N, id, { items: { cubiertas: { parcial: 'traseras', fecha: mesesAtras(1), otros: 'bien' } } });
   m = d.autos.find(x => x.id === id).mant.cubiertas; assert.equal(m.estado, 'ok'); assert.equal(m.ivKm, 20000, 'los viejos se controlan antes');
   assert.equal(dbf.T.mantenimientos.filter(x => x.auto_id === id && x.tipo === 'cubiertas').length, 1, 'se reemplaza la respuesta anterior');
-  ok('neumáticos en parte: cuáles se cambiaron y cómo están los otros; el aviso va por los más gastados'); }
+  ok('neumáticos en parte: cuáles se cambiaron y cómo están los otros; el aviso va por los más gastados');
+  // Lo mismo anotándolo a mano en la bitácora
+  const hoyB = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), mc = async () => (await app.inicio(N)).autos.find(x => x.id === id), borrarN = () => { dbf.T.mantenimientos = dbf.T.mantenimientos.filter(x => !(x.auto_id === id && x.tipo === 'cubiertas')); };
+  await tiraAviso(app.agregarBitacora(N, id, { tipo: 'cubiertas', parcial: 'las de costado', otros: 'bien' }), 'bitácora: cuáles, mal');
+  await tiraAviso(app.agregarBitacora(N, id, { tipo: 'cubiertas', parcial: 'delanteras' }), 'bitácora: falta cómo están los otros');
+  borrarN(); await app.agregarBitacora(N, id, { tipo: 'cubiertas', fecha: hoyB, km: 30000, nota: 'Pirelli 195/55' });
+  let a4 = await mc(); assert.equal(a4.mant.cubiertas.estado, 'ok'); assert.equal(a4.mant.cubiertas.ivKm, 40000, 'los 4: contador completo'); assert.ok(!a4.mant.cubiertas.parcial);
+  assert.ok(!a4.recs.some(r => r.tipo === 'cubiertas'));
+  borrarN(); let lb = await app.agregarBitacora(N, id, { tipo: 'cubiertas', fecha: hoyB, km: 30000, nota: 'Pirelli 195/55', parcial: 'delanteras', otros: 'nose' });
+  assert.equal(dbf.T.mantenimientos.find(x => x.auto_id === id && x.tipo === 'cubiertas').nota, 'Cambio de los 2 neumáticos de adelante; los otros: no sé · Pirelli 195/55', 'se guarda cuáles y el detalle que escribió');
+  a4 = await mc(); assert.equal(a4.mant.cubiertas.estado, 'nose'); assert.equal(a4.mant.cubiertas.cuales, 'los 2 neumáticos de atrás');
+  assert.ok(a4.recs.some(r => r.tipo === 'cubiertas' && /los 2 neumáticos de atrás/.test(r.texto) && /gomería/.test(r.texto)), 'solo 2 y no sabe de los otros: se le pide que los haga revisar');
+  borrarN(); await app.agregarBitacora(N, id, { tipo: 'cubiertas', fecha: hoyB, parcial: '1', otros: 'bien' });
+  a4 = await mc(); assert.equal(a4.mant.cubiertas.estado, 'ok'); assert.equal(a4.mant.cubiertas.ivKm, 20000, 'uno solo y los otros bien: se vuelve a preguntar antes');
+  assert.equal(a4.mant.cubiertas.cuales, 'los otros 3 neumáticos');
+  borrarN(); await app.agregarBitacora(N, id, { tipo: 'cubiertas', fecha: hoyB, parcial: 'traseras', otros: 'pronto', nota: 'usados' });
+  a4 = await mc(); assert.equal(a4.mant.cubiertas.estado, 'pronto'); assert.equal(a4.mant.cubiertas.cuales, 'los 2 neumáticos de adelante');
+  await app.agregarBitacora(N, id, { tipo: 'service', fecha: hoyB, parcial: 'delanteras', otros: 'bien', nota: 'solo aceite' });
+  assert.equal(dbf.T.mantenimientos.filter(x => x.auto_id === id && x.tipo === 'service').at(-1).nota, 'solo aceite', 'en un service lo de los neumáticos no se mezcla');
+  ok('bitácora: neumáticos con cuáles se cambiaron (los 4, 2 o 1) y cómo están los otros'); }
 
 // ===== Plazo de los pedidos: 48 horas hábiles (no cuentan sábados, domingos ni feriados) =====
 { const ar = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h + 3, mi), c48 = t => app.cierreHabil(t, 48);

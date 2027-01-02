@@ -659,7 +659,8 @@ function estadoMant(tipo, filas, est, tasa, ivAuto, a) {
 // Neumáticos cambiados en parte. Se guarda en la nota: "Cambio de los 2 neumáticos de adelante; los otros: pronto"
 const NEUM_PARCIAL = { delanteras: 'los 2 neumáticos de adelante', traseras: 'los 2 neumáticos de atrás', '1': '1 neumático' };
 const OTROS_NEUM = { 'los 2 neumáticos de adelante': 'los 2 neumáticos de atrás', 'los 2 neumáticos de atrás': 'los 2 neumáticos de adelante', '1 neumático': 'los otros 3 neumáticos' };
-const PARCIAL_RE = /^Cambio de (.+); los otros: (bien|pronto|no sé)$/;
+// (desde la bitácora puede llevar al final el detalle que escribió el cliente: "...; los otros: bien · Pirelli 195/55")
+const PARCIAL_RE = /^Cambio de (.+?); los otros: (bien|pronto|no sé)(?: · [\s\S]*)?$/;
 const txtIntervalo = x => fmtKm(x.ivKm) + ' km o ' + (x.ivMeses % 12 ? x.ivMeses + ' meses' : x.ivMeses / 12 === 1 ? '1 año' : x.ivMeses / 12 + ' años');
 // Lo que Fini le recomienda al cliente, en tono tranquilo
 function recomendaciones(a, ms, est) {
@@ -1157,15 +1158,24 @@ export async function agregarBitacora(email, autoId, d) {
   const a = await autoDe(email, autoId);
   d = d || {};
   const tipo = [...MANT_TIPOS, 'otro'].includes(d.tipo) ? d.tipo : 'otro';
-  const nota = String(d.nota || '').trim().slice(0, 300);
+  let nota = String(d.nota || '').trim().slice(0, 300);
   if (tipo === 'otro' && !nota) aviso('Escribí qué le hiciste al auto');
+  // Neumáticos: si cambió solo algunos, se anota cuáles y cómo están los otros. Así el aviso va por los más gastados y no se da por nuevos a los cuatro
+  const extra = {};
+  if (tipo === 'cubiertas' && d.parcial) {
+    if (!NEUM_PARCIAL[d.parcial]) aviso('Elegí cuáles neumáticos cambiaste');
+    const otros = { bien: 'bien', pronto: 'pronto', nose: 'no sé' }[d.otros];
+    if (!otros) aviso('Contanos cómo están los otros neumáticos');
+    nota = ('Cambio de ' + NEUM_PARCIAL[d.parcial] + '; los otros: ' + otros + (nota ? ' · ' + nota : '')).slice(0, 300);
+    if (otros === 'pronto') extra.proxima_fecha = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  }
   const fecha = fechaMes(d.fecha) || hoyISO();
   const km = d.km === '' || d.km == null ? null : Math.round(Number(d.km));
   if (km != null && (!(km >= 0) || km > a.km_ultima)) aviso('El kilometraje no puede ser mayor al actual (' + fmtKm(a.km_ultima) + ' km). Actualizá los km primero.');
   // Comprobante opcional: se guarda privado, solo lo ve el dueño del auto
   let comprobante = '';
   if (d.foto) comprobante = await subirFoto('fotos', 'comprobantes/' + autoId + '/' + crypto.randomUUID() + '.jpg', d.foto);
-  await insertarMant({ auto_id: autoId, tipo, fecha, km, nota, fuente: 'manual', taller_nombre: String(d.taller || '').trim().slice(0, 80), comprobante });
+  await insertarMant({ auto_id: autoId, tipo, fecha, km, nota, fuente: 'manual', taller_nombre: String(d.taller || '').trim().slice(0, 80), comprobante, ...extra });
   return historial(email, autoId);
 }
 export async function verComprobante(email, id) {
@@ -1714,6 +1724,12 @@ export async function elegirTaller(email, casoId, tallerId) {
 }
 export async function cortarCaso(email, casoId) {
   const c = await casoMio(email, casoId);
+  // Había elegido un taller y al final no fue: el pedido se cierra y ese taller no queda como elegido (a los demás ya se les avisó al elegir)
+  if (c.estado === 'elegido' && !c.calificacion) {
+    await q(db().from('casos').update({ estado: 'cerrado', taller_elegido: null }).eq('id', casoId));
+    await avisarAdmins('Cliente no fue al taller que había elegido: ' + c.titulo, 'Panel Autoinfinity: ' + appUrl());
+    return verCaso(email, casoId);
+  }
   if (!['cotizando', 'listo', 'nuevo'].includes(c.estado)) aviso('Este pedido ya está cerrado');
   await q(db().from('casos').update({ estado: 'cerrado' }).eq('id', casoId));
   await enviarCierreWhatsApp(casoId).catch(e => console.error('Cierre WhatsApp', e));
