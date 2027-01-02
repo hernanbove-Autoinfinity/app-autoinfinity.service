@@ -464,7 +464,7 @@ assert.ok(enviados.wa.slice(waAntesP).length > 0 && enviados.wa.slice(waAntesP).
 ok('patente pedida al cotizar un auto viejo y enviada a los talleres');
 
 // 18. "No sé": service ahora, distribución según km, cubiertas a la gomería; revisión; bitácora por auto
-d = await app.agregarAuto(U, { marca: 'Fiat', modelo: 'Cronos', anio: '2022', km: 30400, patente: 'AF111BB', direccion: 'Av. Maipú 900, Olivos' });
+d = await app.agregarAuto(U, { marca: 'Fiat', modelo: 'Cronos', anio: String(new Date().getFullYear() - 8), km: 30400, patente: 'AF111BB', direccion: 'Av. Maipú 900, Olivos' });
 const cr = d.autos.find(x => x.modelo === 'Cronos');
 await app.guardarMantenimientos(U, cr.id, { distribucion: 'correa', items: { service: { nose: true }, distribucion: { nose: true }, cubiertas: { nose: true } } });
 let c3 = (await app.inicio(U)).autos.find(x => x.id === cr.id);
@@ -473,6 +473,30 @@ assert.equal(c3.mostrarService, true);
 const rr = Object.fromEntries(c3.recs.map(r => [r.tipo, r]));
 assert.equal(rr.service.nivel, 'pronto'); assert.ok(/ahora/.test(rr.service.texto));
 assert.equal(rr.distribucion.nivel, 'suave', 'menos de 60.000 km: suave');
+assert.ok(/por los años/.test(rr.distribucion.texto), 'pocos km pero más de 5 años: se le explica que también vence por tiempo');
+{ // Auto nuevo con correa (año pasado, 15.000 km): sigue con la de fábrica. No se le pregunta ni se lo manda a revisar
+  const anioN = new Date().getFullYear() - 1;
+  d = await app.agregarAuto(U, { marca: 'Fiat', modelo: 'Argo', anio: String(anioN), km: 15000 });
+  const nv = d.autos.find(x => x.modelo === 'Argo');
+  dbf.T.autos.find(x => x.id === nv.id).distribucion = 'correa';
+  let n1 = (await app.inicio(U)).autos.find(x => x.id === nv.id);
+  assert.equal(n1.mant.distribucion.estado, 'ok', 'sin ningún dato cargado ya está al día');
+  assert.equal(n1.mant.distribucion.original, true); assert.equal(n1.mant.distribucion.proximoKm, 60000);
+  assert.equal(n1.mant.distribucion.cambioAnio, anioN + 5); assert.equal(n1.mant.distribucion.ultimaFecha, null);
+  assert.ok(!n1.recs.some(r => r.tipo === 'distribucion'), 'no se le recomienda nada de la correa');
+  await app.guardarMantenimientos(U, nv.id, { distribucion: 'correa', items: { distribucion: { nose: true } } });
+  n1 = (await app.inicio(U)).autos.find(x => x.id === nv.id);
+  assert.equal(n1.mant.distribucion.estado, 'ok', 'aunque conteste "no sé": es la de fábrica'); assert.ok(!n1.recs.some(r => r.tipo === 'distribucion'));
+  // Cuando se acerca a los 60.000 km, avisa; si anotó un cambio, manda lo anotado
+  const fa = dbf.T.autos.find(x => x.id === nv.id), kmAntes = fa.km_ultima;
+  fa.km_ultima = 58000; n1 = (await app.inicio(U)).autos.find(x => x.id === nv.id);
+  assert.equal(n1.mant.distribucion.estado, 'pronto'); assert.ok(n1.recs.some(r => r.tipo === 'distribucion' && r.nivel === 'pronto' && /de fábrica/.test(r.texto)));
+  fa.km_ultima = 61000; n1 = (await app.inicio(U)).autos.find(x => x.id === nv.id);
+  assert.equal(n1.mant.distribucion.estado, 'nose', 'pasó los 60.000 sin dato: ya no se da por original'); assert.ok(n1.recs.some(r => r.tipo === 'distribucion' && r.nivel === 'ya'));
+  fa.km_ultima = kmAntes;
+  await app.archivarAuto(U, nv.id, 'vendido').catch(() => {});
+  ok('correa de fábrica: a un auto nuevo no se le pregunta ni se lo manda a revisar');
+}
 assert.equal(rr.cubiertas.accion, 'revisar'); assert.ok(/gomería/.test(rr.cubiertas.texto));
 assert.equal((await app.casoService(U, cr.id)).id && (await app.verCaso(U, (await app.casoService(U, cr.id)).id)).titulo, 'Service de los 30.000 km');
 ok('"no sé": service con el km de hoy, distribución suave con pocos km, cubiertas → gomería');
@@ -917,5 +941,63 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   const cz = dbf.T.casos.filter(c => c.vence).at(-1);
   assert.ok(cz && app.esDiaHabil(new Date(cz.vence).getTime()), 'un pedido nunca cierra en sábado, domingo ni feriado');
   ok('plazo: 48 horas hábiles, sin sábados, domingos ni feriados'); }
+
+// ===== Patente: cargada a mano, "ya la pagué", débito automático y el mail 5 días antes =====
+{ const P = 'patente@x.com', enDias = n => new Date(Date.now() - 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  let d = await app.agregarAuto(P, { marca: 'Toyota', modelo: 'Etios', anio: '2018', patente: 'AC333DD', km: 90000 });
+  const id = d.autos.at(-1).id, fila = () => dbf.T.autos.find(x => x.id === id), ver = async () => (await app.inicio(P)).autos.find(x => x.id === id).imp;
+  assert.equal((await ver()).ok, true); assert.equal((await ver()).cuota, null, 'sin radicación no hay nada que avisar');
+  await app.guardarRadicacion(P, { autoId: id, radicacion: 'otro' });
+  assert.equal((await ver()).modo, 'otro');
+  await tiraAviso(app.patentePagada(P, id), 'no hay cuota para marcar');
+  await tiraAviso(app.patenteMano(P, id, { prox: enDias(4), cada: 5 }), 'cada cuánto: solo 1, 2, 3, 6 o 12');
+  await tiraAviso(app.patenteMano(P, id, { prox: 'mañana', cada: 2 }), 'fecha mal');
+  await tiraAviso(app.patenteMano(P, id, { prox: enDias(800), cada: 2 }), 'fecha demasiado lejos');
+  d = await app.patenteMano(P, id, { prox: enDias(4), cada: 2 });
+  let imp = d.autos.find(x => x.id === id).imp;
+  assert.equal(imp.modo, 'mano'); assert.equal(imp.cuota.vence, enDias(4)); assert.equal(imp.cuota.dias, 4); assert.equal(imp.cada, 2); assert.equal(imp.avisar, true);
+  // El mail sale una sola vez por cuota
+  let m0 = enviados.mails.length; await app.avisos();
+  let mp = enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject));
+  assert.equal(mp.length, 1); assert.ok(/vence en 4 días/.test(mp[0].subject) && /Etios/.test(mp[0].subject)); assert.deepEqual([].concat(mp[0].to), [P]);
+  assert.ok(/Tu auto al día, siempre\./.test(mp[0].text) && !/agip|arba/i.test(mp[0].text), 'fuera de Capital y Provincia no se manda link de pago');
+  m0 = enviados.mails.length; await app.avisos();
+  assert.equal(enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject)).length, 0, 'no se repite');
+  // "Ya la pagué": pasa a la cuota siguiente (dos meses después) y no avisa hasta que se acerque
+  d = await app.patentePagada(P, id); imp = d.autos.find(x => x.id === id).imp;
+  assert.ok(imp.cuota.dias > 50 && imp.cuota.dias < 70, 'la próxima es a los dos meses'); assert.equal(fila().patente_paga_hasta, enDias(4));
+  m0 = enviados.mails.length; await app.avisos();
+  assert.equal(enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject)).length, 0);
+  // Débito automático: no se le avisa aunque esté por vencer; y se puede volver a prender
+  d = await app.patenteMano(P, id, { prox: enDias(2), cada: 12 });
+  d = await app.patenteAviso(P, id, false); imp = d.autos.find(x => x.id === id).imp;
+  assert.equal(imp.avisar, false); assert.equal(imp.cuota.dias, 2, 'la fecha se sigue mostrando');
+  m0 = enviados.mails.length; await app.avisos();
+  assert.equal(enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject)).length, 0, 'con débito automático no se manda nada');
+  d = await app.patenteAviso(P, id, true);
+  m0 = enviados.mails.length; await app.avisos();
+  mp = enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject));
+  assert.equal(mp.length, 1); assert.ok(/^La patente de tu /.test(mp[0].subject), 'una sola vez por año: sin número de cuota');
+  // En Provincia el mail lleva el link oficial y la patente
+  await app.guardarRadicacion(P, { autoId: id, radicacion: 'provincia' });
+  d = await app.patenteMano(P, id, { prox: enDias(1), cada: 1 });
+  m0 = enviados.mails.length; await app.avisos();
+  mp = enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject));
+  assert.equal(mp.length, 1); assert.ok(/vence mañana/.test(mp[0].subject) && /app\.arba\.gov\.ar/.test(mp[0].text) && /AC333DD/.test(mp[0].text));
+  // Borrar lo cargado a mano
+  d = await app.patenteMano(P, id, { cada: 0 }); imp = d.autos.find(x => x.id === id).imp;
+  assert.equal(imp.cuota, null); assert.notEqual(imp.modo, 'mano');
+  // Un auto vendido no recibe avisos
+  await app.patenteMano(P, id, { prox: enDias(3), cada: 2 });
+  fila().estado = 'vendido'; fila().archivado_en = new Date().toISOString();
+  m0 = enviados.mails.length; await app.avisos();
+  assert.equal(enviados.mails.slice(m0).filter(m => /patente/i.test(m.subject)).length, 0);
+  assert.equal((await app.inicio(P)).archivados.length >= 0, true);
+  // Mientras no se corra el SQL nuevo, todo sigue como antes
+  const f2 = { ...fila(), id: 'sin-sql', estado: 'activo', archivado_en: null }; delete f2.patente_aviso; dbf.T.autos.push(f2); dbf.T.auto_usuarios.push({ auto_id: 'sin-sql', email: P });
+  assert.equal((await app.inicio(P)).autos.find(x => x.id === 'sin-sql').imp.ok, false);
+  await tiraAviso(app.patentePagada(P, 'sin-sql'), 'sin las columnas: aviso amable');
+  dbf.T.autos = dbf.T.autos.filter(x => x.id !== 'sin-sql'); dbf.T.auto_usuarios = dbf.T.auto_usuarios.filter(x => x.auto_id !== 'sin-sql');
+  ok('patente: a mano, ya la pagué, débito automático y un solo mail 5 días antes'); }
 
 console.log('\nTodo OK · llamadas a la IA: ' + iaLlamadas + ' · mails: ' + enviados.mails.length + ' · WhatsApp: ' + enviados.wa.length);

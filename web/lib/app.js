@@ -159,7 +159,9 @@ const BASE_INFI = 'Sos Fini, la asistente de la app de Autoinfinity (Argentina),
   'o dejar en consignación un auto, NUNCA digas que no vendemos autos: respondé en "pregunta" recomendándole con gusto la agencia Autoinfinity, en dos o tres frases ' +
   '(que nos escriba por WhatsApp y que mire los autos en la web; los botones se los mostramos nosotros, no escribas números ni links), con "agencia": true y sin opciones. ' +
   'Si te pide que le recomiendes otra agencia o concesionaria, contestá con humor y cariño, nunca recomiendes a otra: algo como "¿Otra agencia? ¡Si Autoinfinity es la número 1 del mundo! 😄", ' +
-  'y contale que estando en cualquier lugar del país igual nos puede comprar o vender, que tenemos muchos clientes del interior; también con "agencia": true. ';
+  'y contale que estando en cualquier lugar del país igual nos puede comprar o vender, que tenemos muchos clientes del interior; también con "agencia": true. ' +
+  'La correa de distribución se cambia en general a los 60.000 km o a los 5 años, lo que pase primero (algunos motores aguantan más): a un auto que tiene menos que eso ' +
+  'no lo mandes a revisar ni a cambiar la correa, salvo que lo que cuenta apunte claramente ahí. ';
 // Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
 const GUIA_COTIZABLE = ' "cotizable": poné true SOLO si el trabajo está definido y un taller puede dar un precio por mensaje sin ver el auto. ' +
   'Sí se cotiza: service (lo hacen los talleres oficiales), cambio de aceite y filtros (lubricentros), neumáticos, batería, pastillas o discos de freno, ' +
@@ -615,10 +617,21 @@ export async function guardarContacto(email, d) {
 
 // ================== AUTOS Y KILÓMETROS ==================
 // Estado de un mantenimiento fijo (service, distribución, cubiertas) según el último que se hizo
-function estadoMant(tipo, filas, est, tasa, ivAuto) {
+// Correa de fábrica: si nunca se anotó un cambio y el auto todavía no llegó ni a los km ni a los años del intervalo (60.000 km o 5 años,
+// o lo que diga la ficha del motor), sigue con la original y no hay nada que preguntar ni revisar. Del auto solo sabemos el año: se toma la mitad.
+function correaOriginal(a, est, iv) {
+  const anio = Number(a && a.anio);
+  if (!(anio > 1980)) return null;
+  const nacio = anio + '-07-01';
+  const edadMeses = (Date.now() - new Date(nacio + 'T12:00:00Z')) / 864e5 / 30.44;
+  return est < iv.km && edadMeses < iv.meses ? nacio : null;
+}
+function estadoMant(tipo, filas, est, tasa, ivAuto, a) {
   let iv = (ivAuto && ivAuto[tipo]) || INTERVALOS[tipo];
   const mias = filas.filter(r => r.tipo === tipo);
-  const ult = mias.filter(r => r.fecha).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)) || String(y.creado || '').localeCompare(String(x.creado || '')) || (y.km || 0) - (x.km || 0))[0];
+  let ult = mias.filter(r => r.fecha).sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)) || String(y.creado || '').localeCompare(String(x.creado || '')) || (y.km || 0) - (x.km || 0))[0];
+  let original = false;
+  if (!ult && tipo === 'distribucion') { const n = correaOriginal(a, est, iv); if (n) { ult = { fecha: n, km: 0 }; original = true; } }
   if (!ult) return { tipo, estado: mias.length ? 'nose' : 'sinDato', ivKm: iv.km, ivMeses: iv.meses };
   // Neumáticos cambiados en parte ("solo los 2 de adelante; los otros: pronto / bien / no sé"): el aviso se guía por los más gastados
   const par = tipo === 'cubiertas' ? PARCIAL_RE.exec(ult.nota || '') : null;
@@ -639,7 +652,8 @@ function estadoMant(tipo, filas, est, tasa, ivAuto) {
   // En una revisión de cubiertas se guarda cuáles hay que cambiar (las 4, las 2 de adelante, una, la de auxilio)
   const mc = rev && !par ? /^Revisión: cambiar ([^(]+?)(?: \(|$)/.exec(ult.nota || '') : null;
   return { tipo, estado: vencido ? 'vencido' : pronto ? 'pronto' : 'ok', revision: rev, cuales: par ? (OTROS_NEUM[par[1]] || 'los otros neumáticos') : mc ? mc[1].trim() : '',
-    parcial: par ? par[1] : '', ultimaFecha: fd(ult.fecha + 'T12:00:00Z'), ultimoKm: ult.km,
+    parcial: par ? par[1] : '', ultimaFecha: original ? null : fd(ult.fecha + 'T12:00:00Z'), ultimoKm: original ? null : ult.km,
+    original, cambioAnio: original && proxFecha ? proxFecha.getUTCFullYear() : null,
     proximoKm, proximaFecha: proxFecha ? fd(proxFecha) : null, faltanKm, faltanDias, ivKm: iv.km, ivMeses: iv.meses };
 }
 // Neumáticos cambiados en parte. Se guarda en la nota: "Cambio de los 2 neumáticos de adelante; los otros: pronto"
@@ -656,9 +670,9 @@ function recomendaciones(a, ms, est) {
   else if (s.estado === 'pronto') r.push({ tipo: 'service', nivel: 'pronto', texto: 'Se acerca el service de tu ' + auto + '. Podés pedir presupuestos desde ya.' });
   if (a.distribucion === 'correa') {
     if (d.estado === 'nose' && est >= d.ivKm) r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'Tu auto tiene unos ' + fmtKm(est) + ' km y no sabemos si alguna vez se cambió la distribución. Conviene hacerla ahora: en estos días o este mes, sin dejar pasar el tiempo. Si la correa se corta, se rompe el motor.' });
-    else if (d.estado === 'nose') r.push({ tipo: 'distribucion', nivel: 'suave', texto: 'No sabemos cuándo cambiaste la distribución. En autos con correa es clave: hacela revisar cuando puedas.' });
+    else if (d.estado === 'nose') r.push({ tipo: 'distribucion', nivel: 'suave', texto: 'No sabemos cuándo cambiaste la distribución. La correa se cambia cada ' + txtIntervalo(d) + ', lo que pase primero: aunque el auto tenga pocos km, también se vence por los años. Hacela revisar cuando puedas.' });
     else if (d.estado === 'vencido') r.push({ tipo: 'distribucion', nivel: 'ya', texto: 'La distribución ya cumplió su vida útil (' + txtIntervalo(d) + '). Si la correa se corta, se rompe el motor: conviene cambiarla pronto.' });
-    else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (' + txtIntervalo(d) + '). Es el service más importante: no lo dejes pasar.' });
+    else if (d.estado === 'pronto') r.push({ tipo: 'distribucion', nivel: 'pronto', texto: 'Se acerca el cambio de distribución (' + (d.original ? 'la correa de fábrica se cambia a los ' : 'cada ') + txtIntervalo(d) + ', lo que pase primero). Es el service más importante: no lo dejes pasar.' });
   }
   if (c.estado === 'nose' && c.parcial) r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'Cambiaste ' + c.parcial + ' el ' + c.ultimaFecha + '. De ' + c.cuales + ' no sabemos cómo están: pasá por una gomería para que los revisen y te digan cuándo cambiarlos, y cargalo acá.' });
   else if (c.estado === 'nose') r.push({ tipo: 'cubiertas', accion: 'revisar', nivel: 'suave', texto: 'No sabemos cuándo cambiaste los neumáticos. Pasá por una gomería para que los revisen y te digan cuándo conviene cambiarlos, y cargalo acá.' });
@@ -681,7 +695,7 @@ function calcular(a, filas) {
   const cadaKm = (Date.now() - new Date(a.fecha_primera)) / 864e5 < 60 ? 15 : 60;
   const ms = {};
   const ivAuto = intervalosAuto(a._ficha);
-  MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa, ivAuto); });
+  MANT_TIPOS.forEach(t => { ms[t] = estadoMant(t, filas, est, tasa, ivAuto, a); });
   // Service: si sabemos cuál fue el último, el próximo es 10.000 km o 1 año después; si no, el siguiente múltiplo de 10.000
   const conDato = ms.service.proximoKm != null;
   // "No sé": se recomienda hacerlo ahora, con el kilometraje de hoy (redondeado al millar)
@@ -1864,7 +1878,7 @@ export async function avisos() {
           if (error) { console.error('aviso_mant (falta correr el SQL nuevo)', error.message); break; }
           if (t === 'distribucion') {
             asunto = 'Se acerca el cambio de distribución de tu ' + auto;
-            texto = 'Hola! Tu ' + auto + ' está llegando al cambio de distribución (cada 60.000 km o 5 años, lo que primero se cumpla). Es el service más importante: ' +
+            texto = 'Hola! Tu ' + auto + ' está llegando al cambio de distribución (' + (m.original ? 'la correa de fábrica se cambia a los ' : 'cada ') + txtIntervalo(m) + ', lo que primero se cumpla). Es el service más importante: ' +
               'si la correa se corta, se rompe el motor. Desde la app te conseguimos presupuestos de talleres cerca: ' + appUrl();
           } else {
             asunto = 'Se acerca el cambio de neumáticos de tu ' + auto;

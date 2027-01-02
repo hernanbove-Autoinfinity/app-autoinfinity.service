@@ -183,6 +183,11 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .nota-ag .i{flex:none;margin:1px 0 0;width:18px;height:18px}
 .nota-ag b{color:var(--tx);font-weight:650}
 .agenda{margin:2px 0 10px;padding:11px 14px;font-size:15px}
+.pat-cuota{display:flex;flex-direction:column;gap:2px;margin:2px 0 12px;padding:12px 14px;border-radius:14px;background:var(--in);border:1px solid var(--ln)}
+.pat-cuota b{font-size:16px;font-weight:650}
+.pat-cuota span{font-size:14.5px;color:var(--mu)}
+.pat-cuota.rojo span{color:var(--rojo);font-weight:600}
+.pat-cuota.naranja span{color:var(--tx);font-weight:600}
 .pasos{margin:0;padding-left:20px;color:var(--tx);font-size:15px;line-height:1.45}
 .pasos li{margin:0 0 7px}
 .pasos li::marker{color:var(--mu)}
@@ -509,6 +514,8 @@ function datosFaltantes() {
   if (ac && ac.arreglo) L.push({ ic: ico('wrench'), tarea: true, nivel: 'naranja', t: '¿Hay que arreglar el auto después del accidente?', sub: 'Fini te consigue presupuestos', f: `formArreglo()` });
   D.autos.forEach(a => {
     const n = D.autos.length > 1 ? ' · ' + esc(a.marca) + ' ' + esc(a.modelo) : '', m = a.mant || {};
+    const cp = cuotaPat(a);
+    if (cp && a.imp.avisar && cp.dias <= 10) L.push({ ic: ico('card'), tarea: true, nivel: cp.dias <= 3 ? 'rojo' : 'naranja', t: 'Pagar ' + nombreCuota(cp).toLowerCase() + n, sub: venceEn(cp.dias) + ' · ' + fechaVenc(cp.vence), f: `formPatente('${a.id}')` });
     // Orden: primero lo que hace que la app avise (mantenimiento y vencimientos); después los datos que se usan de vez en cuando
     if (a.pedirLectura) L.push({ ic: ico('gauge'), t: 'Actualizar los kilómetros' + n, f: `formKm('${a.id}')` });
     const faltaMant = ['service', 'cubiertas'].concat(a.distribucion === 'cadena' ? [] : ['distribucion']).some(t => m[t] && m[t].estado === 'sinDato');
@@ -611,7 +618,7 @@ function heroAuto(a) {
     <div class="cu">
       <div class="fila"><span class="nom">${nombreAuto(a)}</span>${patente(a.patente)}</div>
       ${odometro(a.kmEstimado)}
-      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span><button type="button" class="ver" onclick="verDatosAuto('${a.id}')">Datos del auto${ico('chev')}</button></div>
+      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}${a.diasSinCargar} días sin cargar los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span><button type="button" class="ver" onclick="verDatosAuto('${a.id}')">Datos del auto${ico('chev')}</button></div>
     </div></div>`;
 }
 // Un renglón del semáforo. nivel: rojo (hay que hacer algo ya), naranja (algo en marcha o próximo), verde (todo bien), gris (sin dato)
@@ -635,6 +642,7 @@ function lineaMant(a, tipo) {
   if (m.estado === 'sinDato' || !m.estado) return ['gris', 'No sabemos cuándo fue · contanos'];
   const cuando = m.proximoKm != null ? 'a los ' + fmt(m.proximoKm) + ' km' : m.proximaFecha ? 'el ' + m.proximaFecha : '';
   if (m.estado === 'pronto') return ['naranja', 'Se acerca · ' + (m.faltanKm != null && m.faltanKm > 0 ? 'faltan ' + fmt(m.faltanKm) + ' km' : 'unos ' + m.faltanDias + ' días')];
+  if (m.original) return ['verde', 'Al día · toca ' + cuando];
   return ['verde', 'Al día · próximo ' + cuando];
 }
 const MANT_ROWS = [['service', ico('wrench'), 'Service'], ['distribucion', ico('gear'), 'Distribución'], ['cubiertas', ico('tire'), 'Neumáticos']];
@@ -652,7 +660,8 @@ function semaforo() {
   if (mNivel === 'verde') { const a0 = D.autos[0]; mTexto = 'Todo al día' + (D.autos.length === 1 && a0.mant.service.proximoKm != null ? ' · próximo service a los ' + fmt(a0.mant.service.proximoKm) + ' km' : ''); }
   // Vencimientos: el más próximo entre VTV, seguro y licencia
   const vs = [];
-  D.autos.forEach(a => { if (a.vtvDias != null) vs.push([a.vtvDias, conAuto(a, 'VTV'), 30, 60]); if (a.seguroDias != null) vs.push([a.seguroDias, conAuto(a, 'Seguro'), 7, 30]); });
+  D.autos.forEach(a => { if (a.vtvDias != null) vs.push([a.vtvDias, conAuto(a, 'VTV'), 30, 60]); if (a.seguroDias != null) vs.push([a.seguroDias, conAuto(a, 'Seguro'), 7, 30]);
+    const c = cuotaPat(a); if (c && a.imp.avisar) vs.push([c.dias, conAuto(a, 'Patente'), 3, 10]); });
   if (D.perfil.licenciaDias != null) vs.push([D.perfil.licenciaDias, 'Licencia', 30, 60]);
   vs.sort((x, y) => x[0] - y[0]);
   let vNivel = 'gris', vTexto = 'Cargá la VTV, el seguro y la licencia';
@@ -948,10 +957,11 @@ function detalleMant(id, tipo) {
   const [n, txt] = lineaMant(a, tipo);
   let h = `<h2>${NOM_MANT_LARGO[tipo]} · ${esc(a.modelo)}</h2>`;
   h += rec ? `<div class="${n === 'rojo' ? 'alerta' : 'aviso'}" style="margin:0 0 12px">${esc(rec.texto)}</div>` : `<p>${esc(txt)}${m.ultimaFecha ? '<br><span class="mu">Último: ' + esc(m.ultimaFecha) + (m.ultimoKm != null ? ' · ' + fmt(m.ultimoKm) + ' km' : '') + '</span>' : ''}</p>`;
+  if (m.original) h += `<p class="mu" style="margin-top:-6px">Tu auto todavía tiene la distribución de fábrica. ${a.distribucion === 'correa' ? 'La correa' : 'Si es a correa,'} se cambia a los ${fmt(m.ivKm)} km o a los ${m.ivMeses % 12 ? m.ivMeses + ' meses' : m.ivMeses / 12 + ' años'}${m.cambioAnio ? ' (en ' + m.cambioAnio + ')' : ''}, lo que pase primero. Te avisamos cuando se acerque.</p>`;
   h += `<div class="menu">`;
   if (tipo === 'cubiertas' && (m.estado === 'nose' || m.estado === 'sinDato' || !m.estado)) h += `<button class="p" onclick="gomerias('${id}',this)">Ver gomerías cerca</button><button class="s" onclick="formRevision('${id}')">Cargar lo que me dijeron en la gomería</button>`;
   else {
-    h += `<button class="p" onclick="cotizarMant('${id}','${tipo}',this)">Pedir presupuestos</button>`;
+    if (!(m.original && m.estado === 'ok')) h += `<button class="p" onclick="cotizarMant('${id}','${tipo}',this)">Pedir presupuestos</button>`;
     if (tipo === 'cubiertas') h += `<button class="s" onclick="formRevision('${id}')">Cargar lo que me dijeron en la gomería</button>`;
   }
   h += `<button class="s" onclick="BIT_AUTO='${id}';formBitacora('${tipo}')">${ico('check-circle')}Ya lo hice: anotarlo</button>
@@ -996,7 +1006,7 @@ function verVencimientos() {
     h += `<div class="sem">${D.autos.length > 1 ? `<div class="cab">${esc(a.marca)} ${esc(a.modelo)}${a.patente ? ' · ' + esc(a.patente) : ''}</div>` : ''}` +
       semRow(ico('doc'), nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `menuVtv('${a.id}')`) +
       semRow(ico('shield'), nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
-      semRow(ico('card'), 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) + `</div>`;
+      semRow(ico('card'), nivelPat(a), 'Patente', textoPat(a), `formPatente('${a.id}')`) + `</div>`;
   });
   h += `<div class="sem">` + semRow(ico('idcard'), nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `menuLicencia()`) + `</div>`;
   view(h);
@@ -1230,24 +1240,75 @@ const URL_PATENTE = {
   capital: ['AGIP (Ciudad de Buenos Aires)', 'https://lb.agip.gob.ar/ConsultaPat/'],
   provincia: ['ARBA (Provincia de Buenos Aires)', 'https://app.arba.gov.ar/AvisoDeudas/?imp=1']
 };
+// La próxima cuota de la patente de un auto (si la app la sabe) y cómo nombrarla
+const cuotaPat = a => a.imp && a.imp.ok && a.imp.cuota ? a.imp.cuota : null;
+const nombreCuota = c => c.n ? 'La cuota ' + c.n + (c.total ? ' de ' + c.total : '') + ' de la patente' : 'La patente';
+const venceEn = d => d < 0 ? 'Venció hace ' + (-d) + (d === -1 ? ' día' : ' días') : d === 0 ? 'Vence hoy' : d === 1 ? 'Vence mañana' : 'Vence en ' + d + ' días';
+const nivelPat = a => { const c = cuotaPat(a); return !c ? 'gris' : !a.imp.avisar ? 'verde' : c.dias <= 3 ? 'rojo' : c.dias <= 10 ? 'naranja' : 'verde'; };
+function textoPat(a) {
+  const lugar = a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '', c = cuotaPat(a);
+  if (c) return (c.n ? 'Cuota ' + c.n + (c.total ? ' de ' + c.total : '') + ' · ' : '') + fechaVenc(c.vence) + ' · ' + venceEn(c.dias).toLowerCase() + (a.imp.avisar ? '' : ' · sin avisos');
+  return lugar + 'Ver deuda y pagar';
+}
+const PAT_CADA = [[1, 'Todos los meses'], [2, 'Cada dos meses'], [3, 'Cada tres meses'], [6, 'Cada seis meses'], [12, 'Una vez por año']];
 function formPatente(autoId) {
-  const a = D.autos.find(x => x.id === autoId), u = URL_PATENTE[a.radicacion];
-  if (u) {
-    abrir(`<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>
-      <p>Tu patente es <b>${esc(a.patente || '(sin cargar)')}</b>. Con ese número consultás la deuda y sacás la boleta para pagar en el sitio oficial de ${u[0]}.</p>
-      ${a.patente ? `<p class="mu" style="margin-top:-4px">Al tocar el botón te copiamos la patente: en la página tocá el casillero y elegí <b>Pegar</b>.</p>` : ''}
-      <a class="btn p" href="${u[1]}" target="_blank" rel="noopener" onclick="copiarSolo('${esc(a.patente || '')}')">Ver deuda y pagar</a>
-      <p class="mu" style="margin-top:12px">La app no puede saber si ya pagaste: confirmalo en el sitio oficial.</p>
-      <button class="s" onclick="radicacion('${autoId}','')">Cambiar dónde está radicado</button>`);
-    return;
+  const a = D.autos.find(x => x.id === autoId), u = URL_PATENTE[a.radicacion], imp = a.imp || {}, c = cuotaPat(a);
+  const tit = `<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>`;
+  if (!a.radicacion) {
+    return abrir(tit + `<p>¿Dónde está radicado el auto? (donde pagás la patente)</p>
+      <div class="err" id="me"></div>
+      <button class="p" onclick="radicacion('${autoId}','capital',this)">Capital (Ciudad de Buenos Aires)</button>
+      <button class="p" style="margin-top:10px" onclick="radicacion('${autoId}','provincia',this)">Provincia de Buenos Aires</button>
+      <button class="s" style="margin-top:10px" onclick="radicacion('${autoId}','otro',this)">Otro lugar o municipio</button>`);
   }
-  abrir(`<h2>Patente · ${esc(a.marca)} ${esc(a.modelo)}</h2>
-    <p>¿Dónde está radicado el auto? (donde pagás la patente)</p>
+  // Qué se sabe de la fecha
+  let fecha = '';
+  if (c) fecha = `<div class="pat-cuota ${nivelPat(a)}"><b>${esc(nombreCuota(c))}</b><span>${venceEn(c.dias)} · ${fechaVenc(c.vence)}</span></div>` +
+    (imp.avisar ? '' : `<p class="mu" style="margin-top:-4px">No te estamos avisando de la patente (por ejemplo, porque la tenés en débito automático).</p>`);
+  else if (imp.ok) {
+    const porque = imp.modo === 'municipio' ? 'En la Provincia, la patente de los autos de este año la cobra tu municipio, y cada municipio tiene sus fechas.'
+      : imp.modo === 'otro' ? 'Cada provincia y cada municipio tienen sus fechas.'
+      : imp.modo === 'faltaPatente' ? 'La fecha depende del último número de la patente, y este auto todavía no la tiene cargada.'
+      : 'Todavía no tenemos cargadas las fechas de este año de ' + (a.radicacion === 'capital' ? 'AGIP' : 'ARBA') + '. Apenas estén, te avisamos solos.';
+    fecha = `<p class="mu">${porque}${imp.modo === 'faltaPatente' ? '' : ' Si sabés cuándo vence, cargalo vos y te avisamos igual.'}</p>`;
+  }
+  const pagar = u ? `<a class="btn p" href="${u[1]}" target="_blank" rel="noopener" onclick="copiarSolo('${esc(a.patente || '')}')">Ver deuda y pagar</a>` : '';
+  abrir(tit + fecha +
+    (u ? `<p style="margin-bottom:6px">Con tu patente <b>${esc(a.patente || '(sin cargar)')}</b> consultás la deuda y sacás la boleta en el sitio oficial de ${u[0]}.</p>
+      ${a.patente ? `<p class="mu" style="margin-top:0">Al tocar el botón te la copiamos: en la página tocá el casillero y elegí <b>Pegar</b>.</p>` : ''}` : (c ? '' : `<p class="mu">Por ahora solo te llevamos al sitio de pago en Capital y Provincia. Consultá en la web de tu municipio o provincia.</p>`)) +
+    `<div class="err" id="me"></div>` + pagar +
+    (c && imp.avisar ? `<button class="s" style="margin-top:10px" onclick="run('patentePagada',['${autoId}'],d=>trasPatente(d,'${autoId}'),'me',this)">${ico('check')}Ya la pagué</button>` : '') +
+    (imp.ok && imp.modo === 'faltaPatente' ? `<button class="s" style="margin-top:10px" onclick="formUnDato('${autoId}','patente')">${ico('plate')}Cargar la patente</button>` : '') +
+    (imp.ok && ['mano', 'municipio', 'otro', 'sinFechas'].includes(imp.modo) ? `<button class="s" style="margin-top:10px" onclick="formPatenteMano('${autoId}')">${ico('calendar')}${imp.modo === 'mano' ? 'Cambiar cuándo vence' : 'Cargar yo cuándo vence'}</button>` : '') +
+    (imp.ok && (c || imp.avisar === false) ? `<button class="s" style="margin-top:10px" onclick="run('patenteAviso',['${autoId}',${imp.avisar ? 'false' : 'true'}],d=>trasPatente(d,'${autoId}'),'me',this)">${imp.avisar ? 'Tengo débito automático: no me avises' : 'Volver a avisarme'}</button>` : '') +
+    `<p class="mu" style="margin-top:12px">La app no puede saber si ya pagaste: confirmalo siempre en el sitio oficial.</p>
+    <p style="text-align:center;margin:6px 0 0"><button class="lk" onclick="radicacion('${autoId}','')">Cambiar dónde está radicado</button></p>`);
+}
+// Después de un cambio en la patente. Si venía de los pendientes, sigue con el próximo; si no, se repinta lo que quedó detrás (Vencimientos o el inicio) y vuelve a la hoja
+function trasPatente(d, autoId) {
+  if (SEGUIR_FALTAN) return setD(d);
+  ponerD(d);
+  if (PANT && PANT.k === 'Vencimientos') { const y = window.scrollY; verVencimientos(); window.scrollTo(0, y); } else REPINTAR_INICIO = true;
+  formPatente(autoId);
+}
+// Cargar a mano cuándo vence la patente (municipios, otras provincias, o mientras no esté el calendario oficial)
+function formPatenteMano(autoId) {
+  const a = D.autos.find(x => x.id === autoId), imp = a.imp || {}, c = cuotaPat(a), mano = imp.modo === 'mano';
+  abrir(`<h2>¿Cuándo vence la patente?</h2>
+    <p class="mu">${esc(a.marca)} ${esc(a.modelo)}. Poné el próximo vencimiento y cada cuánto se paga: te avisamos 5 días antes, todas las veces.</p>
+    <label>Próximo vencimiento</label>
+    <input id="pmf" type="date" value="${mano && c ? esc(c.vence) : ''}">
+    <label>¿Cada cuánto se paga?</label>
+    <div class="chips" id="pmc">${PAT_CADA.map(([n, t]) => `<button type="button" class="chip${(imp.cada || 0) === n ? ' on' : ''}" data-n="${n}" onclick="[...this.parentNode.children].forEach(x=>x.classList.toggle('on',x===this))">${t}</button>`).join('')}</div>
     <div class="err" id="me"></div>
-    <button class="p" onclick="radicacion('${autoId}','capital',this)">Capital (Ciudad de Buenos Aires)</button>
-    <button class="p" style="margin-top:10px" onclick="radicacion('${autoId}','provincia',this)">Provincia de Buenos Aires</button>
-    <button class="s" style="margin-top:10px" onclick="radicacion('${autoId}','otro',this)">Otro lugar o municipio</button>
-    ${a.radicacion === 'otro' ? '<p class="mu" style="margin-top:12px">Por ahora solo ayudamos con Capital y Provincia. Consultá en la web de tu municipio o provincia.</p>' : ''}`);
+    <button class="p" onclick="guardarPatenteMano('${autoId}',this)">Guardar</button>
+    ${mano ? `<button class="s" style="margin-top:10px" onclick="run('patenteMano',['${autoId}',{cada:0}],d=>trasPatente(d,'${autoId}'),'me',this)">Borrar lo que cargué</button>` : ''}`);
+}
+function guardarPatenteMano(autoId, b) {
+  const el = $('pmc').querySelector('.chip.on'), f = $('pmf').value;
+  if (!f) { $('me').textContent = 'Poné la fecha del próximo vencimiento'; return; }
+  if (!el) { $('me').textContent = 'Elegí cada cuánto se paga'; return; }
+  run('patenteMano', [autoId, { prox: f, cada: Number(el.dataset.n) }], d => trasPatente(d, autoId), 'me', b);
 }
 function radicacion(autoId, r, b, para) {
   run('guardarRadicacion', [{ autoId, radicacion: r }], d => { const seguir = SEGUIR_FALTAN; setD(d); if (seguir) return; if (para === 'vtv') formTurnoVtv(autoId); else formPatente(autoId); }, 'me', b);
@@ -1480,7 +1541,7 @@ function pintarPreguntas(id, dist) {
   abrir(`<h2>Mantenimiento de tu ${esc(a.marca || 'auto')}</h2>
     <p class="mu">Contanos cuándo hiciste cada cosa y te ayudamos a planificar el mantenimiento. Son 30 segundos. Si no sabés, tocá "No sé" y te decimos qué conviene.</p>
     ${filaMant('service', ico('wrench') + 'Último service o cambio de aceite')}
-    ${dist === 'cadena' ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
+    ${dist === 'cadena' || ((a.mant || {}).distribucion || {}).original ? '' : (dist === 'no_se' ? `<label>¿Tu auto tiene correa o cadena de distribución?</label>
       <select id="pm-dist"><option value="no_se">No sé</option><option value="correa">Correa</option><option value="cadena">Cadena</option></select>
       <p class="mu">Solo si tiene correa te preguntamos la distribución: completá abajo.</p>` : '') +
       filaMant('distribucion', ico('gear') + 'Último cambio de distribución (correa)')}
@@ -2081,14 +2142,17 @@ function anotarDesdeInicio(autoId) {
   }
   BIT_AUTO = autoId || D.autos[0].id; formBitacora();
 }
+// El ejemplo del detalle cambia según lo que se anota
+const BT_EJ = { '': 'Detalle', service: 'Detalle (ej: solo aceite, aceite y filtros, o service completo)', distribucion: 'Detalle (ej: solo la correa, o también poly-V y bomba de agua)',
+  cubiertas: 'Detalle (ej: los 4, solo los 2 de adelante, o solo 1)', otro: 'Detalle (ej: cambié las pastillas de freno)' };
 function formBitacora(tipo) {
   BT_FOTO = null;
   const au = D.autos.find(x => x.id === BIT_AUTO);
   abrir(`<h2>Anotar en la bitácora</h2>
     ${au ? `<p class="mu">${esc(au.marca)} ${esc(au.modelo)} ${esc(au.anio)}</p>` : ''}
     <label>¿Qué le hiciste?</label>
-    <select id="bt-t"><option value="otro">Otra cosa (frenos, batería, arreglo…)</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de neumáticos</option></select>
-    <textarea id="bt-n" rows="2" placeholder="Detalle (ej: cambié las pastillas de freno)"></textarea>
+    <select id="bt-t" onchange="$('bt-n').placeholder=BT_EJ[this.value]||BT_EJ['']"><option value="" disabled selected>Elegí una opción</option><option value="service">Service</option><option value="distribucion">Cambio de distribución</option><option value="cubiertas">Cambio de neumáticos</option><option value="otro">Otra cosa (frenos, batería, arreglo…)</option></select>
+    <textarea id="bt-n" rows="2" placeholder="${BT_EJ['']}"></textarea>
     <input id="bt-w" placeholder="¿Dónde lo hiciste? Taller (opcional)" maxlength="80">
     <label>¿Cuándo?</label>
     <input id="bt-f" type="date" value="${new Date().toLocaleDateString('en-CA')}" max="${new Date().toLocaleDateString('en-CA')}">
@@ -2097,7 +2161,7 @@ function formBitacora(tipo) {
     <p class="mu">Service, distribución y neumáticos reinician el contador para avisarte cuándo toca el próximo. El comprobante es privado: solo lo ves vos.</p>
     <div class="err" id="me"></div>
     <button class="p" onclick="guardarBit(this)">Guardar</button>`);
-  if (tipo && $('bt-t').querySelector('option[value="' + tipo + '"]')) $('bt-t').value = tipo;
+  if (tipo && $('bt-t').querySelector('option[value="' + tipo + '"]')) { $('bt-t').value = tipo; $('bt-n').placeholder = BT_EJ[tipo]; }
 }
 async function fotoComp(inp) {
   const fl = inp.files[0]; if (!fl) return;
@@ -2105,6 +2169,7 @@ async function fotoComp(inp) {
   catch (e) { $('me').textContent = e.message; }
 }
 function guardarBit(b) {
+  if (!$('bt-t').value) { $('me').textContent = 'Elegí qué le hiciste'; return; }
   run('agregarBitacora', [BIT_AUTO, { tipo: $('bt-t').value, nota: $('bt-n').value.trim(), fecha: $('bt-f').value, km: nm($('bt-k').value), taller: $('bt-w').value.trim(), foto: BT_FOTO }],
     lista => { cerrar(); pintarHistorial(lista, BIT_AUTO); }, 'me', b);
 }
