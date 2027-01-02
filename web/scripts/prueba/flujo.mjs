@@ -880,6 +880,22 @@ delete process.env.SEGURO_BROKER_EMAIL; ok('seguro: vigencia con aviso a 7 días
   assert.ok(r3.agencia && r3.agencia.whatsapp.startsWith('https://wa.me/5491112345678') && /autoinfinity\.com\.ar/.test(r3.agencia.web), 'botones de la agencia');
   assert.ok(!r3.caso, 'no se crea un pedido');
   assert.ok(enviados.mails.slice(m0).some(m => /comprar o vender/.test(m.subject) && m.text.includes(W)), 'a Hernán le llega el interesado');
+  assert.deepEqual(r3.agencia.canales.map(x => x.c), ['catalogo'], 'sin nada elegido: el catálogo'); assert.ok(/autoinfinity\.com\.ar\/autos-en-venta\/$/.test(r3.agencia.canales[0].url));
+  // Fini elige qué mostrar: Conecta y el mail de los viernes (lo que no existe se descarta, y no se repite)
+  infiIA = { pregunta: 'Podés anotarlo en Autoinfinity Conecta y seguir usándolo.', agencia: true, canales: ['conecta', 'mail', 'tiktok', 'conecta'] };
+  const m1 = enviados.mails.length, r4 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'quiero vender mi auto pero lo uso todos los días' }]);
+  assert.deepEqual(r4.agencia.canales.map(x => x.c), ['conecta', 'mail']);
+  assert.equal(r4.agencia.canales[0].url, 'https://www.autoinfinity.com.ar/conecta/');
+  assert.ok(r4.agencia.canales[1].url.startsWith('https://wa.me/5491112345678?text=') && decodeURIComponent(r4.agencia.canales[1].url).includes('mail de los viernes') && decodeURIComponent(r4.agencia.canales[1].url).includes('Mi mail es ' + W), 'el mail de los viernes se pide por WhatsApp, con su mail ya escrito');
+  assert.ok(enviados.mails.slice(m1).some(m => /Fini le mostró: WhatsApp, Autoinfinity Conecta, mail de los viernes/.test(m.text)), 'a Hernán le llega qué le recomendó Fini');
+  infiIA = { pregunta: 'Sí, estamos en Instagram.', agencia: true, canales: ['instagram'] };
+  const r5 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'tienen instagram?' }]);
+  assert.deepEqual(r5.agencia.canales, [{ c: 'instagram', url: 'https://www.instagram.com/autoinfinity.ar/' }]);
+  delete process.env.AGENCIA_WHATSAPP; infiIA = { pregunta: 'Sumate al mail.', agencia: true, canales: ['mail'] };
+  const r6 = await app.hablarInfi(W, id, 'infi', [{ rol: 'cliente', texto: 'avisame cuando entre algo' }]);
+  assert.deepEqual(r6.agencia.canales, [], 'sin el WhatsApp de la agencia cargado no hay cómo pedir el mail: no se muestra un botón roto');
+  process.env.AGENCIA_WHATSAPP = '+54 9 11 1234-5678';
+  ok('Fini recomienda catálogo, mail de los viernes, Instagram y Conecta, y la app muestra esos botones');
   delete process.env.AGENCIA_WHATSAPP;
   infiIA = null;
   ok('Fini única: decide problema o presupuesto; pide fotos, se suben y le llegan al taller por un link firmado'); }

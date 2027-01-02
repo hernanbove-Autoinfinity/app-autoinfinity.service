@@ -135,10 +135,13 @@ const SERVICE_POR_GRUPO = 5;
 // ================== ESQUEMAS E INSTRUCCIONES DE INFI ==================
 const TXT = { type: 'string' };
 const LISTA = { type: 'array', items: { type: 'string' } };
+// Lo que la agencia tiene para ofrecer además del WhatsApp: Fini elige cuáles le sirven a esa persona y la app muestra los botones
+const CANALES_AGENCIA = ['catalogo', 'mail', 'instagram', 'conecta'];
+const CANALES_ESQ = { type: 'array', items: { type: 'string', enum: CANALES_AGENCIA } };
 const ESQ_PROBLEMA = { type: 'object', properties: {
   pregunta: TXT, opciones: LISTA, titulo: TXT, explicacion: TXT, seguridad: TXT, queHacer: TXT,
-  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT, agencia: { type: 'boolean' } } };
-const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT, agencia: { type: 'boolean' } } };
+  urgencia: { type: 'string', enum: ['alta', 'media', 'baja'] }, tipoTaller: { type: 'string', enum: RUBROS }, bomberos: { type: 'boolean' }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, resumenCliente: TXT, fotos: TXT, agencia: { type: 'boolean' }, canales: CANALES_ESQ } };
+const ESQ_PRESUPUESTO = { type: 'object', properties: { pregunta: TXT, opciones: LISTA, titulo: TXT, detalle: TXT, tipoTaller: { type: 'string', enum: RUBROS }, cotizable: { type: 'boolean' }, trabajoTaller: TXT, mantenimiento: { type: 'string', enum: ['', 'service', 'distribucion', 'cubiertas'] }, fotos: TXT, agencia: { type: 'boolean' }, canales: CANALES_ESQ } };
 // Fini única (botón del inicio): ella decide si es un problema (síntoma) o un presupuesto (trabajo que ya sabe)
 const ESQ_INFI = { type: 'object', properties: { ...ESQ_PROBLEMA.properties, detalle: TXT, mantenimiento: ESQ_PRESUPUESTO.properties.mantenimiento,
   clase: { type: 'string', enum: ['problema', 'presupuesto'] } } };
@@ -160,6 +163,14 @@ const BASE_INFI = 'Sos Fini, la asistente de la app de Autoinfinity (Argentina),
   '(que nos escriba por WhatsApp y que mire los autos en la web; los botones se los mostramos nosotros, no escribas números ni links), con "agencia": true y sin opciones. ' +
   'Si te pide que le recomiendes otra agencia o concesionaria, contestá con humor y cariño, nunca recomiendes a otra: algo como "¿Otra agencia? ¡Si Autoinfinity es la número 1 del mundo! 😄", ' +
   'y contale que estando en cualquier lugar del país igual nos puede comprar o vender, que tenemos muchos clientes del interior; también con "agencia": true. ' +
+  'La agencia además tiene cuatro cosas que podés recomendar cuando de verdad le sirvan a esa persona (una o dos, las que vengan al caso; no las enumeres todas ni las fuerces): ' +
+  '(1) el catálogo online: todos los autos en venta, con fotos y precio, siempre al día; para quien quiere comprar o mirar qué hay. ' +
+  '(2) el mail de los viernes: una vez por semana mandamos los autos que entraron esa semana; para quien busca auto sin apuro o quiere enterarse primero. ' +
+  '(3) Instagram (@autoinfinity.ar): ahí mostramos los autos y damos consejos. ' +
+  '(4) Autoinfinity Conecta, nuestra bolsa de autos: quien quiere vender su auto sin dejarlo en la agencia lo anota y lo sigue usando todos los días, y quien busca un auto que hoy no tenemos anota qué busca; ' +
+  'cuando hay coincidencia los conectamos nosotros y revisamos el auto. Anotarse es gratis; solo si la venta se concreta, el que vende paga una comisión. ' +
+  'Cuando recomiendes alguna, respondé en "pregunta", con "agencia": true, y poné en "canales" cuáles mostrar (catalogo, mail, instagram, conecta): los botones los mostramos nosotros, vos no escribas links. ' +
+  'Guía: quiere comprar → catalogo y mail; quiere vender pero sigue usando el auto → conecta; busca un auto puntual que no tenemos → conecta y mail; pregunta por redes o quiere ver cómo trabajamos → instagram. ' +
   'La correa de distribución se cambia en general a los 60.000 km o a los 5 años, lo que pase primero (algunos motores aguantan más): a un auto que tiene menos que eso ' +
   'no lo mandes a revisar ni a cambiar la correa, salvo que lo que cuenta apunte claramente ahí. ';
 // Qué se cotiza por mensaje y qué hay que llevar al taller para que lo vean
@@ -1290,8 +1301,9 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     const u = await q(db().from('usuarios').select('nombre').eq('email', email).maybeSingle()).catch(() => null);
     const dijo = charla.filter(m => m.rol === 'cliente').map(m => m.texto).filter(Boolean).slice(-3).join(' / ');
     await avisarAdmins('Interesado en comprar o vender un auto (desde Fini)',
-      (u && u.nombre ? u.nombre + ' · ' : '') + email + '\nSu auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\nLe dijo a Fini: ' + dijo).catch(e => console.error(e));
-    return { pregunta: r.pregunta, opciones: [], agencia: datosAgencia() };
+      (u && u.nombre ? u.nombre + ' · ' : '') + email + '\nSu auto: ' + lindo(a.marca + ' ' + a.modelo) + ' ' + a.anio + '\nLe dijo a Fini: ' + dijo +
+      '\nFini le mostró: WhatsApp' + datosAgencia(r.canales, email).canales.map(x => ', ' + NOMBRE_CANAL[x.c]).join('')).catch(e => console.error(e));
+    return { pregunta: r.pregunta, opciones: [], agencia: datosAgencia(r.canales, email) };
   }
   if (r.pregunta && preguntas < 2) return { pregunta: r.pregunta, opciones: r.opciones || [] };
   if (r.pregunta) r = await ia(MODELO_BUENO(), sis + ' NO PREGUNTES MÁS, respondé el resultado final con lo que tengas.', msgs, 1500, esq);
@@ -1319,11 +1331,19 @@ export async function hablarInfi(email, autoId, tipo, charla, foto) {
     fotos: ['service', 'distribucion'].includes(r.mantenimiento) ? '' : String(r.fotos || '').trim().slice(0, 200), nFotos: foto ? 1 : 0 } };
 }
 
-// Datos de la agencia para los botones (WhatsApp y web). Variables en Vercel: AGENCIA_WHATSAPP (ej 5491112345678) y AGENCIA_WEB.
-export function datosAgencia() {
+// Datos de la agencia para los botones. Variables en Vercel: AGENCIA_WHATSAPP (ej 5491112345678) y, solo si cambia la dirección del catálogo, AGENCIA_WEB.
+// canales: lo que Fini eligió mostrar (catalogo, mail, instagram, conecta). Sin nada elegido, va el catálogo.
+const NOMBRE_CANAL = { catalogo: 'catálogo', mail: 'mail de los viernes', instagram: 'Instagram', conecta: 'Autoinfinity Conecta' };
+export function datosAgencia(canales, email) {
   const wa = String(process.env.AGENCIA_WHATSAPP || '').replace(/\D/g, '');
-  return { whatsapp: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, vengo de la app de Autoinfinity. Quiero consultar por la compra o venta de un auto.') : '',
-    web: process.env.AGENCIA_WEB || 'https://www.autoinfinity.com.ar' };
+  const porWa = t => wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(t) : '';
+  const web = process.env.AGENCIA_WEB || 'https://www.autoinfinity.com.ar/autos-en-venta/';
+  const url = { catalogo: web, instagram: 'https://www.instagram.com/autoinfinity.ar/', conecta: 'https://www.autoinfinity.com.ar/conecta/',
+    // Al mail de los viernes se suma pidiéndolo por WhatsApp, con su mail ya escrito (lo manda la persona: no se anota a nadie sin que lo pida)
+    mail: porWa('Hola, vengo de la app de Autoinfinity. Quiero recibir el mail de los viernes con los autos que entran.' + (email ? ' Mi mail es ' + email : '')) };
+  const pedidos = [...new Set((Array.isArray(canales) ? canales : []).filter(c => CANALES_AGENCIA.includes(c)))];
+  return { whatsapp: porWa('Hola, vengo de la app de Autoinfinity. Quiero consultar por la compra o venta de un auto.'), web,
+    canales: (pedidos.length ? pedidos : ['catalogo']).filter(c => url[c]).map(c => ({ c, url: url[c] })) };
 }
 
 // ================== FOTOS PARA EL TALLER ==================

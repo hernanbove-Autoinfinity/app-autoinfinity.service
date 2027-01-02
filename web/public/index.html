@@ -188,6 +188,8 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .pat-cuota span{font-size:14.5px;color:var(--mu)}
 .pat-cuota.rojo span{color:var(--rojo);font-weight:600}
 .pat-cuota.naranja span{color:var(--tx);font-weight:600}
+.ag-bot{margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.ag-bot .btn{margin:0}
 .pasos{margin:0;padding-left:20px;color:var(--tx);font-size:15px;line-height:1.45}
 .pasos li{margin:0 0 7px}
 .pasos li::marker{color:var(--mu)}
@@ -1720,6 +1722,13 @@ function nuevoInfi(tipo, autoId, texto, intro) {
   INFI = { tipo, autoId: autoId || D.autos[0].id, charla: [], foto: null, fotoUrl: '', opciones: [], texto: texto || '', intro: intro || '' };
   pintarInfi();
 }
+// Botones de la agencia debajo de lo que dice Fini: WhatsApp siempre, y lo que ella eligió recomendar (catálogo, mail de los viernes, Instagram, Conecta)
+const CANAL_AG = { catalogo: ['car', 'Ver el catálogo de autos'], mail: ['mail', 'Recibir el mail de los viernes'], instagram: ['camera', 'Seguirnos en Instagram'], conecta: ['users', 'Conocer Autoinfinity Conecta'] };
+function botonesAgencia(ag) {
+  const cs = (ag.canales && ag.canales.length ? ag.canales : [{ c: 'catalogo', url: ag.web }]).filter(x => CANAL_AG[x.c] && x.url);
+  return `<div class="ag-bot">${ag.whatsapp ? `<a class="btn p" href="${esc(ag.whatsapp)}" target="_blank" rel="noopener">${ico('chat')}Escribir a Autoinfinity por WhatsApp</a>` : ''}` +
+    cs.map((x, i) => `<a class="btn ${ag.whatsapp || i ? 's' : 'p'}" href="${esc(x.url)}" target="_blank" rel="noopener">${ico(CANAL_AG[x.c][0])}${CANAL_AG[x.c][1]}</a>`).join('') + `</div>`;
+}
 function pintarInfi() {
   const titulo = INFI.tipo === 'infi' ? 'Fini' : INFI.tipo === 'problema' ? 'Tengo un problema' : 'Pedir presupuesto';
   const intro = INFI.intro ? INFI.intro : INFI.tipo === 'infi'
@@ -1736,8 +1745,7 @@ function pintarInfi() {
   h += `<div class="bub infi">${intro}</div>`;
   INFI.charla.forEach((m, i) => {
     h += `<div class="bub ${m.rol}">${i === 0 && INFI.fotoUrl ? `<img src="${INFI.fotoUrl}" class="foto">` : ''}${esc(m.texto)}</div>`;
-    if (m.agencia) h += `<div style="margin:0 0 12px">${m.agencia.whatsapp ? `<a class="btn p" href="${esc(m.agencia.whatsapp)}" target="_blank" rel="noopener">${ico('chat')}Escribir a Autoinfinity por WhatsApp</a>` : ''}
-      <a class="btn ${m.agencia.whatsapp ? 's' : 'p'}" href="${esc(m.agencia.web)}" target="_blank" rel="noopener">${ico('car')}Ver los autos de Autoinfinity</a></div>`;
+    if (m.agencia) h += botonesAgencia(m.agencia);
   });
   if (INFI.opciones.length) {
     h += `<div class="chips">` + INFI.opciones.map((o, i) => `<button class="chip" onclick="opcion(${i})">${esc(o)}</button>`).join('') + `</div>`;
