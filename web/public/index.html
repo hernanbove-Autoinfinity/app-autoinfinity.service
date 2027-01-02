@@ -679,6 +679,7 @@ function semaforo() {
     semRow(ico('wrench'), mNivel, 'Mantenimiento', mTexto, unoOElegir('verAuto')) +
     semRow(ico('calendar'), vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
     semRow(ico('shield'), sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
+    semRow(ico('semaforo'), '', 'Infracciones', 'Fijate si el auto tiene multas', unoOElegir('formInfracciones')) +
     semRow(ico('clipboard'), pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
     semRow(ico('alert'), '', 'Tuve un accidente', 'Seguro, policía, bomberos y ambulancia', 'verAccidente()') +
     `</div>`;
@@ -983,8 +984,7 @@ function verVencimientos() {
     h += `<div class="sem">${D.autos.length > 1 ? `<div class="cab">${esc(a.marca)} ${esc(a.modelo)}${a.patente ? ' · ' + esc(a.patente) : ''}</div>` : ''}` +
       semRow(ico('doc'), nivelDias(a.vtvDias, 30, 60), 'VTV', textoVencPlano(a.vtvDias, a.vtvVence), `menuVtv('${a.id}')`) +
       semRow(ico('shield'), nivelDias(a.seguroDias, 7, 30), 'Seguro', textoVencPlano(a.seguroDias, a.seguroVence) + (a.seguroPedido ? ' · cotizaciones' : ''), `menuSeguro('${a.id}')`) +
-      semRow(ico('card'), 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) +
-      semRow(ico('semaforo'), 'gris', 'Infracciones', 'Ver si tiene multas', `formInfracciones('${a.id}')`) + `</div>`;
+      semRow(ico('card'), 'gris', 'Patente', (a.radicacion === 'capital' ? 'Capital (AGIP) · ' : a.radicacion === 'provincia' ? 'Provincia (ARBA) · ' : '') + 'Ver deuda y pagar', `formPatente('${a.id}')`) + `</div>`;
   });
   h += `<div class="sem">` + semRow(ico('idcard'), nivelDias(D.perfil.licenciaDias, 30, 60), 'Licencia de conducir', textoVencPlano(D.perfil.licenciaDias, D.perfil.licenciaVence), `menuLicencia()`) + `</div>`;
   view(h);
