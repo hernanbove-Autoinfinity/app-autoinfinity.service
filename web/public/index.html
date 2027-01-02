@@ -176,6 +176,8 @@ button+.card,.btn+.card,.p+.sem{margin-top:12px}
 .yo-tx .mu{margin:0;overflow-wrap:anywhere}
 .yo-ay{font-size:13.5px;color:var(--mu);margin:5px 0 0}
 .lk{display:inline;width:auto;padding:0;background:none;border-radius:0;color:var(--tx);font-weight:600;text-decoration:underline;font-size:inherit}
+.hero .ver{display:inline-flex;align-items:center;flex:none;width:auto;margin:-6px 0;padding:6px 0 6px 12px;background:none;border-radius:8px;color:var(--panel-tx);font-weight:600;font-size:inherit;white-space:nowrap;box-shadow:none}
+.hero .ver .i{margin:0 -4px 0 2px;width:1.15em;height:1.15em;vertical-align:0}
 .pie .ava{width:28px;height:28px;margin:-3px 0;border-radius:50%;object-fit:cover;display:block}
 .nota-ag{display:flex;gap:8px;align-items:flex-start;margin:2px 0 10px;padding:10px 12px;border-radius:12px;background:var(--in);color:var(--mu);font-size:14px;line-height:1.35}
 .nota-ag .i{flex:none;margin:1px 0 0;width:18px;height:18px}
@@ -609,7 +611,7 @@ function heroAuto(a) {
     <div class="cu">
       <div class="fila"><span class="nom">${nombreAuto(a)}</span>${patente(a.patente)}</div>
       ${odometro(a.kmEstimado)}
-      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span></div>
+      <div class="fila pie2"><span>${a.pedirLectura ? `<span class="avi">${ico('alert')}Hace ${a.diasSinCargar} días que no cargás los km</span>` : 'Estimados, última carga ' + esc(a.ultimaLectura)}</span><button type="button" class="ver" onclick="verDatosAuto('${a.id}')">Datos del auto${ico('chev')}</button></div>
     </div></div>`;
 }
 // Un renglón del semáforo. nivel: rojo (hay que hacer algo ya), naranja (algo en marcha o próximo), verde (todo bien), gris (sin dato)
@@ -683,7 +685,6 @@ function semaforo() {
     semRow(ico('calendar'), vNivel, 'Vencimientos', vTexto, 'verVencimientos()') +
     semRow(ico('shield'), sNivel, 'Seguro', sTexto, unoOElegir('menuSeguro')) +
     semRow(ico('semaforo'), '', 'Infracciones', 'Fijate si el auto tiene multas', unoOElegir('formInfracciones')) +
-    semRow(ico('car'), '', 'Datos del auto', 'Foto, patente, compartir o vender', unoOElegir('verDatosAuto')) +
     semRow(ico('clipboard'), pNivel, 'Presupuestos', pTexto, D.activos.length ? 'verPedidos()' : "nuevoInfi('infi')") +
     semRow(ico('alert'), '', 'Tuve un accidente', 'Seguro, policía, bomberos y ambulancia', 'verAccidente()') +
     `</div>`;

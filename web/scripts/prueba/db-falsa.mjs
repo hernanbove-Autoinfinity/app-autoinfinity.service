@@ -5,7 +5,7 @@ const ahora = () => new Date().toISOString();
 const DEF = {
   usuarios: () => ({ nombre: '', mecanico_nombre: '', mecanico_tel: '', seguro_nombre: '', seguro_tel: '', contacto_nombre: '', contacto_tel: '', creado: ahora() }),
   accidentes: () => ({ id: crypto.randomUUID(), auto_id: null, estado: 'abierto', denuncia_hecha: null, arreglo_visto: null, creado: ahora() }),
-  autos: () => ({ id: crypto.randomUUID(), patente: '', distribucion: '', preguntas_hechas: null, aviso_mant: '', anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora(), estado: 'activo', archivado_en: null, motor: '', ficha_id: null }),
+  autos: () => ({ id: crypto.randomUUID(), patente_aviso: '', patente_paga_hasta: null, patente_prox: null, patente_cada: 0, aviso_patente: '', patente: '', distribucion: '', preguntas_hechas: null, aviso_mant: '', anio: '', direccion: '', lat: null, lng: null, fecha_primera: ahora(), fecha_ultima: ahora(), creado: ahora(), estado: 'activo', archivado_en: null, motor: '', ficha_id: null }),
   fichas: () => ({ id: crypto.randomUUID(), motor: '', anio_desde: null, anio_hasta: null, distribucion: 'no_se', dist_km: null, dist_meses: null, service_km: null, service_meses: null, nota: '', estado: 'revisar', fuente: 'ia', creado: ahora(), revisado_por: null, revisado_en: null }),
   traspasos: () => ({ id: crypto.randomUUID(), para_email: null, incluye: {}, estado: 'pendiente', nuevo_auto_id: null, creado: ahora(), aceptado_en: null }),
   auto_usuarios: () => ({ creado: ahora() }),

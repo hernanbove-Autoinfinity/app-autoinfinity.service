@@ -18,7 +18,7 @@ const PUBLICAS = {
 // Con sesión: el primer argumento (el mail) lo pone el servidor, nunca el celular.
 // Las de administración controlan adentro que el mail sea de un admin.
 const CON_SESION = [
-  'inicio', 'guardarPerfil', 'agregarAuto', 'cargarKm', 'leerTablero', 'compartir', 'dejarDeCompartir', 'subirFotoUsuario', 'quitarFotoUsuario', 'anotarAccidente', 'resolverAccidente', 'guardarContacto', 'empezar', 'hablarInfi', 'casoService',
+  'inicio', 'guardarPerfil', 'agregarAuto', 'cargarKm', 'leerTablero', 'compartir', 'dejarDeCompartir', 'subirFotoUsuario', 'quitarFotoUsuario', 'anotarAccidente', 'resolverAccidente', 'guardarContacto', 'empezar', 'patentePagada', 'patenteAviso', 'patenteMano', 'hablarInfi', 'casoService',
   'pedirCotizaciones', 'verTalleres', 'verCaso', 'elegirTaller', 'cortarCaso', 'modificarPedido', 'calificar', 'historial', 'enviarContacto',
   'panelAdmin', 'marcarEnvio', 'reenviarWhatsApp', 'cargarRespuesta', 'agregarTallerManual', 'marcarLista', 'marcarAvisado',
   'agregarZona', 'reclutarAhora', 'marcarInvitado', 'forzarInforme', 'panelDatos','borrarAuto','editarAuto','archivarAuto','activarAuto','crearTraspaso','cancelarTraspaso','verTraspaso','aceptarTraspaso','subirFotoAuto','quitarFotoAuto','guardarVencimiento','guardarRadicacion','pedirCotizacionSeguro','verCotizacionSeguro','subirCotizacionSeguro','releerCotizacionSeguro','verPdfSeguroAdmin','publicarCotizacionSeguro','pedirMasInfoSeguro','cambiarRubroTaller','editarContactoTaller',

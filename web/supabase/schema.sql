@@ -351,3 +351,12 @@ create table if not exists accidentes (
 create index if not exists accidentes_email on accidentes (email, creado desc);
 alter table accidentes enable row level security;
 notify pgrst, 'reload schema';
+
+-- ========== Patente: avisar cuándo vence cada cuota (2/1/2027) ==========
+-- Se puede correr más de una vez sin romper nada.
+alter table autos add column if not exists patente_aviso      text not null default '';   -- '' = avisar · 'no' = no avisar (débito automático o no quiere)
+alter table autos add column if not exists patente_paga_hasta date;                       -- vencimiento de la última cuota que marcó "ya la pagué"
+alter table autos add column if not exists patente_prox       date;                       -- cargado a mano: próximo vencimiento
+alter table autos add column if not exists patente_cada       int  not null default 0;    -- cargado a mano: cada cuántos meses se paga (1, 2, 3, 6 o 12). 0 = no cargó
+alter table autos add column if not exists aviso_patente      text not null default '';   -- vencimiento por el que ya se mandó el mail (para no repetirlo)
+notify pgrst, 'reload schema';

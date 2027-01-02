@@ -12,6 +12,7 @@ import {
   ia, MODELO_BARATO, MODELO_BUENO, controlarUsoIA, geocodificar, barrioDe, buscarLugares, mandarMail,
   mandarWhatsApp, waConfigurado, waModoPrueba, subirFoto, linkFotoPrivada, linkFotoPublica
 } from './externos.js';
+import { proximaPatente } from './patente.js';
 import { leerPdfSeguro, textoPdf, controlarOpciones, limpiarOpciones, opcionesPublicas, textoOpcion } from './seguros.js';
 
 // ================== CONFIGURACIÓN ==================
@@ -304,6 +305,46 @@ export async function guardarVencimiento(email, d) {
     r = await db().from('usuarios').update({ licencia_vence: fecha, aviso_licencia: '' }).eq('email', email);
   }
   if (r.error) { console.error('vencimientos (falta correr el SQL nuevo)', r.error.message); aviso('Esta función se está activando. Probá de nuevo en un rato'); }
+  return inicio(email);
+}
+
+// ================== PATENTE (el impuesto): cuándo vence la próxima cuota ==================
+// ok: la base ya tiene dónde guardar esto (si no, la app muestra la patente como antes, sin fechas)
+function vistaPatente(a, congelado) {
+  if (!('patente_aviso' in a) || congelado) return { ok: false };
+  const p = proximaPatente(a, hoyISO()), c = p.cuota;
+  return { ok: true, modo: p.modo, avisar: p.avisar, cada: Number(a.patente_cada) || 0,
+    cuota: c ? { n: c.n, total: c.total, vence: c.vence, dias: c.dias } : null };
+}
+async function autoConPatente(email, autoId) {
+  const a = await autoDe(email, autoId);
+  if (!('patente_aviso' in a)) aviso('Esta función se está activando. Probá de nuevo en un rato');
+  return a;
+}
+// "Ya la pagué": esa cuota deja de estar pendiente y la app pasa a la siguiente
+export async function patentePagada(email, autoId) {
+  const a = await autoConPatente(email, autoId), p = proximaPatente(a, hoyISO());
+  if (!p.cuota) aviso('No tenemos ninguna cuota pendiente de este auto');
+  await q(db().from('autos').update({ patente_paga_hasta: p.cuota.vence }).eq('id', a.id));
+  return inicio(email);
+}
+// Avisar o no (por ejemplo, si la tiene en débito automático)
+export async function patenteAviso(email, autoId, avisar) {
+  const a = await autoConPatente(email, autoId);
+  await q(db().from('autos').update({ patente_aviso: avisar ? '' : 'no' }).eq('id', a.id));
+  return inicio(email);
+}
+// Cargar a mano cuándo vence (municipios, otras provincias, o si el calendario oficial todavía no está). cada = 0 lo borra.
+export async function patenteMano(email, autoId, d) {
+  d = d || {};
+  const a = await autoConPatente(email, autoId), cada = Number(d.cada) || 0;
+  if (!cada) { await q(db().from('autos').update({ patente_prox: null, patente_cada: 0 }).eq('id', a.id)); return inicio(email); }
+  if (![1, 2, 3, 6, 12].includes(cada)) aviso('Elegí cada cuánto se paga');
+  const prox = String(d.prox || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(prox) || isNaN(new Date(prox + 'T12:00:00Z'))) aviso('Poné la fecha del próximo vencimiento');
+  const dias = diasHasta(prox);
+  if (dias < -60 || dias > 400) aviso('Revisá la fecha: tiene que ser el próximo vencimiento');
+  await q(db().from('autos').update({ patente_prox: prox, patente_cada: cada, patente_paga_hasta: null, aviso_patente: '' }).eq('id', a.id));
   return inicio(email);
 }
 
@@ -655,6 +696,7 @@ function calcular(a, filas) {
     distribucion: a.distribucion || '', preguntar: !a.preguntas_hechas && !congelado,
     vtvVence: a.vtv_vence ? String(a.vtv_vence).slice(0, 10) : '', vtvDias: diasHasta(a.vtv_vence),
     seguroVence: a.seguro_vence ? String(a.seguro_vence).slice(0, 10) : '', seguroDias: diasHasta(a.seguro_vence), radicacion: a.radicacion || '',
+    imp: vistaPatente(a, congelado),
     kmEstimado: est, kmUltimo: a.km_ultima, kmPorDia: Math.round(tasa),
     proximoService: prox, faltanKm: prox - est, faltanDias, mostrarService,
     mant: ms, recs: congelado ? [] : recomendaciones(a, ms, est),
@@ -1843,6 +1885,32 @@ export async function avisos() {
   return mandados;
 }
 
+// Patente: un solo mail por cuota, 5 días antes (se anota ANTES de mandar, así nunca se repite).
+// No se le avisa a quien marcó que ya la pagó ni a quien pidió que no le avisen (débito automático).
+const PATENTE_AVISO_DIAS = 5;
+const PAGO_PATENTE = { capital: 'https://lb.agip.gob.ar/ConsultaPat/', provincia: 'https://app.arba.gov.ar/AvisoDeudas/?imp=1' };
+async function avisosPatente(cuando) {
+  let mandados = 0;
+  const r = await db().from('autos').select('*, auto_usuarios(email)').neq('patente_aviso', 'no').limit(5000);
+  if (r.error) return 0;   // todavía no están las columnas nuevas
+  for (const a of (r.data || []).filter(ACTIVO)) {
+    const p = proximaPatente(a, hoyISO()), c = p.cuota;
+    if (!c || c.dias < 0 || c.dias > PATENTE_AVISO_DIAS || String(a.aviso_patente) === c.vence) continue;
+    const { error } = await db().from('autos').update({ aviso_patente: c.vence }).eq('id', a.id);
+    if (error) { console.error('aviso_patente', error.message); continue; }
+    const auto = lindo(a.marca + ' ' + a.modelo), para = (a.auto_usuarios || []).map(x => x.email);
+    const que = c.n ? 'La cuota ' + c.n + (c.total ? ' de ' + c.total : '') + ' de la patente' : 'La patente';
+    const falta = c.dias === 0 ? 'vence hoy' : c.dias === 1 ? 'vence mañana' : 'vence en ' + c.dias + ' días';
+    const link = PAGO_PATENTE[a.radicacion];
+    if (para.length && await mandarMail({ to: para, subject: que + ' de tu ' + auto + ' ' + falta,
+      text: 'Hola! ' + que + ' de tu ' + auto + ' ' + falta + ' (' + cuando(c.vence) + ').\n\n' +
+        (link ? 'Para ver la deuda y pagarla, entrá al sitio oficial con tu patente' + (a.patente ? ' (' + a.patente + ')' : '') + ':\n' + link + '\n\n' : '') +
+        'Si ya la pagaste o la tenés en débito automático, marcalo en la app y no te avisamos de más:\n' + appUrl() +
+        '\n\nLa app no puede saber si ya pagaste: confirmalo siempre en el sitio oficial.' + FIRMA })) mandados++;
+  }
+  return mandados;
+}
+
 // VTV y licencia: un mail a los 30 días y otro a los 7 (se anota ANTES de mandar, así nunca se repite)
 async function avisosVencimientos() {
   let mandados = 0;
@@ -1862,6 +1930,7 @@ async function avisosVencimientos() {
         (TURNO_VTV[a.radicacion] || 'Sacá turno con tiempo en el sitio oficial.\nCiudad de Buenos Aires: https://www.suvtv.com.ar/turnos/\nProvincia de Buenos Aires: https://vtv.gba.gob.ar') +
         '\n\nCuando la hagas, cargá el nuevo vencimiento en la app: ' + appUrl() + FIRMA })) mandados++;
   }
+  mandados += await avisosPatente(cuando).catch(e => { console.error('avisosPatente', e.message); return 0; });
   // Seguro: un solo aviso, a los 7 días (hay pólizas de 1, 2, 3, 6 o 12 meses)
   const segs = (await q(db().from('autos').select('id,marca,modelo,seguro_vence,aviso_seguro,estado,auto_usuarios(email)').not('seguro_vence', 'is', null).limit(2000))).filter(ACTIVO);
   for (const a of segs) {
